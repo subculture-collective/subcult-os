@@ -30,7 +30,7 @@
   "devDependencies": {
     "@types/react": "~19.1.17",
     "typescript": "~5.9.3",
-    "vitest": "^3.2.7"
+    "vitest": "^4.1.12"
   },
   "scripts": {
     "start": "expo start",
@@ -42,5 +42,12 @@
     "lint": "tsc --noEmit"
   },
   "private": true,
-  "packageManager": "pnpm@10.33.0"
+  "packageManager": "pnpm@10.33.0",
+  "pnpm": {
+    "overrides": {
+      "glob@>=13.0.5 <14.0.6": "^14.0.6",
+      "minimatch@>=7.0.0 <11.0.1": "^11.0.10",
+      "postcss@<8.5.23": "^8.5.34"
+    }
+  }
 }
