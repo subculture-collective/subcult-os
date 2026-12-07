@@ -7,6 +7,7 @@ import (
 	"fmt"
 	"os"
 	"os/signal"
+	"regexp"
 	"syscall"
 	"time"
 
@@ -36,6 +37,7 @@ func main() {
 		os.Exit(1)
 	}
 	defer db.Close()
+	failures := 0
 	for {
 		batchCtx, cancel := context.WithTimeout(ctx, time.Duration(*limit)*15*time.Second+30*time.Second)
 		var result any
@@ -50,21 +52,62 @@ func main() {
 			return
 		}
 		if err != nil {
-			fmt.Fprintln(os.Stderr, "email batch failed; inspect configuration and aggregate status")
-			os.Exit(1)
+			fmt.Fprintf(os.Stderr, "email batch failed (%s); inspect configuration and aggregate status\n", batchFailureCause(err))
+			if !*watch {
+				os.Exit(1)
+			}
+			// A watching worker backs off and tries again: a failed batch leaves
+			// its rows leased or pending, and the next batch picks them up.
+			failures++
+			delay := retryDelay(failures)
+			fmt.Fprintf(os.Stderr, "retrying in %s after %d consecutive failed batches\n", delay, failures)
+			if !wait(ctx, delay) {
+				return
+			}
+			continue
 		}
+		failures = 0
 		if err := json.NewEncoder(os.Stdout).Encode(result); err != nil {
 			os.Exit(1)
 		}
 		if !*watch {
 			return
 		}
-		timer := time.NewTimer(30 * time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
+		if !wait(ctx, 30*time.Second) {
 			return
-		case <-timer.C:
 		}
 	}
+}
+
+// wait sleeps for d and reports false when the worker is shutting down.
+func wait(ctx context.Context, d time.Duration) bool {
+	timer := time.NewTimer(d)
+	defer timer.Stop()
+	select {
+	case <-ctx.Done():
+		return false
+	case <-timer.C:
+		return true
+	}
+}
+
+// retryDelay doubles from 30 seconds per consecutive failed batch, up to 10 minutes.
+func retryDelay(failures int) time.Duration {
+	delay := 30 * time.Second
+	for i := 1; i < failures && delay < 10*time.Minute; i++ {
+		delay *= 2
+	}
+	return min(delay, 10*time.Minute)
+}
+
+var addressLike = regexp.MustCompile(`[^\s@<>"'(),;]+@[^\s@<>"'(),;]+`)
+
+// batchFailureCause names why a batch failed without printing a recipient
+// address or URL credentials, should a future error ever carry one.
+func batchFailureCause(err error) string {
+	cause := addressLike.ReplaceAllString(err.Error(), "<redacted>")
+	if len(cause) > 200 {
+		cause = cause[:200] + "..."
+	}
+	return cause
 }
