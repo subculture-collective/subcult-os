@@ -662,11 +662,12 @@ func (a *App) handleDoorTicketSearch(w http.ResponseWriter, r *http.Request) {
 		  and (
 			(not $3 and lower(email) like '%' || $2 || '%')
 			or strpos(lower(coalesce(display_name, '')), $2) > 0
-			or strpos(lower(code), $2) > 0
+			or (not $3 and strpos(lower(code), $2) > 0)
+			or ($3 and code = $4)
 		  )
 		order by created_at desc
 		limit case when $3 then 20 else null end
-	`, event.ID, query, isLink)
+	`, event.ID, query, isLink, strings.TrimSpace(r.URL.Query().Get("query")))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not search tickets")
 		return
@@ -680,7 +681,7 @@ func (a *App) handleDoorTicketSearch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not search tickets")
 			return
 		}
-		tickets = append(tickets, a.doorTicketDTOFromRow(ticket))
+		tickets = append(tickets, a.doorTicketDTOFromRow(ticket, isLink))
 	}
 	if err := rows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not search tickets")
@@ -716,14 +717,21 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 	}
 
 	var req struct {
-		Code string `json:"code"`
+		Code     string `json:"code"`
+		TicketID string `json:"ticketId"`
 	}
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	code := strings.TrimSpace(req.Code)
-	if code == "" {
+	// A door link admits a searched guest by ticket ID, because its search
+	// results carry no code.
+	_, isLink := r.Context().Value(doorLinkKey{}).(string)
+	lookup, key := "code", strings.TrimSpace(req.Code)
+	if isLink && key == "" && validUUID(req.TicketID) {
+		lookup, key = "id", req.TicketID
+	}
+	if key == "" {
 		writeError(w, http.StatusBadRequest, "code is required")
 		return
 	}
@@ -739,9 +747,9 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 	err = tx.QueryRow(r.Context(), `
 		select id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
 		from tickets
-		where code = $1
+		where `+lookup+` = $1
 		for update
-	`, code).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt)
+	`, key).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "ticket not found")
@@ -772,7 +780,7 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not save check-in")
 			return
 		}
-		writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket))
+		writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket, isLink))
 		return
 	}
 
@@ -808,7 +816,7 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket))
+	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket, isLink))
 }
 
 func (a *App) loadPublishedEventBySlug(ctx context.Context, slug string) (eventRow, error) {
@@ -895,10 +903,16 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 	return dto
 }
 
-func (a *App) doorTicketDTOFromRow(row ticketRow) doorTicketDTO {
+// doorTicketDTOFromRow leaves the code out for a door link. The code is the
+// guest's own credential: GET /api/tickets/{code} answers with their email.
+func (a *App) doorTicketDTOFromRow(row ticketRow, isLink bool) doorTicketDTO {
+	code := row.Code
+	if isLink {
+		code = ""
+	}
 	return doorTicketDTO{
 		ID:                row.ID,
-		Code:              row.Code,
+		Code:              code,
 		DisplayName:       nullableString(row.DisplayName),
 		AdmissionEligible: ticketJourneyCanCheckIn(row.PaymentStatus),
 		Status:            row.Status,

@@ -142,7 +142,7 @@ func (a *App) handleCreateDoorLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not create door link")
 		return
 	}
-	if _, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, roleOwner); !ok {
+	if _, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, roleOwner); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -218,7 +218,7 @@ func (a *App) handleRevokeDoorLink(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not revoke door link")
 		return
 	}
-	if _, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, roleOwner); !ok {
+	if _, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, roleOwner); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

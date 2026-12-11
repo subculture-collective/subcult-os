@@ -419,7 +419,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 	if paidEvent {
-		if actorID, ok = a.requirePermission(r, workspaceID, permFinance); !ok {
+		if actorID, ok = a.requirePermissionWith(r, tx, workspaceID, permFinance); !ok {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -485,6 +485,13 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
+	// Read the body before locking the event, so a slow request cannot hold
+	// the row and a connection.
+	var req updateEventRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
 	tx, err := a.db.Begin(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not start transaction")
@@ -500,7 +507,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	actorID, role, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner", "member")
+	actorID, role, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner", "member")
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
@@ -520,11 +527,6 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 	lifecycle := lifecycleFromEventRow(event)
 
-	var req updateEventRequest
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
-		return
-	}
 	var chosenPoll string
 	if req.PollOptionID != nil {
 		if !coordinator {
@@ -703,7 +705,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if pricingChanged {
-		if actorID, ok = a.requirePermission(r, event.WorkspaceID, permFinance); !ok {
+		if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -737,14 +739,14 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	if coordinator {
 		permission = permCoordinate
 	}
-	if actorID, ok = a.requirePermission(r, event.WorkspaceID, permission); !ok {
+	if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permission); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
 	// An owner demoted to organizer still coordinates, but can no longer
 	// commit a pricing change. Recheck that permission after the UPDATE.
 	if pricingChanged {
-		if actorID, ok = a.requirePermission(r, event.WorkspaceID, permFinance); !ok {
+		if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
@@ -1498,7 +1500,7 @@ func (a *App) handleCreateSettlementAdjustment(w http.ResponseWriter, r *http.Re
 		writeError(w, http.StatusInternalServerError, "could not load settlement")
 		return
 	}
-	if actorID, ok = a.requirePermission(r, event.WorkspaceID, permFinance); !ok {
+	if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -1584,7 +1586,7 @@ func (a *App) handleFinalizeSettlement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load settlement")
 		return
 	}
-	if actorID, ok = a.requirePermission(r, event.WorkspaceID, permFinance); !ok {
+	if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

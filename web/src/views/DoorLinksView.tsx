@@ -52,7 +52,7 @@ export function DoorLinksView({ eventId }: { eventId: string }) {
   }
   return <main className="mx-auto max-w-3xl space-y-6 p-6">
     <header><a className="underline" href={`/events/${eventId}`}>Back to event</a><h1 className="mt-4 text-3xl font-bold">Volunteer door links</h1>
-      <p className="mt-2 text-fg-secondary">Owners can share admission access for this event without inviting a workspace member. Anyone with a link can search names and codes and check guests in during its time window. Share it privately and revoke it when the shift ends.</p></header>
+      <p className="mt-2 text-fg-secondary">Owners can share admission access for this event without inviting a workspace member. Anyone with a link can search names and full ticket codes and check guests in during its time window. Share it privately and revoke it when the shift ends.</p></header>
     {error ? <p role="alert" className="text-status-danger">{error}</p> : null}
     {ready ? <form onSubmit={create} className="space-y-4 border border-stroke-subtle bg-surface-panel p-4">
       <label className="block">Link label<input className="field mt-1" required maxLength={80} value={label} onChange={(e) => setLabel(e.target.value)} placeholder="Front door — Sam" /></label>

@@ -149,7 +149,7 @@ func (a *App) handleCreateAvailabilityPoll(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -248,7 +248,7 @@ func (a *App) handleManageAvailabilityPoll(w http.ResponseWriter, r *http.Reques
 			return
 		}
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
