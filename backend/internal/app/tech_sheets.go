@@ -336,7 +336,7 @@ func (a *App) handlePutTechSheet(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}
@@ -387,7 +387,7 @@ func (a *App) handleDeleteTechSheet(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "could not delete sheet")
 		return
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}
@@ -462,7 +462,7 @@ func (a *App) handleOrderInputList(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "could not save order")
 		return
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}
@@ -540,7 +540,7 @@ func (a *App) handleCopyTechSheets(w http.ResponseWriter, r *http.Request) {
 		}
 		copied++
 	}
-	if _, _, ok := a.requireCoordinator(r, target.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, target.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}
@@ -576,7 +576,7 @@ func (a *App) handleRemoveTechBillAct(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 500, "could not remove performer credit")
 		return
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}

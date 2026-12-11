@@ -219,22 +219,79 @@ func TestTicketHandlersWithSingleConnection(t *testing.T) {
 	defer pool.Close()
 	single := New(fx.app.config, pool)
 
-	post := func(path string, body map[string]any) int {
+	send := func(method, path string, body map[string]any) int {
 		t.Helper()
 		ctx, cancel := context.WithTimeout(t.Context(), 3*time.Second)
 		defer cancel()
 		raw, _ := json.Marshal(body)
-		req := httptest.NewRequestWithContext(ctx, http.MethodPost, path, bytes.NewReader(raw))
+		req := httptest.NewRequestWithContext(ctx, method, path, bytes.NewReader(raw))
 		req.Header.Set("Content-Type", "application/json")
 		req.AddCookie(fx.ownerCookie)
 		rec := httptest.NewRecorder()
 		single.Handler().ServeHTTP(rec, req)
 		return rec.Code
 	}
+	post := func(path string, body map[string]any) int { t.Helper(); return send(http.MethodPost, path, body) }
 	if got := post("/api/events/"+eventID+"/door/check-ins", map[string]any{"code": code}); got != http.StatusOK {
 		t.Fatalf("staff check-in on one connection = %d, want 200", got)
 	}
 	if got := post("/api/events/"+eventID+"/test-ticket", map[string]any{}); got != http.StatusOK {
 		t.Fatalf("test ticket on one connection = %d, want 200", got)
+	}
+	if got := send(http.MethodPatch, "/api/events/"+eventID, map[string]any{"publicDescription": "Edited on one connection"}); got != http.StatusOK {
+		t.Fatalf("event edit on one connection = %d, want 200", got)
+	}
+	if got := post("/api/events/"+eventID+"/door-links", map[string]any{"label": "One connection", "validFrom": time.Now().Add(-time.Minute), "validUntil": time.Now().Add(time.Hour)}); got != http.StatusCreated {
+		t.Fatalf("door link on one connection = %d, want 201", got)
+	}
+}
+
+// An event edit that waits for the row lock still sees a membership revoked
+// during the wait, because the recheck runs after the lock on the same
+// connection.
+func TestEventEditRechecksMembershipOnItsOwnConnection(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	eventID := mustString(t, createEvent(t, fx, "Edit Recheck", 3), "id")
+	_, memberID := memberIdentity(t, fx)
+	if _, err := fx.app.db.Exec(t.Context(), `update workspace_members set role='organizer' where id=$1`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	patchJSON(t, fx.app, fx.memberCookie, "/api/events/"+eventID, map[string]any{"title": "Organizer edit"}, http.StatusOK)
+
+	blocker, err := fx.app.db.Begin(t.Context())
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer func() { _ = blocker.Rollback(t.Context()) }()
+	if _, err := blocker.Exec(t.Context(), `select 1 from events where id=$1 for update`, eventID); err != nil {
+		t.Fatal(err)
+	}
+	result := make(chan int, 1)
+	go func() {
+		req := httptest.NewRequest(http.MethodPatch, "/api/events/"+eventID, strings.NewReader(`{"title":"Late edit"}`))
+		req.Header.Set("Content-Type", "application/json")
+		req.AddCookie(fx.memberCookie)
+		rec := httptest.NewRecorder()
+		fx.app.Handler().ServeHTTP(rec, req)
+		result <- rec.Code
+	}()
+	deadline := time.Now().Add(10 * time.Second)
+	for waiting := 0; waiting == 0; {
+		if time.Now().After(deadline) {
+			t.Fatal("event edit never blocked on the row lock")
+		}
+		if err := fx.app.db.QueryRow(t.Context(), `select count(*) from pg_stat_activity where datname=current_database() and wait_event_type='Lock'`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	if _, err := fx.app.db.Exec(t.Context(), `update workspace_members set revoked_at=clock_timestamp() where id=$1`, memberID); err != nil {
+		t.Fatal(err)
+	}
+	if err := blocker.Commit(t.Context()); err != nil {
+		t.Fatal(err)
+	}
+	if status := <-result; status != http.StatusForbidden {
+		t.Fatalf("edit after losing membership status=%d, want 403", status)
 	}
 }

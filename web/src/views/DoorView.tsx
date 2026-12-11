@@ -82,7 +82,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
 
     if (!trimmedQuery || (doorToken && trimmedQuery.length < 3)) {
       setLoading(false);
-      setNotice({ kind: 'neutral', text: doorToken ? 'Type at least three characters of a name or ticket code.' : 'Type an email, name, or exact ticket code.' });
+      setNotice({ kind: 'neutral', text: doorToken ? 'Type at least three characters of a name, or the full ticket code.' : 'Type an email, name, or exact ticket code.' });
       return;
     }
 
@@ -116,17 +116,17 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
     }
 
     const wasAlreadyCheckedIn = ticket.status === 'checked_in';
-    setCheckingIn(ticket.code);
+    setCheckingIn(ticket.id);
     setError(null);
     setNotice(null);
 
     try {
       const updated = doorToken
-        ? await doorLinkRequest<DoorTicketDTO>(eventId, doorToken, 'check-ins', { code: ticket.code })
+        ? await doorLinkRequest<DoorTicketDTO>(eventId, doorToken, 'check-ins', { ticketId: ticket.id })
         : await postJSON<DoorTicketDTO>(`/api/events/${eventId}/door/check-ins`, { code: ticket.code });
       setResults((current) => {
-        const next = current.map((currentTicket) => (currentTicket.code === updated.code ? updated : currentTicket));
-        return next.some((currentTicket) => currentTicket.code === updated.code) ? next : [updated, ...next];
+        const next = current.map((currentTicket) => (currentTicket.id === updated.id ? updated : currentTicket));
+        return next.some((currentTicket) => currentTicket.id === updated.id) ? next : [updated, ...next];
       });
       const attendee = updated.displayName ?? 'Guest';
       setNotice({ kind: 'success', text: wasAlreadyCheckedIn ? `Already checked in — ${attendee}` : `Checked in — ${attendee}` });
@@ -144,7 +144,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
         <header className="rounded-hero border border-stroke-subtle bg-surface-panel p-6">
           <p className={publicEyebrowClass}>Door Mode</p>
           <h1 className="mt-2 text-4xl font-bold text-fg-primary">Guest List</h1>
-          <p className={`mt-2 ${publicMutedTextClass}`}>{doorToken ? 'Search by name or ticket code (at least three characters). This link admits guests for this event only.' : 'Search by name, email or ticket code.'}</p>
+          <p className={`mt-2 ${publicMutedTextClass}`}>{doorToken ? 'Search by name (at least three characters) or full ticket code. This link admits guests for this event only.' : 'Search by name, email or ticket code.'}</p>
 
           <div className="mt-4 rounded-2xl bg-surface-inset px-4 py-3 text-sm font-medium text-fg-secondary">Event ID: {eventId || 'Missing'}</div>
         </header>
@@ -158,7 +158,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
               autoComplete="off"
               value={query}
               onChange={(event) => setQuery(event.target.value)}
-              placeholder={doorToken ? "Name or ticket code" : "Name, email, or ticket code"}
+              placeholder={doorToken ? "Name or full ticket code" : "Name, email, or ticket code"}
             />
           </label>
 
@@ -212,10 +212,10 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
                   <p className="text-2xl font-bold tracking-[-0.03em] text-fg-primary">{ticket.displayName ?? 'Guest'}</p>
                 </div>
 
-                <div className="rounded-2xl bg-surface-inset px-4 py-4">
+                {ticket.code ? <div className="rounded-2xl bg-surface-inset px-4 py-4">
                   <p className={publicEyebrowClass}>Code</p>
                   <p className="mt-2 break-words font-mono text-lg font-bold tracking-[0.08em] text-fg-primary sm:text-xl">{ticket.code}</p>
-                </div>
+                </div> : null}
 
                 <div className="grid gap-2 sm:grid-cols-2">
                   <div className="rounded-2xl bg-surface-inset px-4 py-3 text-sm text-fg-secondary">
@@ -235,7 +235,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
                 onClick={() => handleCheckIn(ticket)}
                 disabled={loading || checkingIn !== null || ticket.status === 'checked_in' || !ticket.admissionEligible}
               >
-                {doorCheckInButtonLabel(checkingIn === ticket.code, ticket.status === 'checked_in')}
+                {doorCheckInButtonLabel(checkingIn === ticket.id, ticket.status === 'checked_in')}
               </button>
             </article>
           ))}

@@ -27,9 +27,11 @@ the ticket lock. A transaction holds a share lock on the link and event until
 commit, so a completed revocation cannot be followed by a waiting check-in.
 Two simultaneous scans produce one admission and one `409 already checked in`.
 
-Search requires three characters, matches names and codes literally, never
-searches email, and returns at most 20 admission-only records. Search and
-check-in share a database-backed budget of 60 requests per link per minute.
+Search requires three characters, matches names literally and codes only in
+full, never searches email, and returns at most 20 admission-only records. A
+link's records carry no ticket code, because `GET /api/tickets/{code}` answers
+with the guest's email; the client checks a guest in by ticket ID instead. Search
+and check-in share a database-backed budget of 60 requests per link per minute.
 Responses are `private, no-store`; requests, headers and tokens are not logged.
 A request budget bounds enumeration speed; it does not make a bearer link safe
 to publish. No offline roster or camera scanner is implemented by this change.

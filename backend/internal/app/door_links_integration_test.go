@@ -90,7 +90,18 @@ func TestDoorLinksRolesScopeWindowPrivacyAndAttribution(t *testing.T) {
 		}
 	}
 	search := assertLinkStatus(t, fx.app, eventID, token, "tickets?query=Guest", nil, 200)
-	for _, sentinel := range []string{"door-email-private", "amountCents", "currency", "paymentStatus", "ticketUrl", "workspaceId"} {
+	if !strings.Contains(search.Body.String(), ticketID) {
+		t.Fatalf("name search found no guest: %s", search.Body.String())
+	}
+	// The code opens GET /api/tickets/{code}, which returns the guest's email.
+	// A link never returns it, and never confirms part of it.
+	if rec := assertLinkStatus(t, fx.app, eventID, token, "tickets?query="+url.QueryEscape(code[:6]), nil, 200); rec.Body.String() != "[]\n" {
+		t.Fatalf("partial code matched: %s", rec.Body.String())
+	}
+	if rec := assertLinkStatus(t, fx.app, eventID, token, "tickets?query="+url.QueryEscape(code), nil, 200); !strings.Contains(rec.Body.String(), ticketID) {
+		t.Fatalf("full code did not match: %s", rec.Body.String())
+	}
+	for _, sentinel := range []string{code, "door-email-private", "amountCents", "currency", "paymentStatus", "ticketUrl", "workspaceId"} {
 		if strings.Contains(search.Body.String(), sentinel) {
 			t.Fatalf("door leaked %s", sentinel)
 		}
@@ -100,7 +111,12 @@ func TestDoorLinksRolesScopeWindowPrivacyAndAttribution(t *testing.T) {
 	// A different event ticket is refused without exposing its guest.
 	otherTicket := insertTicketWithPaymentStatus(t, fx, draft, "other@example.test", "Other", "free", 0, "usd")
 	assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]string{"code": ticketCode(t, fx, otherTicket)}, 409)
-	assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]string{"code": code}, 200)
+	assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]string{"ticketId": otherTicket}, 409)
+	assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]string{"ticketId": "not-a-uuid"}, 400)
+	admitted := assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]string{"ticketId": ticketID}, 200)
+	if strings.Contains(admitted.Body.String(), code) {
+		t.Fatal("check-in through a link returned the ticket code")
+	}
 	assertLinkStatus(t, fx.app, eventID, second, "check-ins", map[string]string{"code": code}, 409)
 	var actor *string
 	var link string

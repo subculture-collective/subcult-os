@@ -207,11 +207,19 @@ func authorizeWith(ctx context.Context, q queryRower, personID, workspaceID, per
 // sites that pass literal "owner"/"member" role names keep working
 // unmodified.
 func (a *App) requireWorkspaceRole(r *http.Request, workspaceID string, allowed ...string) (personID string, role string, ok bool) {
+	return a.requireWorkspaceRoleWith(r, a.db, workspaceID, allowed...)
+}
+
+// requireWorkspaceRoleWith is requireWorkspaceRole on a caller-supplied
+// transaction. A handler that already holds one must use it: taking a second
+// connection while holding the first lets a burst of requests exhaust the
+// pool and wait on itself.
+func (a *App) requireWorkspaceRoleWith(r *http.Request, q queryRower, workspaceID string, allowed ...string) (personID string, role string, ok bool) {
 	personID, ok = a.requirePersonID(r)
 	if !ok {
 		return "", "", false
 	}
-	membershipRole, err := a.activeMembership(r.Context(), personID, workspaceID)
+	membershipRole, err := activeMembershipWith(r.Context(), q, personID, workspaceID)
 	if err != nil {
 		return "", "", false
 	}
@@ -239,7 +247,13 @@ func (a *App) requireWorkspaceRole(r *http.Request, workspaceID string, allowed 
 // events and may read the workspace's private coordination data. It returns
 // the same values as requireWorkspaceRole.
 func (a *App) requireCoordinator(r *http.Request, workspaceID string) (personID string, role string, ok bool) {
-	personID, role, ok = a.requireWorkspaceRole(r, workspaceID)
+	return a.requireCoordinatorWith(r, a.db, workspaceID)
+}
+
+// requireCoordinatorWith is requireCoordinator on a caller-supplied
+// transaction.
+func (a *App) requireCoordinatorWith(r *http.Request, q queryRower, workspaceID string) (personID string, role string, ok bool) {
+	personID, role, ok = a.requireWorkspaceRoleWith(r, q, workspaceID)
 	if !ok || !roleHasPermission(role, permCoordinate) {
 		return "", "", false
 	}
@@ -251,11 +265,17 @@ func (a *App) requireCoordinator(r *http.Request, workspaceID string) (personID 
 // capabilities (manage_members, manage_delegations) rather than role
 // names.
 func (a *App) requirePermission(r *http.Request, workspaceID, permission string) (personID string, ok bool) {
+	return a.requirePermissionWith(r, a.db, workspaceID, permission)
+}
+
+// requirePermissionWith is requirePermission on a caller-supplied
+// transaction.
+func (a *App) requirePermissionWith(r *http.Request, q queryRower, workspaceID, permission string) (personID string, ok bool) {
 	personID, ok = a.requirePersonID(r)
 	if !ok {
 		return "", false
 	}
-	if err := a.authorize(r.Context(), personID, workspaceID, permission); err != nil {
+	if err := authorizeWith(r.Context(), q, personID, workspaceID, permission); err != nil {
 		return "", false
 	}
 	return personID, true

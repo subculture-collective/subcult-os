@@ -493,7 +493,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	actorID, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner")
+	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return

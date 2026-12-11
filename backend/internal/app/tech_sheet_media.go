@@ -104,7 +104,7 @@ func (a *App) handleUploadStagePlot(w http.ResponseWriter, r *http.Request) {
 		writeError(w, 409, "tech sheet changed; reload before uploading")
 		return
 	}
-	if _, _, ok := a.requireCoordinator(r, event.WorkspaceID); !ok {
+	if _, _, ok := a.requireCoordinatorWith(r, tx, event.WorkspaceID); !ok {
 		writeError(w, 403, "forbidden")
 		return
 	}
