@@ -12,6 +12,7 @@ import type {
 	EventStaffingItemDTO,
 	EventTemplateDTO,
 	NotificationEventDTO,
+	PaymentProblemDTO,
 	ReminderEventDTO,
 } from '../../domain';
 import { sortCommitments, sortTemplates } from './eventEditorModel';
@@ -70,6 +71,10 @@ export async function loadEventEditorStaffing(apiClient: ApiClient, eventId: str
 
 export async function loadEventEditorSettlement(apiClient: ApiClient, eventId: string) {
 	return nullIfMissing(apiClient<EventSettlementDTO>(`/api/events/${eventId}/settlement`));
+}
+
+export async function loadPaymentProblems(apiClient: ApiClient, eventId: string) {
+	return apiClient<PaymentProblemDTO[]>(`/api/events/${eventId}/payment-problems`);
 }
 
 export async function loadEventEditorCommitments(apiClient: ApiClient, eventId: string) {

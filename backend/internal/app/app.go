@@ -262,6 +262,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/events/{eventID}/archive/notes", a.handleCreateArchiveNote)
 	a.mux.HandleFunc("POST /api/events/{eventID}/archive/seed-draft", a.handleSeedDraftFromArchive)
 	a.mux.HandleFunc("GET /api/events/{eventID}/settlement", a.handleGetSettlement)
+	a.mux.HandleFunc("GET /api/events/{eventID}/payment-problems", a.handleListPaymentProblems)
 	a.mux.HandleFunc("POST /api/events/{eventID}/settlement/finalize", a.handleFinalizeSettlement)
 	a.mux.HandleFunc("POST /api/events/{eventID}/settlement/adjustments", a.handleCreateSettlementAdjustment)
 	a.mux.HandleFunc("GET /api/workspaces/{workspaceID}/venue-access", a.handleListVenueAccessPlaces)

@@ -31,6 +31,7 @@ import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
 import { EventTemplatesPanel } from '../components/EventTemplatesPanel';
 import { NotificationActivityPanel, ReminderActivityPanel } from '../components/ActivityPanels';
+import { PaymentProblemsPanel } from '../components/PaymentProblemsPanel';
 import { ParticipantRosterPanel } from '../components/ParticipantRosterPanel';
 import { RoleApplicationsPanel } from '../components/RoleApplicationsPanel';
 import { SettlementPanel } from '../components/SettlementPanel';
@@ -675,6 +676,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               {event && currentWorkspace?.id === event.workspaceId && (currentWorkspace.role === 'owner' || currentWorkspace.role === 'organizer') ? <AvailabilityPollsPanel eventId={event.id} draft={isDraftEvent(event.status)} disabled={dirty || saving || actioning} onChoose={handleChoosePollOption} /> : null}
               {event && closed ? (
                 <EventReportPanel key={`report:${event.id}:${reportVersion}`} eventId={event.id} notices={{ setError: setReportError, setMessage }} onDenied={setReportAccessDenied} />
+              ) : null}
+
+              {event && canManageFinance ? (
+                <PaymentProblemsPanel key={`payment-problems:${event.id}`} eventId={event.id} notices={notices} />
               ) : null}
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}
