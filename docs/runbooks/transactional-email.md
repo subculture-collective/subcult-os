@@ -20,6 +20,8 @@ Set `RESEND_API_KEY`, `MAIL_FROM` and optional `MAIL_REPLY_TO` through the deplo
 
 Claims use two-minute leases and acknowledgement fencing. A crash after provider acceptance retries the same outbox UUID/payload, not a new message. Eight attempts, exponential backoff and a bounded Retry-After apply. Message lifetime and first-attempt retry horizon are at most 23 hours, below the documented 24-hour provider window. Identity messages additionally expire with their challenge, and consumed/superseded challenges are not sent. Old, exhausted or ambiguous work is quarantined, never silently marked delivered or automatically replayed with a fresh key. Terminal rows clear message bodies containing one-use links.
 
+When the provider refuses our key, account or sender domain (HTTP 401 or 403 from either provider, HTTP 402 or the matching error codes from Brevo), the row stays pending with its body, the refusal does not count as an attempt, and the batch fails with `mail provider refused our key, account or sender; queued mail is kept`. A watching worker then backs off. Fix the key, account or sender; the next batch sends the kept mail, unless it has reached its normal expiry. A refusal of one message, such as an invalid recipient, still ends as `failed` with its body cleared.
+
 `accepted` means Resend accepted the request, not that the recipient received it. Aggregate status exposes counts only. Monitor pending/leased/failed/quarantined/suppressed counts; investigate provider configuration and verify provider-side evidence before manually deciding whether a new message is appropriate. Do not log raw queue bodies, recipients, provider errors or API keys.
 
 ## Signed feedback and suppression (#105)

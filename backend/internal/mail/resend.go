@@ -33,6 +33,11 @@ type Failure struct {
 
 func (e *Failure) Error() string { return e.Code }
 
+// AccountRefused means the provider turned down our account, key or sender
+// setup, not this message. It was not accepted, and every other message would
+// be refused the same way until an operator fixes the setup.
+const AccountRefused = "provider_account_refused"
+
 type Resend struct {
 	key    string
 	client *http.Client
@@ -106,6 +111,11 @@ func (c *Resend) Send(ctx context.Context, message Message) (string, error) {
 	temporary := response.StatusCode == 408 || response.StatusCode == 429 || response.StatusCode >= 500 ||
 		(response.StatusCode == 409 && failure.Name == "concurrent_idempotent_requests")
 	code := "provider_rejected"
+	// Every documented 401 and 403 is about the key, the account or the sender
+	// domain; a bad recipient is a 4xx validation error instead.
+	if response.StatusCode == http.StatusUnauthorized || response.StatusCode == http.StatusForbidden {
+		code = AccountRefused
+	}
 	if temporary {
 		code = "provider_retryable"
 	}

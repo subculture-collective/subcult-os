@@ -123,6 +123,55 @@ func TestEmailRetriesPreserveIdentityAndFrozenPayload(t *testing.T) {
 	}
 }
 
+func TestEmailAccountRefusalKeepsQueuedMail(t *testing.T) {
+	a := emailFixture(t)
+	queueTestEmail(t, a)
+	queueTestEmail(t, a)
+	refuse := func(context.Context, mailprovider.Message) (string, error) {
+		return "", &mailprovider.Failure{Code: mailprovider.AccountRefused}
+	}
+	// More refusals than the attempt limit must not use the mail up.
+	for range 10 {
+		report, err := a.processEmailDeliveries(t.Context(), refuse, 10)
+		if !errors.Is(err, errEmailAccountRefused) || report.Attempted != 1 || report.Failed != 0 {
+			t.Fatalf("refused=%+v err=%v", report, err)
+		}
+		if _, err := a.db.Exec(t.Context(), `update email_outbox set next_attempt_at=now()-interval '1 second'`); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var kept int
+	if err := a.db.QueryRow(t.Context(), `select count(*) from email_outbox where delivery_status='pending' and body='private token'
+		and attempts=0 and first_attempt_at is null and lease_token is null`).Scan(&kept); err != nil || kept != 2 {
+		t.Fatalf("kept=%d err=%v", kept, err)
+	}
+	report, err := a.processEmailDeliveries(t.Context(), func(_ context.Context, m mailprovider.Message) (string, error) { return m.ID, nil }, 10)
+	if err != nil || report.Accepted != 2 {
+		t.Fatalf("after repair=%+v err=%v", report, err)
+	}
+}
+
+func TestEmailAccountRefusalKeepsEarlierAttempt(t *testing.T) {
+	a := emailFixture(t)
+	queueTestEmail(t, a)
+	// The first attempt may have been accepted before its reply was lost, so
+	// the provider's idempotency window must keep running from it.
+	if _, err := a.db.Exec(t.Context(), `update email_outbox set attempts=1,first_attempt_at=now()-interval '1 hour'`); err != nil {
+		t.Fatal(err)
+	}
+	_, err := a.processEmailDeliveries(t.Context(), func(context.Context, mailprovider.Message) (string, error) {
+		return "", &mailprovider.Failure{Code: mailprovider.AccountRefused}
+	}, 1)
+	if !errors.Is(err, errEmailAccountRefused) {
+		t.Fatal(err)
+	}
+	var attempts int
+	var keptWindow bool
+	if err := a.db.QueryRow(t.Context(), `select attempts,first_attempt_at<now()-interval '59 minutes' from email_outbox`).Scan(&attempts, &keptWindow); err != nil || attempts != 1 || !keptWindow {
+		t.Fatalf("attempts=%d window=%v err=%v", attempts, keptWindow, err)
+	}
+}
+
 func TestEmailTerminalOutcomes(t *testing.T) {
 	for _, tc := range []struct {
 		name, sql, want string
