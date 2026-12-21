@@ -174,3 +174,9 @@ payments that could not be matched to a ticket. All three columns are nullable
 and existing rows keep null, so a problem recorded before this version does not
 appear in the list. An older binary refuses schema 38; use a backup restore or a
 compatible forward fix, not a ledger downgrade.
+
+Version 39 adds the end of a checkout's ticket hold and the request sent to the
+payment provider to `payment_checkout_attempts`. Both are null for older attempts.
+Older attempts without a provider session are not settled automatically. The
+request contains the guest's ticket link and is cleared when the attempt ends. A
+version-38 binary refuses this schema, so a rollback needs a database restore.

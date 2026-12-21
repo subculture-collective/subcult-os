@@ -16,7 +16,7 @@ import (
 	stripewebhook "github.com/stripe/stripe-go/v85/webhook"
 )
 
-type failingCheckoutProvider struct{}
+type failingCheckoutProvider struct{ paymentProvider }
 
 func (failingCheckoutProvider) CreateCheckoutSession(context.Context, checkoutSessionRequest) (checkoutSessionResponse, error) {
 	return checkoutSessionResponse{}, errors.New("provider transport timeout: internal detail must not escape")
@@ -57,6 +57,7 @@ func TestStripeWebhookHTTPRejectsTamperingAndAcceptsSignedCallback(t *testing.T)
 }
 
 type callbackDuringCreateProvider struct {
+	paymentProvider
 	app *App
 	t   *testing.T
 }

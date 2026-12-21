@@ -11,6 +11,7 @@ import (
 )
 
 type countingCheckoutProvider struct {
+	paymentProvider
 	calls    int
 	response checkoutSessionResponse
 }

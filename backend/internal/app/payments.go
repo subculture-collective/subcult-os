@@ -8,6 +8,7 @@ import (
 	"io"
 	"net/http"
 	"strings"
+	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -26,6 +27,7 @@ type checkoutSessionRequest struct {
 	Currency               string
 	SuccessURL             string
 	CancelURL              string
+	ExpiresAt              time.Time
 }
 
 type checkoutSessionResponse struct {
@@ -35,6 +37,9 @@ type checkoutSessionResponse struct {
 
 type paymentProvider interface {
 	CreateCheckoutSession(ctx context.Context, req checkoutSessionRequest) (checkoutSessionResponse, error)
+	// EndCheckoutSession stops a checkout from being paid and says whether it
+	// already was.
+	EndCheckoutSession(ctx context.Context, sessionID string) (checkoutOutcome, error)
 }
 
 type webhookTicketRow struct {
@@ -96,13 +101,44 @@ func (p *stripePaymentProvider) CreateCheckoutSession(ctx context.Context, req c
 			},
 		}},
 	}
+	if !req.ExpiresAt.IsZero() {
+		params.ExpiresAt = stripe.Int64(req.ExpiresAt.Unix())
+	}
 	params.SetIdempotencyKey(req.ProviderIdempotencyKey)
 
 	session, err := p.client.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
+		// Stripe answers a repeated request from its records before it checks the
+		// end time. A complaint about that time means there was no such record.
+		var refused *stripe.Error
+		if errors.As(err, &refused) && refused.HTTPStatusCode == http.StatusBadRequest && refused.Type == stripe.ErrorTypeInvalidRequest && refused.Param == "expires_at" {
+			return checkoutSessionResponse{}, errCheckoutNeverCreated
+		}
 		return checkoutSessionResponse{}, err
 	}
 	return checkoutSessionResponse{ID: session.ID, URL: session.URL}, nil
+}
+
+func (p *stripePaymentProvider) EndCheckoutSession(ctx context.Context, sessionID string) (checkoutOutcome, error) {
+	if p == nil || p.client == nil {
+		return checkoutOutcome{}, fmt.Errorf("stripe provider unavailable")
+	}
+	session, err := p.client.V1CheckoutSessions.Expire(ctx, sessionID, &stripe.CheckoutSessionExpireParams{})
+	if err != nil {
+		// Stripe refuses to expire a checkout that is already over.
+		session, err = p.client.V1CheckoutSessions.Retrieve(ctx, sessionID, nil)
+		if err != nil {
+			return checkoutOutcome{}, err
+		}
+	}
+	switch session.Status {
+	case stripe.CheckoutSessionStatusComplete:
+		return checkoutOutcome{Session: *session, Paid: true}, nil
+	case stripe.CheckoutSessionStatusExpired:
+		return checkoutOutcome{Session: *session}, nil
+	default:
+		return checkoutOutcome{}, fmt.Errorf("checkout is still open")
+	}
 }
 
 func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
@@ -259,6 +295,9 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		if storedTicketID != ticket.ID || provider != "stripe" || (storedSession != "" && storedSession != session.ID) || (status != "ready" && status != "unknown" && status != "creating" && status != "fulfilled" && status != "expired") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
 			return problem("attempt_mismatch", attemptID)
 		}
+		if storedSession == "" && ticket.PaymentStatus == "cancelled" {
+			return problem("paid_after_release", attemptID)
+		}
 		if storedSession == "" {
 			if ticket.StripeCheckoutSessionID != "" && ticket.StripeCheckoutSessionID != session.ID {
 				return problem("session_mismatch", attemptID)
@@ -273,7 +312,7 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "duplicate_completed", ticket.ID, attemptID)
 	}
 	if ticket.PaymentStatus == "cancelled" && ticket.StripeCheckoutSessionID == session.ID {
-		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "expired_before_completed", ticket.ID, attemptID)
+		return problem("paid_after_release", attemptID)
 	}
 	if ticket.StripeCheckoutSessionID != session.ID || !ticketJourneyIsPaymentPending(ticket.PaymentStatus) {
 		return problem("ticket_not_pending", attemptID)

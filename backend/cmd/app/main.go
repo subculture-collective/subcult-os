@@ -25,6 +25,7 @@ func main() {
 	}
 
 	server := app.New(config, db)
+	go server.RunCheckoutSettlement(ctx)
 	log.Printf("subcult-os api listening on %s", config.Addr)
 	log.Fatal(app.NewHTTPServer(config.Addr, server.Handler()).ListenAndServe())
 }

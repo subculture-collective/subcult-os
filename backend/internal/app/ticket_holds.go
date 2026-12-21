@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"net/http"
 	"strings"
@@ -16,9 +17,12 @@ import (
 //
 //	creating   the provider has not answered yet
 //	ready      the guest can pay
-//	unknown    we cannot tell what the provider did; the ticket stays held
+//	unknown    we cannot tell what the provider did yet
 //	fulfilled  the guest paid
 //	expired    the ticket is cancelled and its place is free
+//
+// Every hold ends: checkout_settlement.go asks the provider about unclear
+// attempts and ends checkouts that were not paid in time.
 //
 // Nothing else inserts tickets or changes a checkout attempt's status.
 
@@ -125,15 +129,24 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 	return ticket, nil
 }
 
-// openCheckoutAttempt records that a checkout is about to be created. Commit it
-// before calling the provider.
-func openCheckoutAttempt(ctx context.Context, tx pgx.Tx, ticketID, purchaseIntentKey string) (attemptID, idempotencyKey string, err error) {
-	err = tx.QueryRow(ctx, `
-		insert into payment_checkout_attempts (ticket_id, provider, provider_idempotency_key, purchase_intent_key)
-		values ($1, 'stripe', 'checkout-attempt-' || gen_random_uuid()::text, $2)
+// openCheckoutAttempt records that a checkout is about to be created and returns
+// the complete request. Commit it before calling the provider. The request is
+// kept as sent, because the provider refuses a repeat that differs.
+func openCheckoutAttempt(ctx context.Context, tx pgx.Tx, request checkoutSessionRequest, purchaseIntentKey string) (checkoutSessionRequest, error) {
+	request.ExpiresAt = time.Now().Add(checkoutHoldLifetime).UTC().Truncate(time.Second)
+	if err := tx.QueryRow(ctx, `
+		insert into payment_checkout_attempts (ticket_id, provider, provider_idempotency_key, purchase_intent_key, hold_expires_at)
+		values ($1, 'stripe', 'checkout-attempt-' || gen_random_uuid()::text, $2, $3)
 		returning id, provider_idempotency_key
-	`, ticketID, purchaseIntentKey).Scan(&attemptID, &idempotencyKey)
-	return attemptID, idempotencyKey, err
+	`, request.TicketID, purchaseIntentKey, request.ExpiresAt).Scan(&request.CheckoutAttemptID, &request.ProviderIdempotencyKey); err != nil {
+		return checkoutSessionRequest{}, err
+	}
+	sent, err := json.Marshal(request)
+	if err != nil {
+		return checkoutSessionRequest{}, err
+	}
+	_, err = tx.Exec(ctx, `update payment_checkout_attempts set provider_request = $2 where id = $1`, request.CheckoutAttemptID, sent)
+	return request, err
 }
 
 // attachCheckout stores the checkout the provider returned. It fails if the
@@ -182,19 +195,20 @@ func completeCheckout(ctx context.Context, tx pgx.Tx, ticketID, attemptID, sessi
 	if attemptID == "" {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `update payment_checkout_attempts set status = 'fulfilled', terminal_at = now(), updated_at = now() where id = $1`, attemptID)
+	_, err := tx.Exec(ctx, `update payment_checkout_attempts set status = 'fulfilled', provider_request = null, terminal_at = now(), updated_at = now() where id = $1`, attemptID)
 	return err
 }
 
-// cancelCheckout cancels the ticket, which frees its place.
+// cancelCheckout cancels the ticket, which frees its place. sessionID is empty
+// when the provider never created a checkout.
 func cancelCheckout(ctx context.Context, tx pgx.Tx, ticketID, attemptID, sessionID string) error {
-	if _, err := tx.Exec(ctx, `update tickets set stripe_checkout_session_id = $2, payment_status = 'cancelled' where id = $1`, ticketID, sessionID); err != nil {
+	if _, err := tx.Exec(ctx, `update tickets set stripe_checkout_session_id = nullif($2, ''), payment_status = 'cancelled' where id = $1`, ticketID, sessionID); err != nil {
 		return err
 	}
 	if attemptID == "" {
 		return nil
 	}
-	_, err := tx.Exec(ctx, `update payment_checkout_attempts set provider_session_id = $2, status = 'expired', terminal_at = now(), updated_at = now() where id = $1`, attemptID, sessionID)
+	_, err := tx.Exec(ctx, `update payment_checkout_attempts set provider_session_id = nullif($2, ''), status = 'expired', provider_request = null, terminal_at = now(), updated_at = now() where id = $1`, attemptID, sessionID)
 	return err
 }
 

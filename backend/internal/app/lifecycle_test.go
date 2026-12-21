@@ -3822,6 +3822,7 @@ func TestRunMigrationsCreatesEventsTable(t *testing.T) {
 }
 
 type fakePaymentProvider struct {
+	paymentProvider
 	request  checkoutSessionRequest
 	response checkoutSessionResponse
 }

@@ -269,7 +269,16 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 	// Commit the local authority to create a checkout before making an
 	// irreversible provider call.  This reservation is retained if the call or
 	// its follow-up persistence is ambiguous.
-	attemptID, idempotencyKey, err := openCheckoutAttempt(r.Context(), tx, ticket.ID, purchaseIntentKey)
+	ticketURL := a.publicTicketURL(ticket.Code)
+	request, err := openCheckoutAttempt(r.Context(), tx, checkoutSessionRequest{
+		TicketID:    ticket.ID,
+		EventID:     event.ID,
+		EventTitle:  event.Title,
+		AmountCents: event.TicketPriceCents,
+		Currency:    event.TicketCurrency,
+		SuccessURL:  ticketURL + "?checkout=success",
+		CancelURL:   a.publicEventURL(a.publicSlugValue(event)) + "?checkout=cancelled",
+	}, purchaseIntentKey)
 	if err != nil {
 		var databaseError *pgconn.PgError
 		if errors.As(err, &databaseError) && databaseError.Code == "23505" {
@@ -284,18 +293,8 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	ticketURL := a.publicTicketURL(ticket.Code)
-	checkout, err := a.payments.CreateCheckoutSession(r.Context(), checkoutSessionRequest{
-		TicketID:               ticket.ID,
-		EventID:                event.ID,
-		CheckoutAttemptID:      attemptID,
-		ProviderIdempotencyKey: idempotencyKey,
-		EventTitle:             event.Title,
-		AmountCents:            event.TicketPriceCents,
-		Currency:               event.TicketCurrency,
-		SuccessURL:             ticketURL + "?checkout=success",
-		CancelURL:              a.publicEventURL(a.publicSlugValue(event)) + "?checkout=cancelled",
-	})
+	attemptID := request.CheckoutAttemptID
+	checkout, err := a.payments.CreateCheckoutSession(r.Context(), request)
 	if err != nil || strings.TrimSpace(checkout.ID) == "" || strings.TrimSpace(checkout.URL) == "" {
 		a.markCheckoutAttemptUnknown(r.Context(), attemptID, "provider_unknown")
 		writeError(w, http.StatusBadGateway, "could not create checkout session")
