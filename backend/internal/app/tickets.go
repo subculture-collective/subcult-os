@@ -42,7 +42,7 @@ type ticketDTO struct {
 	Code          string  `json:"code"`
 	TicketURL     string  `json:"ticketUrl"`
 	Status        string  `json:"status" enum:"reserved,checked_in"`
-	PaymentStatus string  `json:"paymentStatus" enum:"free,pending,paid,cancelled"`
+	PaymentStatus string  `json:"paymentStatus" enum:"free,pending,paid,cancelled,refunded"`
 	AmountCents   int     `json:"amountCents"`
 	Currency      string  `json:"currency"`
 	CheckedInAt   *string `json:"checkedInAt"`
@@ -704,7 +704,7 @@ func (a *App) loadPublishedEventBySlug(ctx context.Context, slug string) (eventR
 	if err := a.db.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
-		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
+		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where `+publicEventMatch+`

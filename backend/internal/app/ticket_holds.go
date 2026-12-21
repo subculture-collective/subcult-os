@@ -83,7 +83,7 @@ func countHeldTickets(ctx context.Context, tx pgx.Tx, eventID string) (int, erro
 		select count(*)
 		from tickets
 		where event_id = $1
-		  and payment_status <> 'cancelled'
+		  and payment_status not in ('cancelled', 'refunded')
 	`, eventID).Scan(&held)
 	return held, err
 }

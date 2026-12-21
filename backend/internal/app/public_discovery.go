@@ -43,7 +43,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.Query(r.Context(), `
 		select e.id, e.title, e.starts_at, e.public_description, e.location_display, coalesce(e.image_url, ''), w.name,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency,
-		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
+		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       exists (
 		         select 1
 		         from event_roles er

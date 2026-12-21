@@ -16,7 +16,7 @@ import {
 } from './ticketJourney';
 
 describe('ticketJourney helpers', () => {
-	it.each(['free', 'paid', 'pending', 'cancelled', 'unknown'])('qualifies admission copy for %s payment', (rawStatus) => {
+	it.each(['free', 'paid', 'pending', 'cancelled', 'refunded', 'unknown'])('qualifies admission copy for %s payment', (rawStatus) => {
 		const paymentStatus = rawStatus as TicketDTO['paymentStatus'];
 		const allowed = rawStatus === 'free' || rawStatus === 'paid';
 		expect(ticketPaymentAllowsAdmission(paymentStatus)).toBe(allowed);
@@ -30,6 +30,13 @@ describe('ticketJourney helpers', () => {
 				expect(ticketJourneyCodeCopy(ticket)).toContain('does not bypass payment');
 			}
 		}
+	});
+
+	it('says a refunded ticket no longer gives entry', () => {
+		const ticket = { paymentStatus: 'refunded' as const, amountCents: 1500, currency: 'usd' };
+		expect(ticketJourneyPaymentLabel(ticket.paymentStatus)).toBe('Payment refunded');
+		expect(ticketJourneyPaymentBadge(ticket)).toBe('Not valid for entry');
+		expect(ticketJourneyPaymentSummary(ticket)).toContain('no longer valid for entry');
 	});
 
 	it('does not invent payment confirmation for an unknown response status', () => {
