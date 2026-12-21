@@ -260,6 +260,10 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeJSON(w, status, response)
 		return
 	}
+	if !a.config.maySellPaidTickets(event.WorkspaceID) {
+		writeError(w, http.StatusConflict, paidTicketsOff)
+		return
+	}
 	ticket, err := takeTicket(r.Context(), tx, event, paidTicket, email, displayName)
 	if err != nil {
 		writeTicketRefusal(w, err)

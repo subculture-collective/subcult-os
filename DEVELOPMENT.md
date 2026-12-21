@@ -239,7 +239,7 @@ Event image uploads are backend-proxied to S3-compatible storage such as MinIO. 
 - Set `PUBLIC_WEB_URL` to the HTTPS web origin used by browsers. The web image build reads the same value (Compose passes it as a build argument) and writes it into the `og:image` address; an unset value builds `https://os.subcult.tv`. Rebuild the web image after changing the origin.
 - Keep `ATPROTO_OAUTH_ENABLED=false` until bounded live authorization/callback, refresh and provider-revocation journeys are qualified. When enabling it, configure the exact HTTPS client-metadata, callback and JWKS URLs plus a secret-store-backed multibase P-256 client key; see the AT Protocol kernel document.
 - Generate a compatible client key with `make generate-atproto-key` and send stdout directly into the deployment secret manager. Terminal history, logs, screenshots and committed env files are not secret managers.
-- Stripe paid ticketing is optional until an Event uses paid pricing; when enabled, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`.
+- Stripe paid ticketing is optional until an Event uses paid pricing; when enabled, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. All sales go to that one Stripe account, so production also needs `PAID_TICKET_WORKSPACE_IDS`, the workspaces that may sell paid tickets. An empty list turns paid tickets off there.
 - For event image uploads, configure S3-compatible media storage and expose `MEDIA_PUBLIC_BASE_URL` without auth so attendee/mobile clients can render images.
 - Use `/api/health` for process health and `/api/ready` for DB-backed readiness.
 - Review `docs/runbooks/database-migrations.md` before changing persisted schema.

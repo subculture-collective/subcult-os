@@ -159,7 +159,11 @@ func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event, err := webhook.ConstructEvent(payload, r.Header.Get("Stripe-Signature"), secret)
+	// Events carry the Stripe account's API version, which moves ahead of this
+	// library's. The signature is still checked, and the few fields read below are
+	// compared with our own records before a ticket counts as paid.
+	event, err := webhook.ConstructEventWithOptions(payload, r.Header.Get("Stripe-Signature"), secret,
+		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid stripe webhook signature")
 		return

@@ -28,13 +28,13 @@ func TestStripeWebhookHTTPRejectsTamperingAndAcceptsSignedCallback(t *testing.T)
 	eventID := mustString(t, event, "id")
 	ticketID, sessionID := insertPendingStripeTicket(t, fx, eventID, "signed@example.test", "Signed", testStripeSessionID(t, "cs_signed"))
 	fx.app.config.StripeWebhookSecret = "whsec_test_callback"
-	raw, err := json.Marshal(map[string]any{"id": testStripeEventID(t, "evt_signed"), "api_version": stripe.APIVersion, "object": "event", "type": "checkout.session.completed", "data": map[string]any{"object": map[string]any{"id": sessionID, "object": "checkout.session", "payment_status": "paid", "amount_total": 1500, "currency": "usd", "metadata": map[string]string{"ticket_id": ticketID, "event_id": eventID}}}})
+	raw, err := json.Marshal(map[string]any{"id": testStripeEventID(t, "evt_signed"), "api_version": "2099-01-01.newer", "object": "event", "type": "checkout.session.completed", "data": map[string]any{"object": map[string]any{"id": sessionID, "object": "checkout.session", "payment_status": "paid", "amount_total": 1500, "currency": "usd", "metadata": map[string]string{"ticket_id": ticketID, "event_id": eventID}}}})
 	if err != nil {
 		t.Fatal(err)
 	}
 	now := time.Now()
 	signature := fmt.Sprintf("t=%d,v1=%x", now.Unix(), stripewebhook.ComputeSignature(now, raw, fx.app.config.StripeWebhookSecret))
-	if _, err := stripewebhook.ConstructEvent(raw, signature, fx.app.config.StripeWebhookSecret); err != nil {
+	if _, err := stripewebhook.ConstructEventWithOptions(raw, signature, fx.app.config.StripeWebhookSecret, stripewebhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true}); err != nil {
 		t.Fatalf("invalid synthetic event envelope: %v", err)
 	}
 	request := httptest.NewRequest(http.MethodPost, "/api/stripe/webhook", bytes.NewReader(raw))
