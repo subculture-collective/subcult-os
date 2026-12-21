@@ -152,6 +152,62 @@ func TestAnnouncementConcurrentDispatchEnqueuesOnce(t *testing.T) {
 	}
 }
 
+func TestAnnouncementFailureDoesNotBlockTheOthers(t *testing.T) {
+	fx := consentDeliveryFixture(t)
+	insertVerifiedAnnouncementGrant(t, fx, fx.email("first"))
+	insertVerifiedAnnouncementGrant(t, fx, fx.email("second"))
+	broken, healthy := draftDueAnnouncement(t, fx), draftDueAnnouncement(t, fx)
+	if _, err := fx.app.db.Exec(t.Context(), `update announcements set scheduled_for = now() - interval '1 hour' where id = $1`, broken); err != nil {
+		t.Fatal(err)
+	}
+	// Break only the last step, after its recipients' mail was enqueued.
+	constraint := "test_block_" + strings.ReplaceAll(broken, "-", "")
+	if _, err := fx.app.db.Exec(t.Context(), `alter table announcements add constraint `+constraint+` check (id <> '`+broken+`' or status <> 'dispatched') not valid`); err != nil {
+		t.Fatal(err)
+	}
+	dropped := false
+	drop := func() {
+		if dropped {
+			return
+		}
+		dropped = true
+		if _, err := fx.app.db.Exec(context.Background(), `alter table announcements drop constraint `+constraint); err != nil {
+			t.Error(err)
+		}
+	}
+	t.Cleanup(drop)
+
+	report, err := RunAnnouncementDispatch(t.Context(), fx.app.config, fx.app.db, 1)
+	if err != nil || report.Claimed != 1 || report.RecipientsEnqueued != 2 || report.Failed != 1 || report.LastFailure != "announcement finalize failed" {
+		t.Fatalf("report=%+v err=%v", report, err)
+	}
+	state := func(id string) (status string, mail, deliveries int) {
+		t.Helper()
+		if err := fx.app.db.QueryRow(t.Context(), `
+			select status, (select count(*) from email_outbox where related_id = a.id),
+			       (select count(*) from announcement_deliveries where announcement_id = a.id)
+			from announcements a where id = $1
+		`, id).Scan(&status, &mail, &deliveries); err != nil {
+			t.Fatal(err)
+		}
+		return status, mail, deliveries
+	}
+	if status, mail, deliveries := state(healthy); status != announcementStatusDispatched || mail != 2 || deliveries != 2 {
+		t.Fatalf("healthy announcement = %s, %d mail, %d deliveries", status, mail, deliveries)
+	}
+	if status, mail, deliveries := state(broken); status != announcementStatusScheduled || mail != 0 || deliveries != 0 {
+		t.Fatalf("failed announcement = %s, %d mail, %d deliveries", status, mail, deliveries)
+	}
+
+	drop()
+	if report, err = RunAnnouncementDispatch(t.Context(), fx.app.config, fx.app.db, 1); err != nil || report.Claimed != 1 || report.Failed != 0 {
+		t.Fatalf("retry report=%+v err=%v", report, err)
+	}
+	if status, mail, deliveries := state(broken); status != announcementStatusDispatched || mail != 2 || deliveries != 2 {
+		t.Fatalf("retried announcement = %s, %d mail, %d deliveries", status, mail, deliveries)
+	}
+}
+
 // makeAnnouncementDue schedules announcementID via the real schedule
 // handler (proving the future-time validation runs), then backdates
 // scheduled_for directly so dispatch sees it as due — the handler itself

@@ -16,7 +16,21 @@ type AnnouncementDispatchReport struct {
 	Claimed            int `json:"claimed"`
 	RecipientsEnqueued int `json:"recipientsEnqueued"`
 	RecipientsWithheld int `json:"recipientsWithheld"`
+	// Failed counts due announcements this batch could not dispatch, and
+	// LastFailure names the step of the latest one. They stay scheduled.
+	Failed      int    `json:"failed"`
+	LastFailure string `json:"lastFailure,omitempty"`
 }
+
+// announcementFailure is a dispatch error that belongs to one claimed
+// announcement. Its transaction rolled back, so nothing was enqueued.
+type announcementFailure struct {
+	announcementID string
+	cause          error
+}
+
+func (e *announcementFailure) Error() string { return e.cause.Error() }
+func (e *announcementFailure) Unwrap() error { return e.cause }
 
 // RunAnnouncementDispatch claims every due, scheduled announcement (up to
 // limit) with "for update skip locked", and for each one, in a single
@@ -26,7 +40,8 @@ type AnnouncementDispatchReport struct {
 // one purpose='announcement' email_outbox row per allowed recipient,
 // records announcement_deliveries, and sets
 // recipient_count/withheld_count/estimated_cost_cents/status=dispatched.
-// Actual provider sending stays with RunEmailDeliveries/-send; this
+// One that fails stays scheduled for the next batch and does not stop the
+// others; a lost database does. Actual provider sending stays with RunEmailDeliveries/-send; this
 // function never contacts the mail provider.
 func RunAnnouncementDispatch(ctx context.Context, config Config, db *pgxpool.Pool, limit int) (AnnouncementDispatchReport, error) {
 	report := AnnouncementDispatchReport{}
@@ -40,8 +55,16 @@ func RunAnnouncementDispatch(ctx context.Context, config Config, db *pgxpool.Poo
 		return report, errors.New("announcement dispatch requires current migrations")
 	}
 	a := &App{db: db, config: config}
-	for range limit {
-		dispatched, enqueued, withheld, err := a.dispatchOneAnnouncement(ctx)
+	failed := []string{}
+	for report.Claimed < limit {
+		dispatched, enqueued, withheld, err := a.dispatchOneAnnouncement(ctx, failed)
+		var failure *announcementFailure
+		if errors.As(err, &failure) && ctx.Err() == nil && db.Ping(ctx) == nil {
+			failed = append(failed, failure.announcementID)
+			report.Failed++
+			report.LastFailure = failure.Error()
+			continue
+		}
 		if err != nil {
 			return report, err
 		}
@@ -60,10 +83,11 @@ type announcementRecipient struct {
 	recipientAddress string
 }
 
-// dispatchOneAnnouncement claims at most one due announcement and fully
-// dispatches it, all in one transaction. It returns false (no error) when
-// no due announcement remains, so RunAnnouncementDispatch's loop can stop.
-func (a *App) dispatchOneAnnouncement(ctx context.Context) (dispatched bool, enqueuedCount, withheldCount int, err error) {
+// dispatchOneAnnouncement claims at most one due announcement not in skip and
+// fully dispatches it, all in one transaction. It returns false (no error)
+// when none remains, so RunAnnouncementDispatch's loop can stop. An error
+// after the claim is an announcementFailure.
+func (a *App) dispatchOneAnnouncement(ctx context.Context, skip []string) (dispatched bool, enqueuedCount, withheldCount int, err error) {
 	tx, err := a.db.Begin(ctx)
 	if err != nil {
 		return false, 0, 0, errors.New("announcement dispatch transaction failed")
@@ -71,10 +95,16 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context) (dispatched bool, enq
 	defer func() { _ = tx.Rollback(ctx) }()
 
 	var announcementID, workspaceID, subject, body string
+	defer func() {
+		if err != nil && announcementID != "" {
+			err = &announcementFailure{announcementID: announcementID, cause: err}
+		}
+	}()
 	err = tx.QueryRow(ctx, `
 		with candidate as (
 			select id from announcements
 			where status = $1 and scheduled_for is not null and scheduled_for <= now()
+			  and id <> all($3::uuid[])
 			order by scheduled_for
 			limit 1
 			for update skip locked
@@ -82,7 +112,7 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context) (dispatched bool, enq
 		update announcements a set status = $2, updated_at = now()
 		from candidate where a.id = candidate.id
 		returning a.id::text, a.workspace_id::text, a.subject, a.body
-	`, announcementStatusScheduled, announcementStatusDispatching).Scan(&announcementID, &workspaceID, &subject, &body)
+	`, announcementStatusScheduled, announcementStatusDispatching, skip).Scan(&announcementID, &workspaceID, &subject, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, 0, 0, nil
 	}
