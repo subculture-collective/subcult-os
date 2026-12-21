@@ -7,38 +7,29 @@ import type { FormEvent } from 'react';
 import { api, patchJSON, postJSON } from '../api';
 import { eventLifecycleLabel as statusLabel, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
-	staffingKindLabel,
-	staffingStatusLabel,
-} from '../modules/runOfShow/runOfShowModel';
-import {
 	buildPayload,
 	buildStaffingMemberOptions,
 	emptyForm,
-	formatDateTime,
-	formatMoney,
 	formFromEvent,
 	formsMatch,
 	getWorkspaceId,
 	isNewEvent,
 	pricingSummary,
-	reportEndOfNightCopy,
-	sortTemplates,
 	ticketPriceError,
-	ticketPriceInCents,
 	type FormState,
 } from '../modules/eventEditor/eventEditorModel';
 import {
-	loadEventEditorArchive,
 	loadEventEditorEvent,
-	loadEventEditorReport,
 	loadEventEditorRoles,
-	loadEventEditorTemplates,
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
+import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
+import { EventTemplatesPanel } from '../components/EventTemplatesPanel';
 import { NotificationActivityPanel, ReminderActivityPanel } from '../components/ActivityPanels';
 import { ParticipantRosterPanel } from '../components/ParticipantRosterPanel';
 import { RoleApplicationsPanel } from '../components/RoleApplicationsPanel';
@@ -46,9 +37,7 @@ import { SettlementPanel } from '../components/SettlementPanel';
 import { StaffingBoardPanel } from '../components/StaffingBoardPanel';
 import type {
   CurrentWorkspaceDTO,
-  EventArchiveDTO,
   EventDTO,
-  EventTemplateDTO,
   EventParticipantDTO,
   EventReportDTO,
   EventRoleDTO,
@@ -81,11 +70,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const creating = isNewEvent(eventId);
   const workspaceId = useMemo(getWorkspaceId, []);
   const [event, setEvent] = useState<EventDTO | null>(null);
-  const [report, setReport] = useState<EventReportDTO | null>(null);
-  const [archive, setArchive] = useState<EventArchiveDTO | null>(null);
-  const [archiveNoteBody, setArchiveNoteBody] = useState('');
-  const [archiveLoading, setArchiveLoading] = useState(false);
-  const [archiveSubmitting, setArchiveSubmitting] = useState(false);
   const [form, setForm] = useState<FormState>(emptyForm);
   const [initialForm, setInitialForm] = useState<FormState>(emptyForm);
   const [loading, setLoading] = useState(!creating);
@@ -100,12 +84,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   // change the roster. Counting up loads that panel again.
   const [rosterVersion, setRosterVersion] = useState(0);
   const [notificationsVersion, setNotificationsVersion] = useState(0);
-  const [templates, setTemplates] = useState<EventTemplateDTO[] | null>(null);
-  const [templateSelectionId, setTemplateSelectionId] = useState('');
-  const [templateApplying, setTemplateApplying] = useState(false);
-  const [templateSavingFromEvent, setTemplateSavingFromEvent] = useState(false);
   const [reportError, setReportError] = useState<string | null>(null);
-  const [reportRefreshTick, setReportRefreshTick] = useState(0);
+  const [reportVersion, setReportVersion] = useState(0);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [workspaceRefreshTick, setWorkspaceRefreshTick] = useState(0);
   const [reportAccessDenied, setReportAccessDenied] = useState(false);
@@ -120,7 +100,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const canEditPricing = canManageFinance;
   const canSelectFreePricing = creating || canEditPricing;
   const financeAccessDenied = reportAccessDenied || settlementAccessDenied;
-  const canManageArchive = isClosedEvent(event?.status) && currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId;
+  const canManageArchive = closed && currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId;
   const canReviewApplications = currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId;
   // Owners and organizers edit event details; finance may change pricing only.
   // Crew and door see the event read-only.
@@ -150,6 +130,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
       setLoading(true);
       setError(null);
+      setReportError(null);
 
       try {
         const loadedEvent = await loadEventEditorEvent(api, eventId);
@@ -160,8 +141,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
         const loadedForm = formFromEvent(loadedEvent);
         setForm(loadedForm);
         setInitialForm(loadedForm);
-        setReport(null);
-
       } catch (caught) {
         if (!cancelled) {
           setError(caught instanceof Error ? caught.message : 'Unable to load event');
@@ -181,70 +160,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   }, [creating, eventId]);
 
   useEffect(() => {
-    let cancelled = false;
-    setReportError(null);
-    if (!event || !isClosedEvent(event.status)) {
-      setReport(null);
-      setReportAccessDenied(false);
-      return;
-    }
-    setReport((current) => current?.eventId === event.id ? current : null);
-    setReportAccessDenied(false);
-
-    void loadEventEditorReport(api, event.id).then((loaded) => {
-      if (!cancelled) {
-        setReport(loaded.data);
-        setReportAccessDenied(loaded.denied);
-      }
-    }).catch((caught) => {
-      if (!cancelled) setReportError(caught instanceof Error ? caught.message : 'Unable to load report');
-    });
-
-    return () => { cancelled = true; };
-  }, [event?.id, event?.status, reportRefreshTick]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadArchive() {
-      if (creating || !event || !isClosedEvent(event.status)) {
-        setArchive(null);
-        setArchiveNoteBody('');
-        setArchiveLoading(false);
-        return;
-      }
-
-      setArchiveLoading(true);
-      setArchiveNoteBody('');
-
-      try {
-        const loadedArchive = await loadEventEditorArchive(api, event.id);
-        if (!cancelled) {
-          setArchive(loadedArchive);
-        }
-      } catch (caught) {
-        if (cancelled) return;
-
-        setError(caught instanceof Error ? caught.message : 'Unable to load archive');
-      } finally {
-        if (!cancelled) {
-          setArchiveLoading(false);
-        }
-      }
-    }
-
-    void loadArchive();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id, event?.status]);
-
-  useEffect(() => {
     if (creating) {
       const blank = emptyForm();
       setEvent(null);
-      setReport(null);
       setForm(blank);
       setInitialForm(blank);
     }
@@ -289,37 +207,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
     return () => { cancelled = true; };
   }, [event?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadTemplates() {
-      if (creating || !event || !isDraftEvent(event.status) || currentWorkspace?.id !== event.workspaceId || currentWorkspace?.role !== 'owner') {
-        setTemplates(null);
-        setTemplateSelectionId('');
-        return;
-      }
-
-      try {
-        const loadedTemplates = await loadEventEditorTemplates(api, event.workspaceId);
-        if (!cancelled) {
-          setTemplates(loadedTemplates);
-          setTemplateSelectionId((current) => current || loadedTemplates?.[0]?.id || '');
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setTemplates(null);
-          setError(caught instanceof Error ? caught.message : 'Unable to load event templates');
-        }
-      }
-    }
-
-    void loadTemplates();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, currentWorkspace?.id, currentWorkspace?.role, event?.workspaceId, event?.status]);
 
   async function persist() {
     const payload = buildPayload(form);
@@ -412,120 +299,11 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     setError(null);
 
     try {
-      const closedReport = await postJSON<EventReportDTO>(`/api/events/${event.id}/end-of-night`, {});
-      setReport(closedReport);
+      await postJSON<EventReportDTO>(`/api/events/${event.id}/end-of-night`, {});
       setEvent((current) => (current ? { ...current, status: 'end_of_night' } : current));
       setMessage('End of night complete');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to end event');
-    } finally {
-      setActioning(false);
-    }
-  }
-
-  async function handleArchiveNoteSubmit(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!event || !archive) {
-      setError('Archive is unavailable');
-      return;
-    }
-
-    const body = archiveNoteBody.trim();
-    if (!body) {
-      setError('note body is required');
-      return;
-    }
-
-    setArchiveSubmitting(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const updatedArchive = await postJSON<EventArchiveDTO>(`/api/events/${event.id}/archive/notes`, { body });
-      setArchive(updatedArchive);
-      setArchiveNoteBody('');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to add lesson');
-    } finally {
-      setArchiveSubmitting(false);
-    }
-  }
-
-  async function handleApplyTemplate(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!event || !currentWorkspace || currentWorkspace.id !== event.workspaceId || currentWorkspace.role !== 'owner' || !isDraftEvent(event.status)) {
-      return;
-    }
-
-    if (!templateSelectionId) {
-      setError('Select a template before applying it.');
-      return;
-    }
-
-    setTemplateApplying(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const updated = await postJSON<EventDTO>(`/api/events/${event.id}/apply-template`, { templateId: templateSelectionId });
-      const updatedForm = formFromEvent(updated);
-      setEvent(updated);
-      setForm(updatedForm);
-      setInitialForm(updatedForm);
-      setMessage('Template applied');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to apply template');
-    } finally {
-      setTemplateApplying(false);
-    }
-  }
-
-  async function handleSaveTemplateFromEvent() {
-    if (!event || !currentWorkspace || currentWorkspace.id !== event.workspaceId || currentWorkspace.role !== 'owner') {
-      return;
-    }
-
-    setTemplateSavingFromEvent(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const created = await postJSON<EventTemplateDTO>(`/api/workspaces/${event.workspaceId}/event-templates`, {
-        name: `${form.title.trim() || event.title} template`,
-        title: form.title.trim() || event.title,
-        publicDescription: form.publicDescription.trim(),
-        locationDisplay: form.locationDisplay.trim(),
-        ticketAllocation: Number(form.ticketAllocation),
-        pricingMode: form.pricingMode,
-        ticketPriceCents: ticketPriceInCents(form),
-        ticketCurrency: 'usd',
-        privateNotes: '',
-      });
-      setTemplates((current) => sortTemplates([...(current ?? []), created]));
-      setMessage(`Saved ${created.name} as a template`);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save template from event');
-    } finally {
-      setTemplateSavingFromEvent(false);
-    }
-  }
-
-  async function handleSeedNextDraft() {
-    if (!event || !archive) {
-      setError('Archive is unavailable');
-      return;
-    }
-
-    setActioning(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const seeded = await postJSON<EventDTO>(`/api/events/${event.id}/archive/seed-draft`, {});
-      setArchive((current) => (current ? { ...current, seededEventId: seeded.id } : current));
-      setMessage(`Seeded next draft: ${seeded.title}`);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to seed next draft');
     } finally {
       setActioning(false);
     }
@@ -620,7 +398,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
         </div> : null}
         {reportError ? <div role="alert" className="rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">
           <p>Report could not be loaded: {reportError}</p>
-          <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => setReportRefreshTick((value) => value + 1)}>Retry report</button>
+          <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => { setReportError(null); setReportVersion((value) => value + 1); }}>Retry report</button>
         </div> : null}
         {financeAccessDenied ? <div role="alert" className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">
           Financial closeout details require an owner or finance workspace role.
@@ -821,79 +599,14 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {!creating && effective && currentWorkspace?.id === effective.workspaceId && currentWorkspace?.role === 'owner' ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Event templates</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Private template tools</h2>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Template notes stay inside this private editor panel. Save the current event as a template or apply a saved one while the event is still a draft.</p>
-
-                  {isDraftEvent(effective.status) ? (
-                    <>
-                      <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleApplyTemplate}>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Template</span>
-                          <select
-                            className="field py-3"
-                            value={templateSelectionId}
-                            onChange={(selectEvent) => setTemplateSelectionId(selectEvent.target.value)}
-                            disabled={templateApplying}
-                          >
-                            <option value="">Select a template</option>
-                            {(templates ?? []).map((template) => (
-                              <option key={template.id} value={template.id}>
-                                {template.name} · {template.title}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-
-                        <button className="btn-primary px-4" type="submit" disabled={templateApplying || !templateSelectionId}>
-                          {templateApplying ? 'Applying…' : 'Apply template'}
-                        </button>
-                      </form>
-
-                      {templates === null ? (
-                        <p className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">Loading templates…</p>
-                      ) : templates.length === 0 ? (
-                        <p className="mt-4 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No saved templates yet.</p>
-                      ) : (
-                        <div className="mt-4 space-y-3">
-                          {templates.map((template) => (
-                            <article key={template.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                              <div className="flex flex-wrap items-start justify-between gap-3">
-                                <div>
-                                  <p className="text-sm font-semibold text-fg-primary">{template.name}</p>
-                                  <p className="mt-1 text-sm text-fg-secondary">{template.title}</p>
-                                </div>
-                                <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                  {template.pricingMode === 'free' ? 'Free' : `${template.ticketPriceCents / 100} USD`}
-                                </span>
-                              </div>
-
-                              <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                                <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{template.locationDisplay || 'No location set'}</span>
-                                <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{template.ticketAllocation} tickets</span>
-                              </div>
-
-                              <p className="mt-3 text-sm leading-6 text-fg-secondary">
-                                <span className="text-fg-muted">Private note:</span> {template.privateNotes || 'No private note yet.'}
-                              </p>
-                            </article>
-                          ))}
-                        </div>
-                      )}
-                    </>
-                  ) : null}
-
-                  <button
-                    className="btn-primary mt-4 px-4"
-                    type="button"
-                    onClick={() => void handleSaveTemplateFromEvent()}
-                    disabled={templateSavingFromEvent}
-                  >
-                    {templateSavingFromEvent ? 'Saving…' : 'Save as template'}
-                  </button>
-                </section>
+              {event && currentWorkspace?.id === event.workspaceId && currentWorkspace.role === 'owner' ? (
+                <EventTemplatesPanel key={`templates:${event.id}:${isDraftEvent(event.status)}`} event={event} form={form} notices={notices}
+                  onApplied={(updated) => {
+                    const updatedForm = formFromEvent(updated);
+                    setEvent(updated);
+                    setForm(updatedForm);
+                    setInitialForm(updatedForm);
+                  }} />
               ) : null}
 
               {!creating && isPublishedEvent(effective?.status) ? (
@@ -960,73 +673,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
           <div className="gap-6 lg:columns-2 [&>*]:mb-6 [&>*]:break-inside-avoid">
               {event && currentWorkspace?.id === event.workspaceId && (currentWorkspace.role === 'owner' || currentWorkspace.role === 'organizer') ? <TechSheetsPanel key={event.id} eventId={event.id} event={event} /> : null}
               {event && currentWorkspace?.id === event.workspaceId && (currentWorkspace.role === 'owner' || currentWorkspace.role === 'organizer') ? <AvailabilityPollsPanel eventId={event.id} draft={isDraftEvent(event.status)} disabled={dirty || saving || actioning} onChoose={handleChoosePollOption} /> : null}
-              {report ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Report summary</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">{report.title}</h2>
-                  <p className="mt-2 text-sm text-fg-secondary">Generated {formatDateTime(report.generatedAt)} by {report.generatedByMemberEmail}</p>
-                  <p className="mt-3 text-sm leading-6 text-fg-secondary">{reportEndOfNightCopy()}</p>
-                  <div className="mt-4 grid gap-3 sm:grid-cols-2">
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Reserved</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{report.ticketsReserved}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Checked in</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{report.ticketsCheckedIn}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">No-shows</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{report.noShows}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Allocation</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{report.ticketAllocation}</p>
-                    </div>
-                  </div>
-                  {report.doorLinks?.length ? <div className="mt-4"><h3 className="font-bold">Check-ins by door link</h3><ul>{report.doorLinks.map((link, index) => <li key={index}>{link.label}: {link.count}</li>)}</ul></div> : null}
-                  {report.settlementSummary?.currency ? (
-                    <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Settlement summary</p>
-                      <div className="mt-3 grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Gross paid revenue</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">
-                            {formatMoney(report.settlementSummary.grossPaidRevenueCents, report.settlementSummary.currency)}
-                          </p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Paid tickets</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">{report.settlementSummary.paidTicketCount}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Pending tickets</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">{report.settlementSummary.pendingTicketCount}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Cancelled tickets</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">{report.settlementSummary.cancelledTicketCount}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Free tickets</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">{report.settlementSummary.freeTicketCount}</p>
-                        </div>
-                        <div>
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Reserved total</p>
-                          <p className="mt-2 text-lg font-bold text-fg-primary">{report.settlementSummary.reservedCount}</p>
-                        </div>
-                      </div>
-                    </div>
-                  ) : null}
-                  <div className="mt-4 flex flex-wrap gap-3 text-sm">
-                    <a className="btn-primary px-4" href={report.publicUrl}>
-                      Public page
-                    </a>
-                    <a className="btn-secondary px-4" href="/workspace">
-                      Workspace
-                    </a>
-                  </div>
-                </section>
+              {event && closed ? (
+                <EventReportPanel key={`report:${event.id}:${reportVersion}`} eventId={event.id} notices={{ setError: setReportError, setMessage }} onDenied={setReportAccessDenied} />
               ) : null}
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}
@@ -1064,151 +712,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canViewActivity ? <ReminderActivityPanel key={`reminders:${event.id}`} eventId={event.id} notices={notices} /> : null}
 
-              {archiveLoading || archive ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Private archive</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Lessons learned</h2>
-
-                  {archiveLoading && !archive ? (
-                    <p className="mt-4 text-sm leading-6 text-fg-secondary">Loading private archive…</p>
-                  ) : archive ? (
-                    <>
-                      <p className="mt-2 text-sm text-fg-secondary">Status: private to the workspace</p>
-                      <p className="mt-2 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">
-                        Private notes stay in the archive. The next draft starts clean.
-                      </p>
-                      <p className="mt-3 rounded-2xl border border-status-info/20 bg-status-surface-info p-4 text-sm leading-6 text-status-info">
-                        {archive.noteCount === 0
-                          ? 'Capture one lesson before seeding the next draft.'
-                          : 'Use these notes while planning the next event.'}
-                      </p>
-                      <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Created {formatDateTime(archive.createdAt)}</span>
-                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Updated {formatDateTime(archive.updatedAt)}</span>
-                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Report {archive.reportId}</span>
-                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Settlement {archive.settlementId}</span>
-                      </div>
-                      <p className="mt-3 text-sm font-medium text-fg-primary">{archive.noteCount === 1 ? '1 note' : `${archive.noteCount} notes`}</p>
-
-                      <div className="mt-4 space-y-3">
-                        {archive.notes.length > 0 ? (
-                          archive.notes.map((note) => (
-                            <article key={note.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                              <p className="text-sm leading-6 text-fg-primary">{note.body}</p>
-                              <p className="mt-2 text-xs uppercase tracking-[0.2em] text-fg-muted">{formatDateTime(note.createdAt)}</p>
-                            </article>
-                          ))
-                        ) : (
-                          <p className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No lessons yet.</p>
-                        )}
-                      </div>
-
-                      <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Participant record</p>
-                        <p className="mt-2 text-sm leading-6 text-fg-secondary">Accepted and confirmed participants are preserved here without private emails or messages.</p>
-                        {archive.participants.length > 0 ? (
-                          <div className="mt-3 space-y-3">
-                            {archive.participants.map((participant) => (
-                              <article key={participant.sourceApplicationId} className="rounded-2xl border border-stroke-subtle bg-surface-panel p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div>
-                                    <p className="text-sm font-semibold text-fg-primary">{participant.participantName}</p>
-                                    <p className="mt-1 text-sm text-fg-secondary">Role {participant.roleName}</p>
-                                  </div>
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                    {participant.status}
-                                  </span>
-                                </div>
-                              </article>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="mt-3 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No participants recorded.</p>
-                        )}
-                      </div>
-
-                      <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Staffing record</p>
-                        <p className="mt-2 text-sm leading-6 text-fg-secondary">Non-cancelled staffing items are preserved here without private notes.</p>
-                        {archive.staffingItems.length > 0 ? (
-                          <div className="mt-3 space-y-3">
-                            {archive.staffingItems.map((item) => (
-                              <article key={item.sourceStaffingItemId} className="rounded-2xl border border-stroke-subtle bg-surface-panel p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div>
-                                    <p className="text-sm font-semibold text-fg-primary">{item.title}</p>
-                                    <p className="mt-1 text-sm text-fg-secondary">{staffingKindLabel(item.kind)}</p>
-                                  </div>
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                    {staffingStatusLabel(item.status)}
-                                  </span>
-                                </div>
-                                <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{item.assigneeName ?? 'Unassigned'}</span>
-                                </div>
-                              </article>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="mt-3 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No staffing recorded.</p>
-                        )}
-                        {archive.staffingItems.some((item) => item.status !== 'completed') ? (
-                          <p className="mt-3 rounded-2xl border border-status-info/20 bg-status-surface-info p-4 text-sm leading-6 text-status-info">
-                            Unresolved staffing. Check it before planning the next draft.
-                          </p>
-                        ) : (
-                          <p className="mt-3 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">
-                            Staffing record is ready for the next draft.
-                          </p>
-                        )}
-                      </div>
-
-                      {canManageArchive ? (
-                        <>
-                          <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Workspace archive</p>
-                            <p className="mt-2 text-sm leading-6 text-fg-secondary">Read the notes from this event, then go back to the archive or on to the next draft.</p>
-                            <div className="mt-3 flex flex-wrap gap-3 text-sm">
-                              <a className="btn-secondary px-4" href={`/workspace?workspaceId=${event.workspaceId}`}>
-                                Back to workspace archive
-                              </a>
-                              <a className="btn-primary px-4" href={`/events/${event.id}/public-archive`}>
-                                Manage future public archive
-                              </a>
-                              {archive.seededEventId ? (
-                                <a className="btn-primary px-4" href={`/events/${archive.seededEventId}?workspaceId=${event.workspaceId}`}>
-                                  Open seeded draft
-                                </a>
-                              ) : (
-                                <button className="btn-primary px-4" type="button" onClick={handleSeedNextDraft} disabled={actioning}>
-                                  {actioning ? 'Seeding…' : 'Seed next draft'}
-                                </button>
-                              )}
-                            </div>
-                          </div>
-
-                          <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleArchiveNoteSubmit}>
-                            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add lesson</p>
-                            <label className="block space-y-2 text-sm">
-                              <span className="text-fg-secondary">Write a note for the next closeout</span>
-                              <textarea
-                                className="field min-h-28 py-3"
-                                value={archiveNoteBody}
-                                onChange={(event) => setArchiveNoteBody(event.target.value)}
-                                placeholder="Move doors earlier."
-                                disabled={archiveSubmitting}
-                              />
-                            </label>
-                            <button className="btn-primary px-4" type="submit" disabled={archiveSubmitting}>
-                              {archiveSubmitting ? 'Saving…' : 'Add lesson'}
-                            </button>
-                          </form>
-                        </>
-                      ) : null}
-                    </>
-                  ) : null}
-                </section>
-              ) : null}
+              {event && closed ? <EventArchivePanel key={`archive:${event.id}`} event={event} canManage={canManageArchive} notices={notices} /> : null}
 
               {event && currentWorkspace?.id === event.workspaceId ? (
                 <EventCommitmentsPanel key={`commitments:${event.id}`} event={event} canManage={currentWorkspace.role === 'owner'} notices={notices} />

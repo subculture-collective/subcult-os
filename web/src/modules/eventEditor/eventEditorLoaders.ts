@@ -19,36 +19,25 @@ import { sortRunOfShowItems } from '../runOfShow/runOfShowModel';
 
 export type ApiClient = typeof api;
 
-export type EventEditorFinancePanelLoadResult<T> = {
-	data: T | null;
-	denied: boolean;
-};
-
 export async function loadEventEditorEvent(apiClient: ApiClient, eventId: string) {
 	return apiClient<EventDTO>(`/api/events/${eventId}`);
 }
 
-export async function loadEventEditorReport(apiClient: ApiClient, eventId: string): Promise<EventEditorFinancePanelLoadResult<EventReportDTO>> {
+async function nullIfMissing<T>(request: Promise<T>) {
 	try {
-		return { data: await apiClient<EventReportDTO>(`/api/events/${eventId}/report`), denied: false };
+		return await request;
 	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 404) return { data: null, denied: false };
-		if (caught instanceof ApiError && caught.status === 403) return { data: null, denied: true };
+		if (caught instanceof ApiError && caught.status === 404) return null;
 		throw caught;
 	}
 }
 
-export async function loadEventEditorArchive(apiClient: ApiClient, eventId: string) {
-	try {
-		return await apiClient<EventArchiveDTO>(`/api/events/${eventId}/archive`);
-	} catch (caught) {
-		// 404: no archive yet. 403: archives are coordinator-only.
-		if (caught instanceof ApiError && (caught.status === 404 || caught.status === 403)) {
-			return null;
-		}
+export async function loadEventEditorReport(apiClient: ApiClient, eventId: string) {
+	return nullIfMissing(apiClient<EventReportDTO>(`/api/events/${eventId}/report`));
+}
 
-		throw caught;
-	}
+export async function loadEventEditorArchive(apiClient: ApiClient, eventId: string) {
+	return nullIfMissing(apiClient<EventArchiveDTO>(`/api/events/${eventId}/archive`));
 }
 
 export async function loadEventEditorWorkspace(apiClient: ApiClient, workspaceId: string) {
@@ -61,15 +50,6 @@ export async function loadEventEditorRoles(apiClient: ApiClient, eventId: string
 
 export async function loadEventEditorApplications(apiClient: ApiClient, eventId: string) {
 	return apiClient<EventRoleApplicationDTO[]>(`/api/events/${eventId}/role-applications`);
-}
-
-async function nullIfMissing<T>(request: Promise<T>) {
-	try {
-		return await request;
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 404) return null;
-		throw caught;
-	}
 }
 
 export async function loadEventEditorNotifications(apiClient: ApiClient, eventId: string) {
@@ -97,13 +77,5 @@ export async function loadEventEditorCommitments(apiClient: ApiClient, eventId: 
 }
 
 export async function loadEventEditorTemplates(apiClient: ApiClient, workspaceId: string) {
-	try {
-		return sortTemplates(await apiClient<EventTemplateDTO[]>(`/api/workspaces/${workspaceId}/event-templates`));
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 403) {
-			return null;
-		}
-
-		throw caught;
-	}
+	return sortTemplates(await apiClient<EventTemplateDTO[]>(`/api/workspaces/${workspaceId}/event-templates`));
 }
