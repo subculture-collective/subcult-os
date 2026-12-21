@@ -99,6 +99,13 @@ func LoadConfig() Config {
 	atProjectionEnabledRaw := env("AT_PROJECTION_ENABLED", "false")
 	announcementUnitCostCentsRaw := env("ANNOUNCEMENT_UNIT_COST_CENTS", "0")
 	externalTicketAllowedHostsRaw := env("EXTERNAL_TICKET_ALLOWED_HOSTS", "")
+	// Only a local environment gets a link origin by default, so the production
+	// check below can see that the variable is missing.
+	appEnv := strings.ToLower(strings.TrimSpace(env("APP_ENV", "")))
+	publicWebURL := ""
+	if appEnv == "development" || appEnv == "test" {
+		publicWebURL = "http://localhost:5173"
+	}
 	announcementUnitCostCents, _ := strconv.Atoi(announcementUnitCostCentsRaw)
 	return Config{
 		AnnouncementUnitCostCents:     announcementUnitCostCents,
@@ -120,12 +127,12 @@ func LoadConfig() Config {
 		ResendWebhookSecret:           env("RESEND_WEBHOOK_SECRET", ""),
 		MailFrom:                      env("MAIL_FROM", ""),
 		MailReplyTo:                   env("MAIL_REPLY_TO", ""),
-		AppEnv:                        env("APP_ENV", "development"),
+		AppEnv:                        appEnv,
 		DatabaseURL:                   env("DATABASE_URL", ""),
 		SessionSecret:                 env("SESSION_SECRET", "dev-session-secret-change-me"),
 		IdentityProtectionKey:         env("IDENTITY_PROTECTION_KEY", ""),
 		IdentityProtectionKeyPrevious: env("IDENTITY_PROTECTION_KEY_PREVIOUS", ""),
-		PublicWebURL:                  env("PUBLIC_WEB_URL", "http://localhost:5173"),
+		PublicWebURL:                  env("PUBLIC_WEB_URL", publicWebURL),
 		ATProtoOAuthEnabled:           parseEnvBool(atProtoOAuthEnabledRaw),
 		ATProtoOAuthClientID:          env("ATPROTO_OAUTH_CLIENT_ID", ""),
 		ATProtoOAuthCallback:          env("ATPROTO_OAUTH_CALLBACK_URL", ""),
@@ -237,6 +244,11 @@ func (c Config) Validate() error {
 	problems = append(problems, c.backlineHandoffProblems()...)
 	problems = append(problems, c.listmonkRelayProblems()...)
 	problems = append(problems, c.appLinkProblems()...)
+	switch strings.ToLower(strings.TrimSpace(c.AppEnv)) {
+	case "production", "development", "test":
+	default:
+		problems = append(problems, "APP_ENV must be set to production, development or test")
+	}
 	if strings.TrimSpace(c.Addr) == "" {
 		problems = append(problems, "API_ADDR is required")
 	}

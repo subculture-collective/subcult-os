@@ -110,8 +110,9 @@ The main ones:
 | `DATABASE_URL` | PostgreSQL connection string. Compose builds it from `POSTGRES_DB`, `POSTGRES_USER` and `POSTGRES_PASSWORD`. |
 | `SESSION_SECRET` | Session signing secret. Production needs a non-default value of at least 24 characters. |
 | `IDENTITY_PROTECTION_KEY` | Base64 32-byte key that encrypts stored identity data. Required in production. |
-| `PUBLIC_WEB_URL` | The public HTTPS origin, used for links, the sitemap and link previews. |
-| `APP_ENV`, `API_ADDR` | Environment name and API listen address. |
+| `PUBLIC_WEB_URL` | The public HTTPS origin, used for links, the sitemap and link previews. Required in production. |
+| `APP_ENV` | Required: `production`, `development` or `test`. The API and the workers refuse to start without it. |
+| `API_ADDR` | API listen address. |
 | `MAIL_DELIVERY_ENABLED`, `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_REPLY_TO` | Transactional email. Provider keys: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` or `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN`. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Paid tickets. Only needed for paid events. |
 | `MEDIA_S3_*`, `MEDIA_PUBLIC_BASE_URL` | Event image storage. |

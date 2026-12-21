@@ -446,7 +446,7 @@ func (a *App) allowedOrigin(r *http.Request) bool {
 }
 
 func (a *App) isDevelopment() bool {
-	return strings.EqualFold(strings.TrimSpace(a.config.AppEnv), "development") || strings.TrimSpace(a.config.AppEnv) == ""
+	return strings.EqualFold(strings.TrimSpace(a.config.AppEnv), "development")
 }
 
 func isLocalDevOrigin(origin *url.URL) bool {

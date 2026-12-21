@@ -11,7 +11,7 @@ import (
 )
 
 func TestBrevoConfigRequiresAuthenticatedFeedback(t *testing.T) {
-	c := Config{Addr: ":8080", MailProvider: "brevo", MailDeliveryEnabled: true, MailFrom: "subcult-os@subcult.tv", BrevoAPIKey: "synthetic"}
+	c := Config{AppEnv: "test", Addr: ":8080", MailProvider: "brevo", MailDeliveryEnabled: true, MailFrom: "subcult-os@subcult.tv", BrevoAPIKey: "synthetic"}
 	if c.Validate() == nil {
 		t.Fatal("sending without feedback authentication enabled")
 	}
