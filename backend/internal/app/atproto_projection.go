@@ -14,6 +14,7 @@ import (
 
 	atprotocol "git.subcult.tv/PatrickFanella/subcult-os/internal/atproto"
 	"github.com/jackc/pgx/v5"
+	"github.com/jackc/pgx/v5/pgconn"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -65,7 +66,7 @@ type StreamEvent struct {
 	Record     json.RawMessage
 
 	// Account fields (Kind == "account").
-	AccountStatus string // "active", "deactivated", "takendown", "suspended", or "deleted"
+	AccountStatus string // "active", "deleted", or any other status, which means not active
 }
 
 // StreamSource is the small interface every stream adapter implements.
@@ -157,14 +158,53 @@ func (p *ProjectionProcessor) LoadCursor(ctx context.Context) (string, error) {
 // cursor ahead of what was actually committed. onBeforeCommit, when set, is
 // invoked after the row write but before the transaction commits; tests use
 // it to simulate a crash mid-batch.
+//
+// An event that can never be stored, whatever it holds, is quarantined in a
+// new transaction and the cursor moves past it. Only failures that are not
+// the event's fault, such as a lost database, are returned.
 func (p *ProjectionProcessor) ProcessEvent(ctx context.Context, event StreamEvent, onBeforeCommit func() error) (ProjectionOutcome, error) {
+	outcome, err := p.commitEvent(ctx, event, p.applyEvent, onBeforeCommit)
+	reason, rejected := projectionRejection(err)
+	if !rejected {
+		return outcome, err
+	}
+	return p.commitEvent(ctx, event, func(ctx context.Context, tx pgx.Tx, event StreamEvent) (ProjectionOutcome, error) {
+		return p.quarantine(ctx, tx, event.uri(), event, reason)
+	}, onBeforeCommit)
+}
+
+// projectionRejectedError marks an event this processor does not understand.
+type projectionRejectedError string
+
+func (e projectionRejectedError) Error() string { return string(e) }
+
+// projectionRejection reports whether err was caused by the event itself.
+// PostgreSQL uses class 22 for values it cannot represent and class 54 for
+// values over one of its limits; repeating the event fails the same way.
+func projectionRejection(err error) (string, bool) {
+	var rejected projectionRejectedError
+	if errors.As(err, &rejected) {
+		return rejected.Error(), true
+	}
+	var refused *pgconn.PgError
+	if errors.As(err, &refused) && (strings.HasPrefix(refused.Code, "22") || strings.HasPrefix(refused.Code, "54")) {
+		return "refused by the database: " + refused.Message, true
+	}
+	return "", false
+}
+
+func (e StreamEvent) uri() string {
+	return fmt.Sprintf("at://%s/%s/%s", e.DID, e.Collection, e.RKey)
+}
+
+func (p *ProjectionProcessor) commitEvent(ctx context.Context, event StreamEvent, apply func(context.Context, pgx.Tx, StreamEvent) (ProjectionOutcome, error), onBeforeCommit func() error) (ProjectionOutcome, error) {
 	tx, err := p.db.Begin(ctx)
 	if err != nil {
 		return "", fmt.Errorf("begin projection transaction: %w", err)
 	}
 	defer tx.Rollback(ctx)
 
-	outcome, err := p.applyEvent(ctx, tx, event)
+	outcome, err := apply(ctx, tx, event)
 	if err != nil {
 		return "", err
 	}
@@ -199,27 +239,25 @@ func (p *ProjectionProcessor) applyEvent(ctx context.Context, tx pgx.Tx, event S
 	case "commit":
 		return p.applyCommitEvent(ctx, tx, event)
 	default:
-		return "", fmt.Errorf("unknown stream event kind %q", event.Kind)
+		return "", projectionRejectedError(fmt.Sprintf("unknown stream event kind %q", event.Kind))
 	}
 }
 
 func (p *ProjectionProcessor) applyAccountEvent(ctx context.Context, tx pgx.Tx, event StreamEvent) error {
-	var targetStatus string
+	query := `update at_projection_records set status = 'unavailable', updated_at = now(), source_cursor = $2 where did = $1 and status = 'active'`
 	switch event.AccountStatus {
 	case "active":
 		// Reactivation only restores rows this processor itself marked
 		// unavailable; a record explicitly deleted by a delete commit, or
 		// by a prior permanent account deletion, stays deleted.
-		_, err := tx.Exec(ctx, `update at_projection_records set status = 'active', updated_at = now(), source_cursor = $2 where did = $1 and status = 'unavailable'`, event.DID, event.Cursor)
-		return err
-	case "deactivated", "takendown", "suspended":
-		targetStatus = "unavailable"
+		query = `update at_projection_records set status = 'active', updated_at = now(), source_cursor = $2 where did = $1 and status = 'unavailable'`
 	case "deleted":
-		targetStatus = "deleted"
+		query = `update at_projection_records set status = 'deleted', updated_at = now(), source_cursor = $2 where did = $1 and status <> 'deleted'`
 	default:
-		return fmt.Errorf("unknown account status %q", event.AccountStatus)
+		// The protocol allows new statuses. Any account that is not active
+		// is hidden until it is.
 	}
-	_, err := tx.Exec(ctx, `update at_projection_records set status = $3, updated_at = now(), source_cursor = $2 where did = $1 and status <> $3`, event.DID, event.Cursor, targetStatus)
+	_, err := tx.Exec(ctx, query, event.DID, event.Cursor)
 	return err
 }
 
@@ -227,7 +265,7 @@ func (p *ProjectionProcessor) applyCommitEvent(ctx context.Context, tx pgx.Tx, e
 	if !admittedProjectionCollections[event.Collection] {
 		return ProjectionOutcomeSkippedKind, nil
 	}
-	uri := fmt.Sprintf("at://%s/%s/%s", event.DID, event.Collection, event.RKey)
+	uri := event.uri()
 
 	var existingCID, existingRev, existingStatus string
 	err := tx.QueryRow(ctx, `select cid, rev, status from at_projection_records where uri = $1 for update`, uri).Scan(&existingCID, &existingRev, &existingStatus)
@@ -296,22 +334,28 @@ func (p *ProjectionProcessor) applyCommitEvent(ctx context.Context, tx pgx.Tx, e
 		return ProjectionOutcomeStored, nil
 
 	default:
-		return "", fmt.Errorf("unknown commit operation %q", event.Operation)
+		return "", projectionRejectedError(fmt.Sprintf("unknown commit operation %q", event.Operation))
 	}
 }
 
 func (p *ProjectionProcessor) quarantine(ctx context.Context, tx pgx.Tx, uri string, event StreamEvent, reason string) (ProjectionOutcome, error) {
-	payload := string(event.Record)
-	if len(payload) > projectionQuarantinePayloadBytes {
-		payload = payload[:projectionQuarantinePayloadBytes] + "...(truncated)"
-	}
 	if _, err := tx.Exec(ctx, `
 		insert into at_projection_quarantine (uri, reason, payload, cursor)
 		values ($1, $2, $3, $4)
-	`, uri, reason, payload, event.Cursor); err != nil {
+	`, quarantineText(uri), quarantineText(reason), quarantineText(string(event.Record)), event.Cursor); err != nil {
 		return "", fmt.Errorf("quarantine projection event: %w", err)
 	}
 	return ProjectionOutcomeQuarantined, nil
+}
+
+// quarantineText bounds text from a rejected event and drops the bytes
+// PostgreSQL cannot store.
+func quarantineText(text string) string {
+	suffix := ""
+	if len(text) > projectionQuarantinePayloadBytes {
+		text, suffix = text[:projectionQuarantinePayloadBytes], "...(truncated)"
+	}
+	return strings.ToValidUTF8(strings.ReplaceAll(text, "\x00", ""), "") + suffix
 }
 
 // ProjectionRunOptions bounds a live Run loop.

@@ -124,6 +124,12 @@ resumed cursor produces no duplicate and no missing row).
   record cannot grow the quarantine table unbounded either.
 - **Malformed JSON**: quarantined, not treated as a crash
   (`TestProjectionRejectsMalformedJSON`).
+- **Events the database cannot store**: text PostgreSQL refuses (NUL, invalid
+  UTF-8, unpaired surrogates), values over its limits, and unknown event kinds
+  or operations are quarantined and the cursor moves on. Quarantined text is
+  cut to 4 KiB and stripped of bytes that cannot be stored. Only failures the
+  event did not cause stop the worker
+  (`TestProjectionContinuesPastEventsItCannotStore`).
 - **Duplicate replay**: an event with the same `(uri, cid)` as the currently
   stored row is a no-op for the record table, but the cursor still advances
   (`TestProjectionDuplicateReplayIsNoOp`).
@@ -137,12 +143,14 @@ resumed cursor produces no duplicate and no missing row).
   arrives before any create was seen (a tombstone with no prior record;
   `TestProjectionDeleteMarksDeletedAndPreservesProvenance`,
   `TestProjectionDeleteBeforeCreatePreservesTombstone`).
-- **Account state**: `deactivated`/`takendown`/`suspended` mark every record
-  for that DID `unavailable`; `deleted` marks them `deleted` and is terminal
+- **Account state**: every status except `active` and `deleted`, including ones
+  added to the protocol later, marks the active records for that DID
+  `unavailable`; `deleted` marks them `deleted` and is terminal
   — a later `active` event only reactivates rows this processor itself
   marked `unavailable`, never a row already `deleted`
   (`TestProjectionAccountUnavailableAndReactivation`,
-  `TestProjectionAccountDeletionIsTerminalAndSurvivesReactivation`).
+  `TestProjectionAccountDeletionIsTerminalAndSurvivesReactivation`,
+  `TestProjectionHidesAccountsWithAnyOtherStatus`).
 - **Reconnect**: `ProjectionProcessor.Run` retries a transient `Next` error
   with bounded exponential backoff (1s, 2s, 4s, ... capped at 30s by
   default), resuming from the last durably committed cursor; `MaxAttempts`
