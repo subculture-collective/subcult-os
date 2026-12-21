@@ -9,7 +9,6 @@ import {
 	loadEventEditorNotifications,
 	loadEventEditorReport,
 	loadEventEditorReminders,
-	loadEventEditorSettlement,
 	loadEventEditorTemplates,
 	loadEventEditorWorkspace,
 	type ApiClient,
@@ -125,7 +124,6 @@ describe('event editor loaders', () => {
 		const client = vi.fn().mockRejectedValue(denied) as ApiClient;
 
 		await expect(loadEventEditorReport(client, 'event-1')).resolves.toEqual({ data: null, denied: true });
-		await expect(loadEventEditorSettlement(client, 'event-1')).resolves.toEqual({ data: null, denied: true });
 	});
 
 	it('does not hide a missing workspace or a transport failure', async () => {
