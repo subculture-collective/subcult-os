@@ -79,7 +79,7 @@ func (a *App) handleListWorkspaceCommitments(w http.ResponseWriter, r *http.Requ
 		return
 	}
 	workspaceID := r.PathValue("workspaceID")
-	personID, role, ok := a.requireWorkspaceRole(r, workspaceID, "owner", "member")
+	personID, role, ok := a.requireRoleWithPermission(r, a.db, workspaceID, permOperate)
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
@@ -137,7 +137,7 @@ func (a *App) handleListEventCommitments(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	personID, role, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner", "member")
+	personID, role, ok := a.requireRoleWithPermission(r, a.db, event.WorkspaceID, permOperate)
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return

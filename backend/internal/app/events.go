@@ -98,7 +98,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceID := r.PathValue("workspaceID")
-	if _, _, ok := a.requireWorkspaceRole(r, workspaceID, "owner", "member"); !ok {
+	if _, ok := a.requirePermission(r, workspaceID, permOperate); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -262,7 +262,7 @@ func (a *App) handleGetEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	if _, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner", "member"); !ok {
+	if _, ok := a.requirePermission(r, event.WorkspaceID, permOperate); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -292,7 +292,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeCommandError(w, err, "could not load event")
 		return
 	}
-	actorID, role, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner", "member")
+	actorID, role, ok := a.requireRoleWithPermission(r, tx, event.WorkspaceID, permOperate)
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return

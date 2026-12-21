@@ -290,11 +290,10 @@ func grantDelegation(t *testing.T, fx lifecycleFixture, profileID string, expire
 	return mustString(t, resp.JSON, "id")
 }
 
-// TestPromotedRolesKeepBaselineAccessOnLegacyRoutes proves that a member
-// promoted to one of the new roles still passes every legacy handler that
-// spells "any member" as the literal "member" role, while owner-only
-// handlers keep denying them.
-func TestPromotedRolesKeepBaselineAccessOnLegacyRoutes(t *testing.T) {
+// TestPromotedRolesKeepBaselineAccess proves that a member promoted to one of
+// the other roles keeps baseline operator access, while owner-only handlers
+// keep denying them.
+func TestPromotedRolesKeepBaselineAccess(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	_, memberRowID := memberIdentity(t, fx)
 	event := createEvent(t, fx, "Promoted Crew Show", 100)

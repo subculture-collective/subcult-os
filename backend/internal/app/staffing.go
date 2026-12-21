@@ -105,7 +105,7 @@ func (a *App) handleListEventStaffing(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	_, role, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner", "member")
+	_, role, ok := a.requireRoleWithPermission(r, a.db, event.WorkspaceID, permOperate)
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
