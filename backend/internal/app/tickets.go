@@ -24,10 +24,10 @@ type publicEventDTO struct {
 	PublicDescription string  `json:"publicDescription"`
 	LocationDisplay   string  `json:"locationDisplay"`
 	ImageURL          *string `json:"imageUrl"`
-	PricingMode       string  `json:"pricingMode"`
+	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents  int     `json:"ticketPriceCents"`
 	TicketCurrency    string  `json:"ticketCurrency"`
-	Status            string  `json:"status"`
+	Status            string  `json:"status" enum:"published"`
 	PublicSlug        string  `json:"publicSlug"`
 	PublicURL         string  `json:"publicUrl"`
 	RemainingTickets  int     `json:"remainingTickets"`

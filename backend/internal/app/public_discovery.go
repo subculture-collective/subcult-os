@@ -13,13 +13,13 @@ type publicEventSummaryDTO struct {
 	LocationDisplay   string `json:"locationDisplay"`
 	ImageURL          string `json:"imageUrl,omitempty"`
 	WorkspaceName     string `json:"workspaceName"`
-	PricingMode       string `json:"pricingMode"`
+	PricingMode       string `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents  int    `json:"ticketPriceCents"`
 	TicketCurrency    string `json:"ticketCurrency"`
 	RemainingTickets  int    `json:"remainingTickets"`
 	IsFull            bool   `json:"isFull"`
 	ApplicationsOpen  bool   `json:"applicationsOpen"`
-	Status            string `json:"status"`
+	Status            string `json:"status" enum:"published"`
 	PublicSlug        string `json:"publicSlug"`
 	PublicURL         string `json:"publicUrl"`
 }

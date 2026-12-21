@@ -1,6 +1,10 @@
+import type { EventDTO } from './api-types.gen';
+
+export type { EventDTO, PublicEventDTO, PublicEventSummaryDTO } from './api-types.gen';
+
 export type WorkspaceRole = 'owner' | 'organizer' | 'finance' | 'door' | 'crew' | 'member' | 'participant';
 
-export type EventStatus = 'draft' | 'published' | 'end_of_night';
+export type EventStatus = EventDTO['status'];
 
 export interface CurrentUserDTO {
   id: string;
@@ -214,30 +218,6 @@ export interface UpdateCommitmentRequestDTO {
   clearOwner?: boolean;
 }
 
-export interface EventDTO {
-  endsAt?: string | null;
-  id: string;
-  workspaceId: string;
-  title: string;
-  startsAt: string;
-  publicDescription: string;
-  locationDisplay: string;
-  imageUrl: string | null;
-  ticketAllocation: number;
-  pricingMode: 'free' | 'fixed';
-  ticketPriceCents: number;
-  ticketCurrency: string;
-  reservedCount: number;
-  checkedInCount: number;
-  staffingOpenCount: number;
-  staffingAssignedCount: number;
-  staffingCompletedCount: number;
-  staffingCancelledCount: number;
-  status: EventStatus;
-  publicSlug: string | null;
-  publicUrl: string | null;
-}
-
 export interface EventOccurrenceDTO {
   id: string;
   workspaceId: string;
@@ -365,43 +345,6 @@ export interface CulturalImportActionDTO {
   createdOccurrenceId?: string;
   appliedAt: string;
   rolledBackAt?: string;
-}
-
-export interface PublicEventDTO {
-  endsAt?: string | null;
-  id: string;
-  title: string;
-  startsAt: string;
-  publicDescription: string;
-  locationDisplay: string;
-  imageUrl: string | null;
-  pricingMode: 'free' | 'fixed';
-  ticketPriceCents: number;
-  ticketCurrency: string;
-  status: 'published';
-  publicSlug: string;
-  publicUrl: string;
-  remainingTickets: number;
-  isFull: boolean;
-}
-
-export interface PublicEventSummaryDTO {
-  id: string;
-  title: string;
-  startsAt: string;
-  publicDescription: string;
-  locationDisplay: string;
-  imageUrl?: string;
-  workspaceName: string;
-  pricingMode: 'free' | 'fixed';
-  ticketPriceCents: number;
-  ticketCurrency: string;
-  remainingTickets: number;
-  isFull: boolean;
-  applicationsOpen: boolean;
-  status: 'published';
-  publicSlug: string;
-  publicUrl: string;
 }
 
 export interface PublicDiscoverySourceDTO {
