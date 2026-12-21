@@ -8,7 +8,6 @@ import (
 	"net/http"
 	"net/url"
 	"strings"
-	"sync"
 	"time"
 
 	atprotocol "git.subcult.tv/PatrickFanella/subcult-os/internal/atproto"
@@ -39,10 +38,9 @@ type App struct {
 	consentCheckOverride func(ctx context.Context, workspaceID, channel, recipient, purpose string) error
 	// now overrides the wall clock for shift claim and release windows in
 	// tests. Nil uses time.Now.
-	now           func() time.Time
-	mux           *http.ServeMux
-	loginMu       sync.Mutex
-	loginAttempts map[string]loginAttempt
+	now    func() time.Time
+	mux    *http.ServeMux
+	logins *loginLimiter
 }
 
 func New(config Config, db *pgxpool.Pool) *App {
@@ -82,13 +80,13 @@ func New(config Config, db *pgxpool.Pool) *App {
 	} else {
 		lexiconCatalog, lexiconErr = atprotocol.LoadEmbeddedLexiconCatalog()
 	}
-	a := &App{config: config, db: db, payments: newStripePaymentProvider(config.StripeSecretKey), media: media, mediaErr: mediaErr, discovery: newDiscoveryPolicy(), identity: identity, identityErr: identityErr, atprotoOAuth: atprotoOAuth, atprotoErr: atprotoErr, atprotoStore: atprotoStore, atprotoFlow: atprotoFlow, atprotoFlowErr: atprotoFlowErr, lexiconCatalog: lexiconCatalog, lexiconErr: lexiconErr, recordFetcher: atprotocol.NewIdentityRecordFetcher(), mux: http.NewServeMux(), loginAttempts: map[string]loginAttempt{}}
+	a := &App{config: config, db: db, payments: newStripePaymentProvider(config.StripeSecretKey), media: media, mediaErr: mediaErr, discovery: newDiscoveryPolicy(), identity: identity, identityErr: identityErr, atprotoOAuth: atprotoOAuth, atprotoErr: atprotoErr, atprotoStore: atprotoStore, atprotoFlow: atprotoFlow, atprotoFlowErr: atprotoFlowErr, lexiconCatalog: lexiconCatalog, lexiconErr: lexiconErr, recordFetcher: atprotocol.NewIdentityRecordFetcher(), mux: http.NewServeMux(), logins: newLoginLimiter()}
 	a.routes()
 	return a
 }
 
 func (a *App) Handler() http.Handler {
-	return a.requestLogger(a.cors(a.originGuard(a.operatorSession(a.mux))))
+	return a.requestLogger(a.cors(a.limitBody(a.originGuard(a.operatorSession(a.mux)))))
 }
 
 type operatorPersonKey struct{}

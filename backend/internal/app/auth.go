@@ -10,6 +10,7 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"math"
 	"net/http"
 	"strings"
 	"time"
@@ -31,20 +32,11 @@ const (
 	passwordScheme         = "bcrypt"
 	sessionTokenBytes      = 32
 	bcryptCost             = 12
-	maxLoginFailures       = 5
-	loginFailureWindow     = 5 * time.Minute
-	loginLockout           = 5 * time.Minute
 	identityVerifyPurpose  = "verify_email"
 	identityRecoverPurpose = "recover_password"
 )
 
 var errInvalidSession = errors.New("invalid session")
-
-type loginAttempt struct {
-	Failures    int
-	FirstFailed time.Time
-	LockedUntil time.Time
-}
 
 type signupRequest struct {
 	Email       string  `json:"email"`
@@ -291,9 +283,9 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid email or password")
 		return
 	}
-	loginKey := a.loginAttemptKey(r, email)
-	if retryAfter := a.loginRetryAfter(loginKey); retryAfter > 0 {
-		w.Header().Set("Retry-After", fmt.Sprintf("%.0f", retryAfter.Seconds()))
+	address := clientAddress(r)
+	if retryAfter := a.logins.start(email, address); retryAfter > 0 {
+		w.Header().Set("Retry-After", fmt.Sprintf("%.0f", math.Ceil(retryAfter.Seconds())))
 		writeError(w, http.StatusTooManyRequests, "too many login attempts")
 		return
 	}
@@ -306,27 +298,27 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		where ei.email_lookup_hash = any($1)
 	`, a.identity.emailLookupHashCandidates(email)).Scan(&person.ID, &person.DisplayName, &person.PasswordHash, &person.EmailCiphertext, &person.VerifiedAt)
 	if errors.Is(err, pgx.ErrNoRows) {
-		a.recordLoginFailure(loginKey)
 		_ = a.recordAuthEvent(r.Context(), a.db, "", "", "login_failed")
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 	if err != nil {
+		a.logins.undo(email, address)
 		writeError(w, http.StatusInternalServerError, "could not load account")
 		return
 	}
 	validPassword, upgradedHash := verifyPassword(req.Password, person.PasswordHash)
 	if !validPassword {
-		a.recordLoginFailure(loginKey)
 		_ = a.recordAuthEvent(r.Context(), a.db, person.ID, "", "login_failed")
 		writeError(w, http.StatusUnauthorized, "invalid credentials")
 		return
 	}
 	if !person.VerifiedAt.Valid {
+		a.logins.undo(email, address)
 		writeError(w, http.StatusForbidden, "email verification required")
 		return
 	}
-	a.clearLoginFailures(loginKey)
+	a.logins.succeed(email, address)
 	if upgradedHash != "" {
 		_, _ = a.db.Exec(r.Context(), `update people set password_hash = $2 where id = $1`, person.ID, upgradedHash)
 	}
@@ -459,9 +451,14 @@ func (a *App) handleCompleteRecovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
-	personID, _, err := consumeIdentityChallenge(r.Context(), tx, req.Token, identityRecoverPurpose)
+	personID, identityID, err := consumeIdentityChallenge(r.Context(), tx, req.Token, identityRecoverPurpose)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid or expired recovery")
+		return
+	}
+	var ciphertext []byte
+	if err := tx.QueryRow(r.Context(), `select email_ciphertext from email_identities where id = $1`, identityID).Scan(&ciphertext); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load account")
 		return
 	}
 	if _, err := tx.Exec(r.Context(), `update people set password_hash = $2 where id = $1`, personID, passwordHash); err != nil {
@@ -482,6 +479,9 @@ func (a *App) handleCompleteRecovery(w http.ResponseWriter, r *http.Request) {
 	if err := tx.Commit(r.Context()); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not save password")
 		return
+	}
+	if email, err := a.identity.revealEmail(ciphertext); err == nil {
+		a.logins.trust(normalizeEmail(email), clientAddress(r))
 	}
 	a.clearSession(w)
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
@@ -840,50 +840,4 @@ func (a *App) loadCurrentUser(ctx context.Context, personID string) (CurrentUser
 func (a *App) cookieSecure() bool {
 	environment := strings.ToLower(strings.TrimSpace(a.config.AppEnv))
 	return environment != "development" && environment != "test"
-}
-
-func (a *App) loginAttemptKey(r *http.Request, email string) string {
-	remote := strings.TrimSpace(r.Header.Get("X-Forwarded-For"))
-	if remote != "" {
-		remote = strings.TrimSpace(strings.Split(remote, ",")[0])
-	} else {
-		remote = r.RemoteAddr
-	}
-	return normalizeEmail(email) + "|" + remote
-}
-
-func (a *App) loginRetryAfter(key string) time.Duration {
-	a.loginMu.Lock()
-	defer a.loginMu.Unlock()
-	attempt := a.loginAttempts[key]
-	if attempt.LockedUntil.IsZero() {
-		return 0
-	}
-	now := time.Now().UTC()
-	if now.After(attempt.LockedUntil) {
-		delete(a.loginAttempts, key)
-		return 0
-	}
-	return time.Until(attempt.LockedUntil)
-}
-
-func (a *App) recordLoginFailure(key string) {
-	a.loginMu.Lock()
-	defer a.loginMu.Unlock()
-	now := time.Now().UTC()
-	attempt := a.loginAttempts[key]
-	if attempt.FirstFailed.IsZero() || now.Sub(attempt.FirstFailed) > loginFailureWindow {
-		attempt = loginAttempt{FirstFailed: now}
-	}
-	attempt.Failures++
-	if attempt.Failures >= maxLoginFailures {
-		attempt.LockedUntil = now.Add(loginLockout)
-	}
-	a.loginAttempts[key] = attempt
-}
-
-func (a *App) clearLoginFailures(key string) {
-	a.loginMu.Lock()
-	defer a.loginMu.Unlock()
-	delete(a.loginAttempts, key)
 }
