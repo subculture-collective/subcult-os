@@ -1,6 +1,7 @@
 package app
 
 import (
+	"errors"
 	"fmt"
 	"net/url"
 	"os"
@@ -81,6 +82,16 @@ type Config struct {
 	MobileAndroidPackage          string
 	MobileAndroidCertFingerprints []string
 }
+
+// ErrWorkerConfig matches an error that a worker cannot recover from by trying
+// again, because its settings are wrong or missing.
+var ErrWorkerConfig = errors.New("worker configuration")
+
+type workerConfigError string
+
+func (e workerConfigError) Error() string { return string(e) }
+
+func (e workerConfigError) Is(target error) bool { return target == ErrWorkerConfig }
 
 func LoadConfig() Config {
 	atProtoOAuthEnabledRaw := env("ATPROTO_OAUTH_ENABLED", "false")

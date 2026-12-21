@@ -41,7 +41,7 @@ type IdentityRekeyStatus struct {
 // email, DID, session identifier or any ciphertext -- only counts.
 func RunIdentityRekey(ctx context.Context, config Config, db *pgxpool.Pool, limit int, statusOnly bool) (any, error) {
 	if err := config.Validate(); err != nil {
-		return nil, err
+		return nil, workerConfigError(err.Error())
 	}
 	if db == nil {
 		return nil, errors.New("identity rekey command requires a database")
@@ -51,11 +51,11 @@ func RunIdentityRekey(ctx context.Context, config Config, db *pgxpool.Pool, limi
 	}
 	identity, err := newIdentityProtector(config.IdentityProtectionKey, config.IdentityProtectionKeyPrevious, config.SessionSecret)
 	if err != nil {
-		return nil, err
+		return nil, workerConfigError("identity rekey requires a valid identity protection key")
 	}
 	oauthStore, err := atprotocol.NewOAuthStore(db, config.IdentityProtectionKey, config.IdentityProtectionKeyPrevious, config.SessionSecret)
 	if err != nil {
-		return nil, err
+		return nil, workerConfigError("identity rekey requires a valid identity protection key")
 	}
 
 	if statusOnly {

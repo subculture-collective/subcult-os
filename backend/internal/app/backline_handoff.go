@@ -183,7 +183,7 @@ func RunBacklineHandoffs(ctx context.Context, config Config, db *pgxpool.Pool, l
 		return report, errors.New("backline handoff batch limit must be 1..100")
 	}
 	if !config.backlineHandoffConfigured() {
-		return report, errors.New("backline handoff requires BACKLINE_HANDOFF_URL and BACKLINE_HANDOFF_SECRET")
+		return report, workerConfigError("backline handoff requires BACKLINE_HANDOFF_URL and BACKLINE_HANDOFF_SECRET")
 	}
 	if version, err := CurrentSchemaVersion(ctx, db); err != nil || version != minimumSchemaVersion {
 		return report, errors.New("backline handoff requires current migrations")
