@@ -41,6 +41,10 @@ func (p *settlingProvider) CreateCheckoutSession(_ context.Context, request chec
 	return checkoutSessionResponse{ID: p.id(request), URL: "https://checkout.example/" + request.CheckoutAttemptID}, nil
 }
 
+func (p *settlingProvider) CheckoutForPayment(context.Context, string) (string, error) {
+	return "", errors.New("not used")
+}
+
 func (p *settlingProvider) EndCheckoutSession(_ context.Context, sessionID string) (checkoutOutcome, error) {
 	if p.outage {
 		return checkoutOutcome{}, errors.New("outage")

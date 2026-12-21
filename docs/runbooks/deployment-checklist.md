@@ -44,7 +44,8 @@ To sell paid tickets, production must also set:
 
 - `STRIPE_SECRET_KEY`, preferably a restricted key with write access to Checkout Sessions only
 - `STRIPE_WEBHOOK_SECRET` for an endpoint at `<PUBLIC_WEB_URL>/api/stripe/webhook` with the events
-  `checkout.session.completed` and `checkout.session.expired`. Any API version works
+  `checkout.session.completed`, `checkout.session.expired`, `charge.refunded` and
+  `charge.dispute.created`. Any API version works
 - `PAID_TICKET_WORKSPACE_IDS` with the workspaces that may sell. Every sale goes to the one
   Stripe account, so while the list is empty no workspace can price, publish or sell a paid event
 

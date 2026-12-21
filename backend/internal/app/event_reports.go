@@ -96,7 +96,7 @@ func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, 
 			count(*) filter (where payment_status = 'pending'),
 			count(*) filter (where payment_status = 'cancelled'),
 			count(*) filter (where payment_status = 'free'),
-			count(*) filter (where payment_status <> 'cancelled'),
+			count(*) filter (where payment_status not in ('cancelled', 'refunded')),
 			count(*) filter (where status = 'checked_in' and payment_status <> 'cancelled')
 		from tickets
 		where event_id = $1

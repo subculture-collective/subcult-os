@@ -73,6 +73,8 @@ export function ticketJourneyPaymentLabel(paymentStatus: TicketDTO['paymentStatu
 			return 'Paid ticket';
 		case 'cancelled':
 			return 'Payment cancelled';
+		case 'refunded':
+			return 'Payment refunded';
 		default:
 			return 'Payment unavailable';
 	}
@@ -86,6 +88,7 @@ export function ticketJourneyPaymentTone(paymentStatus: TicketDTO['paymentStatus
 		case 'pending':
 			return 'border-status-warning/30 bg-status-surface-warning text-status-warning';
 		case 'cancelled':
+		case 'refunded':
 			return 'border-status-danger/30 bg-status-surface-danger text-status-danger';
 		default:
 			return 'border-status-warning/30 bg-status-surface-warning text-status-warning';
@@ -99,6 +102,7 @@ export function ticketJourneyPaymentBadge(ticket: Pick<TicketDTO, 'paymentStatus
 		case 'pending':
 			return 'Checkout open';
 		case 'cancelled':
+		case 'refunded':
 			return 'Not valid for entry';
 		case 'free':
 			return 'No payment';
@@ -117,6 +121,8 @@ export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStat
 			return 'Checkout may still be processing. This ticket is not final until payment completes.';
 		case 'cancelled':
 			return 'Payment was cancelled. This ticket is not valid for entry. Contact the organizer if you need help.';
+		case 'refunded':
+			return 'Your payment was refunded. This ticket is no longer valid for entry. Contact the organizer if you need help.';
 		default:
 			return 'Payment status is unavailable. Refresh before relying on this ticket for entry.';
 	}

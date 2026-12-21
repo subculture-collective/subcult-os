@@ -42,7 +42,7 @@ function formatHumanTime(value: string | null) {
 }
 
 function ticketStatusTone(ticket: TicketDTO) {
-  if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticket.paymentStatus === 'cancelled' ? 'danger' : 'warning';
+  if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticket.paymentStatus === 'cancelled' || ticket.paymentStatus === 'refunded' ? 'danger' : 'warning';
   return ticket.status === 'checked_in' ? 'success' : 'warning';
 }
 
@@ -52,6 +52,7 @@ function ticketPaymentTone(paymentStatus: TicketDTO['paymentStatus']) {
     case 'paid':
       return 'success';
     case 'cancelled':
+    case 'refunded':
       return 'danger';
     case 'pending':
     default:

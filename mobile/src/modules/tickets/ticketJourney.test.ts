@@ -39,7 +39,9 @@ describe('ticketJourney', () => {
 		['reserved', 'pending', 'pending', 'Payment pending'],
 		['reserved', 'cancelled', 'cancelled', 'Cancelled or expired'],
 		['checked_in', 'cancelled', 'cancelled', 'Cancelled or expired'],
-		['reserved', 'refunded', 'unknown', 'Not confirmed'],
+		['reserved', 'refunded', 'refunded', 'Refunded'],
+		['checked_in', 'refunded', 'refunded', 'Refunded'],
+		['reserved', 'held', 'unknown', 'Not confirmed'],
 		['transferred', 'paid', 'unknown', 'Not confirmed'],
 	])('names a %s ticket with %s payment as %s', (status, paymentStatus, state, badge) => {
 		const ticket = { status, paymentStatus };

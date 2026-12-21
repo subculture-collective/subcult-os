@@ -33,13 +33,15 @@ export function formatTicketCode(code: string) {
 
 type TicketStatus = Pick<TicketWalletSnapshotInput, 'status' | 'paymentStatus'>;
 
-export type TicketState = 'ready' | 'checked_in' | 'pending' | 'cancelled' | 'unknown';
+export type TicketState = 'ready' | 'checked_in' | 'pending' | 'cancelled' | 'refunded' | 'unknown';
 
 // ticketState mirrors the server's admission rule: only free and paid tickets
-// are admitted. A checkout that expires is also stored as cancelled. Anything
+// are admitted. A checkout that expires is also stored as cancelled, and a
+// payment refunded in Stripe as refunded. Anything
 // this version does not know is never shown as ready.
 export function ticketState({ status, paymentStatus }: TicketStatus): TicketState {
 	if (paymentStatus === 'cancelled') return 'cancelled';
+	if (paymentStatus === 'refunded') return 'refunded';
 	if (status === 'checked_in') return 'checked_in';
 	if (paymentStatus === 'pending') return 'pending';
 	return status === 'reserved' && (paymentStatus === 'free' || paymentStatus === 'paid') ? 'ready' : 'unknown';
@@ -50,10 +52,11 @@ const badges: Record<TicketState, string> = {
 	checked_in: 'Checked in',
 	pending: 'Payment pending',
 	cancelled: 'Cancelled or expired',
+	refunded: 'Refunded',
 	unknown: 'Not confirmed',
 };
 
-const tones = { ready: 'success', checked_in: 'success', pending: 'warning', cancelled: 'danger', unknown: 'warning' } as const;
+const tones = { ready: 'success', checked_in: 'success', pending: 'warning', cancelled: 'danger', refunded: 'danger', unknown: 'warning' } as const;
 
 export function ticketJourneyTicketBadge(ticket: TicketStatus) {
 	return badges[ticketState(ticket)];
@@ -73,6 +76,7 @@ const arrivalNotes: Record<TicketState, string> = {
 	checked_in: 'This ticket has already been used to enter.',
 	pending: 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.',
 	cancelled: 'This ticket was cancelled or its checkout expired, so it does not give entry. Reserve again, or ask the organizer.',
+	refunded: 'Your payment was refunded, so this ticket no longer gives entry. Ask the organizer if you need help.',
 	unknown: 'This app cannot confirm that the ticket gives entry. Refresh it, or ask the organizer.',
 };
 

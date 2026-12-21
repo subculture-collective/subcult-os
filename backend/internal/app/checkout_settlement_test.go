@@ -53,3 +53,30 @@ func TestStripeEndCheckoutSession(t *testing.T) {
 		}
 	}
 }
+
+func TestStripeCheckoutForPayment(t *testing.T) {
+	for name, want := range map[string]struct {
+		reply, checkout string
+		fails           bool
+	}{
+		"found":   {reply: `{"object":"list","data":[{"id":"cs_1","object":"checkout.session"}],"has_more":false}`, checkout: "cs_1"},
+		"none":    {reply: `{"object":"list","data":[],"has_more":false}`},
+		"refused": {fails: true},
+	} {
+		provider := stripeProviderFor(t, func(w http.ResponseWriter, r *http.Request) {
+			if r.URL.Path != "/v1/checkout/sessions" || r.URL.Query().Get("payment_intent") != "pi_1" {
+				t.Errorf("%s: asked %s", name, r.URL)
+			}
+			if want.fails {
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = fmt.Fprint(w, `{"error":{"type":"invalid_request_error"}}`)
+				return
+			}
+			_, _ = fmt.Fprint(w, want.reply)
+		})
+		checkout, err := provider.CheckoutForPayment(t.Context(), "pi_1")
+		if (err != nil) != want.fails || checkout != want.checkout {
+			t.Errorf("%s: checkout=%q err=%v", name, checkout, err)
+		}
+	}
+}

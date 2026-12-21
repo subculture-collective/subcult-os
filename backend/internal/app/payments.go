@@ -40,6 +40,9 @@ type paymentProvider interface {
 	// EndCheckoutSession stops a checkout from being paid and says whether it
 	// already was.
 	EndCheckoutSession(ctx context.Context, sessionID string) (checkoutOutcome, error)
+	// CheckoutForPayment names the checkout that took a payment, or returns ""
+	// when no checkout did.
+	CheckoutForPayment(ctx context.Context, paymentID string) (string, error)
 }
 
 type webhookTicketRow struct {
@@ -141,6 +144,19 @@ func (p *stripePaymentProvider) EndCheckoutSession(ctx context.Context, sessionI
 	}
 }
 
+func (p *stripePaymentProvider) CheckoutForPayment(ctx context.Context, paymentID string) (string, error) {
+	if p == nil || p.client == nil {
+		return "", fmt.Errorf("stripe provider unavailable")
+	}
+	for session, err := range p.client.V1CheckoutSessions.List(ctx, &stripe.CheckoutSessionListParams{PaymentIntent: stripe.String(paymentID)}).All(ctx) {
+		if err != nil {
+			return "", err
+		}
+		return session.ID, nil
+	}
+	return "", nil
+}
+
 func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 	secret := strings.TrimSpace(a.config.StripeWebhookSecret)
 	if secret == "" {
@@ -180,6 +196,15 @@ func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event) error {
+	// A refund or dispute names the payment, not the checkout. Stripe is asked
+	// which checkout took it before any row is locked.
+	var change paymentChange
+	if event.Type == stripe.EventTypeChargeRefunded || event.Type == stripe.EventTypeChargeDisputeCreated {
+		var err error
+		if change, err = a.readPaymentChange(ctx, event); err != nil {
+			return err
+		}
+	}
 	tx, err := a.db.Begin(ctx)
 	if err != nil {
 		return err
@@ -198,6 +223,10 @@ func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event)
 		}
 	case stripe.EventTypeCheckoutSessionExpired:
 		if err := a.expireCheckoutSession(ctx, tx, event); err != nil {
+			return err
+		}
+	case stripe.EventTypeChargeRefunded, stripe.EventTypeChargeDisputeCreated:
+		if err := a.applyPaymentChange(ctx, tx, event.ID, change); err != nil {
 			return err
 		}
 	default:
@@ -352,9 +381,6 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 // the event's owner and finance members. The event comes from the ticket. When no
 // ticket was found it comes from the metadata this app put on the checkout.
 func (a *App) recordPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventID, reason string, session stripe.CheckoutSession, ticket webhookTicketRow, attemptID string) error {
-	if err := a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "anomalous", reason, ticket.ID, attemptID); err != nil {
-		return err
-	}
 	eventID := ticket.EventID
 	if parsed, err := uuid.Parse(strings.TrimSpace(session.Metadata["event_id"])); eventID == "" && err == nil {
 		eventID = parsed.String()
@@ -363,13 +389,22 @@ func (a *App) recordPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventI
 	if session.PaymentStatus == stripe.CheckoutSessionPaymentStatusPaid {
 		received = &session.AmountTotal
 	}
+	return a.markPaymentProblem(ctx, tx, webhookEventID, reason, ticket.ID, attemptID, eventID, received, string(session.Currency))
+}
+
+// markPaymentProblem lists a provider notice under the event's payment problems.
+// received is what the guest paid, or nil when nothing was paid.
+func (a *App) markPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventID, reason, ticketID, attemptID, eventID string, received *int64, currency string) error {
+	if err := a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "anomalous", reason, ticketID, attemptID); err != nil {
+		return err
+	}
 	_, err := tx.Exec(ctx, `
 		update payment_webhook_events
 		set event_id = (select id from events where id = nullif($2, '')::uuid),
 		    amount_received_cents = $3,
 		    received_currency = case when $3::bigint is null then null else nullif(lower($4), '') end
 		where id = $1
-	`, webhookEventID, eventID, received, strings.TrimSpace(string(session.Currency)))
+	`, webhookEventID, eventID, received, strings.TrimSpace(currency))
 	return err
 }
 

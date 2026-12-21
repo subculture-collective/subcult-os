@@ -186,3 +186,8 @@ its public address (`/e/night-market`) when the event is published, and gives on
 to every event that is published now. The address never changes afterwards. Links that contain the event's ID keep working. Ended events keep
 their ID as the address. A version-39 binary refuses this schema, so a rollback
 needs a database restore.
+
+Version 41 adds the ticket payment state `refunded` and the webhook outcome
+`refunded`. A full refund made in Stripe sets it (#219). A refunded ticket admits
+nobody and no longer holds a place. A version-40 binary refuses this schema, so a
+rollback needs a database restore.
