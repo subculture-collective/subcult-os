@@ -162,50 +162,14 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var event eventRow
-	err = tx.QueryRow(r.Context(), `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
-		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
-		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
-		from events e
-		where e.public_slug = $1
-		  and e.status = 'published'
-		for update
-	`, r.PathValue("slug")).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.StartsAt, &event.EndsAt, &event.PublicDescription, &event.LocationDisplay, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.Status, &event.PublicSlug, &event.ReservedCount, &event.CheckedInCount)
+	event, err := lockEventForTickets(r.Context(), tx, freeTicket, r.PathValue("slug"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
+		writeTicketRefusal(w, err)
 		return
 	}
-	if event.ReservedCount, err = loadReservedTicketCount(r.Context(), tx, event.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load ticket capacity")
-		return
-	}
-	if ticketJourneyIsFull(event.TicketAllocation, event.ReservedCount) {
-		writeError(w, http.StatusConflict, "event is full")
-		return
-	}
-	if !ticketJourneyCanReservePublic(event.PricingMode, event.TicketAllocation, event.ReservedCount) {
-		writeError(w, http.StatusConflict, "paid checkout is required for this event")
-		return
-	}
-
-	code, err := newTicketCode()
+	ticket, err := takeTicket(r.Context(), tx, event, freeTicket, email, displayName)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create ticket code")
-		return
-	}
-	var ticket ticketRow
-	if err := tx.QueryRow(r.Context(), `
-		insert into tickets (event_id, email, display_name, code, status)
-		values ($1, $2, $3, $4, 'reserved')
-		returning id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
-	`, event.ID, email, displayName, code).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create ticket")
+		writeTicketRefusal(w, err)
 		return
 	}
 
@@ -279,23 +243,9 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var event eventRow
-	err = tx.QueryRow(r.Context(), `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
-		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
-		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
-		from events e
-		where e.public_slug = $1
-		  and e.status = 'published'
-		for update
-	`, r.PathValue("slug")).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.StartsAt, &event.EndsAt, &event.PublicDescription, &event.LocationDisplay, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.Status, &event.PublicSlug, &event.ReservedCount, &event.CheckedInCount)
+	event, err := lockEventForTickets(r.Context(), tx, paidTicket, r.PathValue("slug"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
+		writeTicketRefusal(w, err)
 		return
 	}
 	if existing, found, err := loadPaidPurchaseIntent(r.Context(), tx, purchaseIntentKey); err != nil {
@@ -310,43 +260,17 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeJSON(w, status, response)
 		return
 	}
-	if event.ReservedCount, err = loadReservedTicketCount(r.Context(), tx, event.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load ticket capacity")
-		return
-	}
-	if !ticketJourneyCanCreatePaidReservation(event.PricingMode, event.TicketAllocation, event.ReservedCount) {
-		if !strings.EqualFold(strings.TrimSpace(event.PricingMode), "fixed") {
-			writeError(w, http.StatusConflict, "paid checkout is only available for fixed-price events")
-			return
-		}
-		writeError(w, http.StatusConflict, "event is full")
-		return
-	}
-
-	code, err := newTicketCode()
+	ticket, err := takeTicket(r.Context(), tx, event, paidTicket, email, displayName)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create ticket code")
-		return
-	}
-	var ticket ticketRow
-	if err := tx.QueryRow(r.Context(), `
-		insert into tickets (event_id, email, display_name, code, status, payment_status, amount_cents, currency)
-		values ($1, $2, $3, $4, 'reserved', 'pending', $5, $6)
-		returning id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
-	`, event.ID, email, displayName, code, event.TicketPriceCents, event.TicketCurrency).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create ticket")
+		writeTicketRefusal(w, err)
 		return
 	}
 
 	// Commit the local authority to create a checkout before making an
 	// irreversible provider call.  This reservation is retained if the call or
 	// its follow-up persistence is ambiguous.
-	var attemptID, idempotencyKey string
-	if err := tx.QueryRow(r.Context(), `
-		insert into payment_checkout_attempts (ticket_id, provider, provider_idempotency_key, purchase_intent_key)
-		values ($1, 'stripe', 'checkout-attempt-' || gen_random_uuid()::text, $2)
-		returning id, provider_idempotency_key
-	`, ticket.ID, purchaseIntentKey).Scan(&attemptID, &idempotencyKey); err != nil {
+	attemptID, idempotencyKey, err := openCheckoutAttempt(r.Context(), tx, ticket.ID, purchaseIntentKey)
+	if err != nil {
 		var databaseError *pgconn.PgError
 		if errors.As(err, &databaseError) && databaseError.Code == "23505" {
 			writeError(w, http.StatusConflict, "purchase intent conflicts with an existing checkout")
@@ -401,18 +325,7 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "could not save checkout session")
 		return
 	}
-	var boundAttemptID string
-	err = bindTx.QueryRow(r.Context(), `
-		update payment_checkout_attempts a
-		set provider_session_id = $2, provider_checkout_url = $3, status = 'ready', ready_at = now(), updated_at = now(), last_error_code = null
-		where a.id = $1 and a.ticket_id = $4 and a.provider = 'stripe'
-		  and a.status in ('creating', 'unknown')
-		returning a.id
-	`, attemptID, checkout.ID, checkout.URL, ticket.ID).Scan(&boundAttemptID)
-	if err == nil {
-		_, err = bindTx.Exec(r.Context(), `update tickets set stripe_checkout_session_id = $2 where id = $1 and stripe_checkout_session_id is null`, ticket.ID, checkout.ID)
-	}
-	if err != nil {
+	if err := attachCheckout(r.Context(), bindTx, ticket.ID, attemptID, checkout); err != nil {
 		_ = bindTx.Rollback(r.Context())
 		a.markCheckoutAttemptUnknown(r.Context(), attemptID, "persistence_failed")
 		writeError(w, http.StatusInternalServerError, "could not save checkout session")
@@ -498,19 +411,6 @@ func (intent paidPurchaseIntent) response(ticketURL string) (int, paidReservatio
 	return http.StatusAccepted, response
 }
 
-func (a *App) markCheckoutAttemptUnknown(ctx context.Context, attemptID, errorCode string) {
-	if a.db == nil || strings.TrimSpace(attemptID) == "" {
-		return
-	}
-	reconcileCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), 5*time.Second)
-	defer cancel()
-	_, _ = a.db.Exec(reconcileCtx, `
-		update payment_checkout_attempts
-		set status = 'unknown', unknown_at = now(), updated_at = now(), last_error_code = $2
-		where id = $1 and status in ('creating', 'ready', 'unknown')
-	`, attemptID, errorCode)
-}
-
 func (a *App) handleGetTicket(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
@@ -560,26 +460,9 @@ func (a *App) handleCreateTestTicket(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var event eventRow
-	err = tx.QueryRow(r.Context(), `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
-		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
-		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
-		from events e
-		where e.id = $1
-		for update
-	`, r.PathValue("eventID")).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.StartsAt, &event.EndsAt, &event.PublicDescription, &event.LocationDisplay, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.Status, &event.PublicSlug, &event.ReservedCount, &event.CheckedInCount)
+	event, err := lockEventForTickets(r.Context(), tx, testTicket, r.PathValue("eventID"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
-		return
-	}
-	if event.ReservedCount, err = loadReservedTicketCount(r.Context(), tx, event.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load ticket capacity")
+		writeTicketRefusal(w, err)
 		return
 	}
 	actorID, ok := a.requirePersonID(r)
@@ -587,23 +470,9 @@ func (a *App) handleCreateTestTicket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if ticketJourneyIsFull(event.TicketAllocation, event.ReservedCount) {
-		writeError(w, http.StatusConflict, "event is full")
-		return
-	}
-
-	code, err := newTicketCode()
+	ticket, err := takeTicket(r.Context(), tx, event, testTicket, email, displayName)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create ticket code")
-		return
-	}
-	var ticket ticketRow
-	if err := tx.QueryRow(r.Context(), `
-		insert into tickets (event_id, email, display_name, code, status, payment_status, amount_cents, currency)
-		values ($1, $2, $3, $4, 'reserved', 'free', 0, $5)
-		returning id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
-	`, event.ID, email, displayName, code, event.TicketCurrency).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create test ticket")
+		writeTicketRefusal(w, err)
 		return
 	}
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
@@ -851,24 +720,6 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		return ticketRow{}, err
 	}
 	return row, nil
-}
-
-// loadReservedTicketCount runs after the caller has locked the event row. It
-// must be a separate statement: a reservation statement that began before it
-// waited on that row lock can otherwise retain a snapshot that predates the
-// prior reservation's commit.
-func loadReservedTicketCount(ctx context.Context, tx pgx.Tx, eventID string) (int, error) {
-	var reserved int
-	err := tx.QueryRow(ctx, `
-		select count(*)
-		from tickets
-		where event_id = $1
-		  and payment_status <> 'cancelled'
-	`, eventID).Scan(&reserved)
-	if err != nil {
-		return 0, err
-	}
-	return reserved, nil
 }
 
 func (a *App) publicTicketURL(code string) string {

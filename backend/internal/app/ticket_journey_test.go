@@ -7,15 +7,11 @@ func TestTicketJourneyCapacityAndAvailability(t *testing.T) {
 		name          string
 		ticketAlloc   int
 		reserved      int
-		pricingMode   string
 		wantRemaining int
 		wantFull      bool
-		wantFree      bool
-		wantPaid      bool
 	}{
-		{name: "open free event", ticketAlloc: 3, reserved: 1, pricingMode: "free", wantRemaining: 2, wantFull: false, wantFree: true, wantPaid: false},
-		{name: "sold out event", ticketAlloc: 1, reserved: 2, pricingMode: "free", wantRemaining: 0, wantFull: true, wantFree: false, wantPaid: false},
-		{name: "fixed price event", ticketAlloc: 2, reserved: 1, pricingMode: "fixed", wantRemaining: 1, wantFull: false, wantFree: false, wantPaid: true},
+		{name: "open free event", ticketAlloc: 3, reserved: 1, wantRemaining: 2, wantFull: false},
+		{name: "sold out event", ticketAlloc: 1, reserved: 2, wantRemaining: 0, wantFull: true},
 	}
 
 	for _, tt := range tests {
@@ -25,12 +21,6 @@ func TestTicketJourneyCapacityAndAvailability(t *testing.T) {
 			}
 			if got := ticketJourneyIsFull(tt.ticketAlloc, tt.reserved); got != tt.wantFull {
 				t.Fatalf("is full = %v, want %v", got, tt.wantFull)
-			}
-			if got := ticketJourneyCanReservePublic(tt.pricingMode, tt.ticketAlloc, tt.reserved); got != tt.wantFree {
-				t.Fatalf("can reserve public = %v, want %v", got, tt.wantFree)
-			}
-			if got := ticketJourneyCanCreatePaidReservation(tt.pricingMode, tt.ticketAlloc, tt.reserved); got != tt.wantPaid {
-				t.Fatalf("can create paid reservation = %v, want %v", got, tt.wantPaid)
 			}
 		})
 	}
@@ -48,17 +38,5 @@ func TestTicketJourneyDoorCheckInRules(t *testing.T) {
 	}
 	if !ticketJourneyIsPaymentPending("pending") || ticketJourneyIsPaymentPending("paid") {
 		t.Fatal("unexpected payment pending detection")
-	}
-}
-
-func TestTicketJourneyCapacityPrecedenceForPaidEvents(t *testing.T) {
-	if !ticketJourneyIsFull(1, 1) {
-		t.Fatal("expected event to be full")
-	}
-	if ticketJourneyCanCreatePaidReservation("fixed", 1, 1) {
-		t.Fatal("fixed-price full event should not allow paid reservation")
-	}
-	if !ticketJourneyCanCreatePaidReservation("fixed", 2, 1) {
-		t.Fatal("fixed-price event with capacity should allow paid reservation")
 	}
 }

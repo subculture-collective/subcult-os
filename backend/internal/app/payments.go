@@ -8,7 +8,6 @@ import (
 	"io"
 	"net/http"
 	"strings"
-	"time"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -260,15 +259,10 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 			if ticket.StripeCheckoutSessionID != "" && ticket.StripeCheckoutSessionID != session.ID {
 				return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "session_mismatch")
 			}
-			if _, err := tx.Exec(ctx, `update payment_checkout_attempts set provider_session_id = $2, status = 'ready', ready_at = coalesce(ready_at, now()), updated_at = now() where id = $1`, attemptID, session.ID); err != nil {
+			if err := attachCheckoutFromWebhook(ctx, tx, ticket.ID, attemptID, session.ID); err != nil {
 				return err
 			}
-			if ticket.StripeCheckoutSessionID == "" {
-				if _, err := tx.Exec(ctx, `update tickets set stripe_checkout_session_id = $2 where id = $1 and stripe_checkout_session_id is null`, ticket.ID, session.ID); err != nil {
-					return err
-				}
-				ticket.StripeCheckoutSessionID = session.ID
-			}
+			ticket.StripeCheckoutSessionID = session.ID
 		}
 	}
 	if ticket.PaymentStatus == "paid" && ticket.StripeCheckoutSessionID == session.ID {
@@ -281,21 +275,8 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "ticket_not_pending")
 	}
 
-	paidAt := time.Now().UTC()
-	if _, err := tx.Exec(ctx, `
-		update tickets
-		set payment_status = 'paid',
-		    paid_at = $2
-		where id = $1
-		  and payment_status = 'pending'
-		  and stripe_checkout_session_id = $3
-	`, ticket.ID, paidAt, session.ID); err != nil {
+	if err := completeCheckout(ctx, tx, ticket.ID, attemptID, session.ID); err != nil {
 		return err
-	}
-	if attemptID != "" {
-		if _, err := tx.Exec(ctx, `update payment_checkout_attempts set status = 'fulfilled', terminal_at = now(), updated_at = now() where id = $1`, attemptID); err != nil {
-			return err
-		}
 	}
 	txCtx := context.WithValue(ctx, txContextKey{}, tx)
 
@@ -399,13 +380,8 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 	if !ticketJourneyIsPaymentPending(ticket.PaymentStatus) || (ticket.StripeCheckoutSessionID != "" && ticket.StripeCheckoutSessionID != session.ID) {
 		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "ignored", "ticket_not_pending")
 	}
-	if _, err := tx.Exec(ctx, `update tickets set stripe_checkout_session_id = $2, payment_status = 'cancelled' where id = $1`, ticket.ID, session.ID); err != nil {
+	if err := cancelCheckout(ctx, tx, ticket.ID, attemptID, session.ID); err != nil {
 		return err
-	}
-	if attemptID != "" {
-		if _, err := tx.Exec(ctx, `update payment_checkout_attempts set provider_session_id = $2, status = 'expired', terminal_at = now(), updated_at = now() where id = $1`, attemptID, session.ID); err != nil {
-			return err
-		}
 	}
 	txCtx := context.WithValue(ctx, txContextKey{}, tx)
 	if err := a.audit(txCtx, "", "ticket.payment_expired", "ticket", ticket.ID, map[string]any{
