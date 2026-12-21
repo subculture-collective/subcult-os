@@ -178,7 +178,9 @@ while the adapter is not configured.
 
 - `pending`: queued; the worker sends it when `next_attempt_at` passes.
 - `sending`: claimed with a two-minute lease. An expired lease becomes
-  `uncertain`.
+  `uncertain`. The lease expiry identifies the claim, so a worker that lost its
+  lease cannot overwrite a later claim, even after an operator retry. A worker
+  that is stopped mid-send still records its outcome.
 - `accepted`: acknowledged by the receiver; `receiver_status` keeps the reply.
 - `rejected` (final), `failed` (five attempts used, or the receiver answered
   `401`, `403` or `408`), `uncertain`: held and visible.
