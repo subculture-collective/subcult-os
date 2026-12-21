@@ -1,3 +1,4 @@
+import { centsFromDecimal, signedCentsFromDecimal } from '../financeLines/financeLineModel';
 import type {
 	MemberDTO,
 	CommitmentDTO,
@@ -128,13 +129,35 @@ export function formatSignedMoney(cents: number, currency: string) {
 	return `${sign}${formatMoney(Math.abs(cents), currency)}`;
 }
 
-export function priceInCents(value: string) {
-	const parsed = Number(value);
-	if (Number.isNaN(parsed)) {
-		return 0;
-	}
+const minimumTicketPriceCents = 50;
 
-	return Math.round(parsed * 100);
+export function ticketPriceError(value: string) {
+	const cents = centsFromDecimal(value);
+	if (cents === null) return 'Enter the ticket price as an amount, like 12.50.';
+	return cents < minimumTicketPriceCents ? 'The ticket price must be at least $0.50.' : null;
+}
+
+export function ticketPriceInCents(form: { pricingMode: 'free' | 'fixed'; ticketPriceDollars: string }) {
+	if (form.pricingMode !== 'fixed') return 0;
+	const error = ticketPriceError(form.ticketPriceDollars);
+	if (error) throw new Error(error);
+	return centsFromDecimal(form.ticketPriceDollars) as number;
+}
+
+export function adjustmentAmountError(value: string) {
+	const cents = signedCentsFromDecimal(value);
+	if (cents === null) return 'Enter the adjustment as an amount, like 12.50 or -2.00.';
+	return cents === 0 ? 'The adjustment cannot be zero.' : null;
+}
+
+export function settlementAdjustmentPayload(form: SettlementAdjustmentFormState) {
+	const error = adjustmentAmountError(form.amountDollars);
+	if (error) throw new Error(error);
+	return {
+		amountCents: signedCentsFromDecimal(form.amountDollars) as number,
+		label: form.label.trim(),
+		reason: form.reason.trim(),
+	};
 }
 
 export function formatDateTime(value: string) {
@@ -235,7 +258,7 @@ export function buildPayload(form: FormState) {
 		locationDisplay: form.locationDisplay.trim(),
 		ticketAllocation: Number(form.ticketAllocation),
 		pricingMode: form.pricingMode,
-		ticketPriceCents: form.pricingMode === 'fixed' ? priceInCents(form.ticketPriceDollars) : 0,
+		ticketPriceCents: ticketPriceInCents(form),
 		ticketCurrency: 'usd',
 	};
 }

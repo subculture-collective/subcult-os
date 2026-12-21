@@ -16,6 +16,9 @@ describe('finance decimal cents', () => {
     expect(centsFromDecimal('123.45')).toBe(12345);
     expect(centsFromDecimal('0.01')).toBe(1);
     expect(centsFromDecimal('0')).toBe(0);
+    expect(centsFromDecimal('.5')).toBe(50);
+    expect(centsFromDecimal('')).toBeNull();
+    expect(centsFromDecimal('.')).toBeNull();
     expect(centsFromDecimal('1.234')).toBeNull();
     expect(centsFromDecimal('1e2')).toBeNull();
     expect(centsFromDecimal('10000000.01')).toBeNull();
