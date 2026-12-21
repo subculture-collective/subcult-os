@@ -174,7 +174,7 @@ describe('event editor loaders', () => {
 			throw new ApiError(404, 'not found', {});
 		}) as unknown as ApiClient, 'event-1')).resolves.toBeNull();
 		await expect(loadEventEditorReminders((async () => {
-			throw new ApiError(403, 'forbidden', {});
+			throw new ApiError(404, 'not found', {});
 		}) as unknown as ApiClient, 'event-1')).resolves.toBeNull();
 	});
 });

@@ -4,16 +4,14 @@ import { AvailabilityPollsPanel } from '../components/AvailabilityPollsPanel';
 import type { PollOption } from '../modules/availabilityPolls/model';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
-import { ApiError, api, patchJSON, postJSON } from '../api';
+import { api, patchJSON, postJSON } from '../api';
 import { eventLifecycleLabel as statusLabel, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
 	staffingKindLabel,
 	staffingStatusLabel,
 } from '../modules/runOfShow/runOfShowModel';
 import {
-	applicationReviewStatusOptions,
 	buildPayload,
-	buildRoleNameById,
 	buildStaffingMemberOptions,
 	emptyForm,
 	formatDateTime,
@@ -32,11 +30,8 @@ import {
 import {
 	loadEventEditorArchive,
 	loadEventEditorEvent,
-	loadEventEditorNotifications,
-	loadEventEditorParticipants,
 	loadEventEditorReport,
-	loadEventEditorReminders,
-	loadEventEditorRoleApplications,
+	loadEventEditorRoles,
 	loadEventEditorTemplates,
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
@@ -44,6 +39,9 @@ import { canDownloadSettlementExport } from '../modules/eventEditor/settlementEx
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
+import { NotificationActivityPanel, ReminderActivityPanel } from '../components/ActivityPanels';
+import { ParticipantRosterPanel } from '../components/ParticipantRosterPanel';
+import { RoleApplicationsPanel } from '../components/RoleApplicationsPanel';
 import { SettlementPanel } from '../components/SettlementPanel';
 import { StaffingBoardPanel } from '../components/StaffingBoardPanel';
 import type {
@@ -53,10 +51,7 @@ import type {
   EventTemplateDTO,
   EventParticipantDTO,
   EventReportDTO,
-  EventRoleApplicationDTO,
   EventRoleDTO,
-  ReminderEventDTO,
-  NotificationEventDTO,
 } from '../domain';
 
 function statusTone(status: EventDTO['status']) {
@@ -100,17 +95,15 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const [error, setError] = useState<string | null>(null);
   const [currentWorkspace, setCurrentWorkspace] = useState<CurrentWorkspaceDTO | null>(null);
   const [roles, setRoles] = useState<EventRoleDTO[] | null>(null);
-  const [applications, setApplications] = useState<EventRoleApplicationDTO[] | null>(null);
-  const [applicationReviewDrafts, setApplicationReviewDrafts] = useState<Record<string, EventRoleApplicationDTO['status']>>({});
-  const [reviewingApplicationId, setReviewingApplicationId] = useState<string | null>(null);
-  const [participants, setParticipants] = useState<EventParticipantDTO[] | null>(null);
-  const [notifications, setNotifications] = useState<NotificationEventDTO[] | null | undefined>(undefined);
-  const [notificationsRefreshTick, setNotificationsRefreshTick] = useState(0);
+  const [participants, setParticipants] = useState<EventParticipantDTO[]>([]);
+  // A review or a staffing change can queue a notification, and a review can
+  // change the roster. Counting up loads that panel again.
+  const [rosterVersion, setRosterVersion] = useState(0);
+  const [notificationsVersion, setNotificationsVersion] = useState(0);
   const [templates, setTemplates] = useState<EventTemplateDTO[] | null>(null);
   const [templateSelectionId, setTemplateSelectionId] = useState('');
   const [templateApplying, setTemplateApplying] = useState(false);
   const [templateSavingFromEvent, setTemplateSavingFromEvent] = useState(false);
-  const [reminders, setReminders] = useState<ReminderEventDTO[] | null | undefined>(undefined);
   const [reportError, setReportError] = useState<string | null>(null);
   const [reportRefreshTick, setReportRefreshTick] = useState(0);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
@@ -132,18 +125,12 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   // Owners and organizers edit event details; finance may change pricing only.
   // Crew and door see the event read-only.
   const canEditEventDetails = !currentWorkspace || currentWorkspace.role === 'owner' || currentWorkspace.role === 'organizer' || canManageFinance;
-  const canViewNotificationActivity = currentWorkspace?.id === event?.workspaceId && (currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'organizer');
-  const canViewReminderActivity = currentWorkspace?.id === event?.workspaceId && (currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'organizer');
-  const loadedNotificationActivity = Array.isArray(notifications) ? notifications : null;
-  const loadedReminderActivity = Array.isArray(reminders) ? reminders : null;
-  const applicationsReady = roles !== null && applications !== null;
-  const participantsReady = participants !== null;
+  const canViewActivity = currentWorkspace?.id === event?.workspaceId && (currentWorkspace?.role === 'owner' || currentWorkspace?.role === 'organizer');
   const canManageStaffing = currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId && !closed;
-  const roleNameById = useMemo(() => buildRoleNameById(roles), [roles]);
   const staffingAssigneeOptions = useMemo(
     () => ({
       members: buildStaffingMemberOptions(currentWorkspace?.members ?? []),
-      participants: (participants ?? []).map((participant) => ({
+      participants: participants.map((participant) => ({
         value: `participant:${participant.applicationId}`,
         label: `${participant.applicantName} • ${participant.roleName} • ${participant.status}`,
       })),
@@ -291,143 +278,17 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
   useEffect(() => {
     let cancelled = false;
+    setRoles(null);
+    if (!event) return;
 
-    async function loadRoleApplications() {
-      if (creating || !event) {
-        setRoles(null);
-        setApplications(null);
-        setApplicationReviewDrafts({});
-        setReviewingApplicationId(null);
-        return;
-      }
+    void loadEventEditorRoles(api, event.id).then((loaded) => {
+      if (!cancelled) setRoles(loaded);
+    }).catch((caught) => {
+      if (!cancelled) setError(caught instanceof Error ? caught.message : 'Unable to load roles');
+    });
 
-      setRoles(null);
-      setApplications(null);
-
-      try {
-        const loaded = await loadEventEditorRoleApplications(api, event.id);
-
-        if (!cancelled) {
-          setRoles(loaded.roles);
-          setApplications(loaded.applications);
-          setApplicationReviewDrafts({});
-          setReviewingApplicationId(null);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load role applications');
-        }
-      }
-    }
-
-    void loadRoleApplications();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadNotifications() {
-      if (creating || !event || !canViewNotificationActivity) {
-        setNotifications(null);
-        return;
-      }
-
-      setNotifications(undefined);
-
-      try {
-        const loadedNotifications = await loadEventEditorNotifications(api, event.id);
-        if (!cancelled) {
-          setNotifications(loadedNotifications);
-        }
-      } catch (caught) {
-        if (cancelled) return;
-
-        if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-          setNotifications(null);
-          return;
-        }
-
-        setError(caught instanceof Error ? caught.message : 'Unable to load notification activity');
-        setNotifications(null);
-      }
-    }
-
-    void loadNotifications();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [canViewNotificationActivity, creating, event?.id, notificationsRefreshTick]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadReminders() {
-      if (creating || !event || !canViewReminderActivity) {
-        setReminders(null);
-        return;
-      }
-
-      setReminders(undefined);
-
-      try {
-        const loadedReminders = await loadEventEditorReminders(api, event.id);
-        if (!cancelled) {
-          setReminders(loadedReminders);
-        }
-      } catch (caught) {
-        if (cancelled) return;
-
-        if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-          setReminders(null);
-          return;
-        }
-
-        setError(caught instanceof Error ? caught.message : 'Unable to load reminder activity');
-        setReminders(null);
-      }
-    }
-
-    void loadReminders();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [canViewReminderActivity, creating, event?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadParticipants() {
-      if (creating || !event) {
-        setParticipants(null);
-        return;
-      }
-
-      setParticipants(null);
-
-      try {
-        const loadedParticipants = await loadEventEditorParticipants(api, event.id);
-        if (!cancelled) {
-          setParticipants(loadedParticipants);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load participant roster');
-        }
-      }
-    }
-
-    void loadParticipants();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id, applications]);
+    return () => { cancelled = true; };
+  }, [event?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -587,27 +448,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setError(caught instanceof Error ? caught.message : 'Unable to add lesson');
     } finally {
       setArchiveSubmitting(false);
-    }
-  }
-
-  async function handleReviewApplication(applicationID: string, status: EventRoleApplicationDTO['status']) {
-    if (!event || !canReviewApplications) return;
-
-    setReviewingApplicationId(applicationID);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const updated = await patchJSON<EventRoleApplicationDTO>(`/api/events/${event.id}/role-applications/${applicationID}`, { status });
-      setApplications((current) => current?.map((application) => (application.id === applicationID ? updated : application)) ?? current);
-      setApplicationReviewDrafts((current) => ({ ...current, [applicationID]: updated.status }));
-      setNotificationsRefreshTick((current) => current + 1);
-      setParticipants(null);
-      setMessage('Application updated');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to review application');
-    } finally {
-      setReviewingApplicationId(null);
     }
   }
 
@@ -1201,199 +1041,28 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   onCreated={role => setRoles(current => [...(current ?? []), role])} />
               ) : null}
 
-              {applicationsReady && event ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Applications</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Private review</h2>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Owners and members can read submitted role applications. Owners can move each application through review.</p>
-
-                  {applications && applications.length > 0 ? (
-                    <div className="mt-4 space-y-3">
-                      {applications.map((application) => {
-                        const selectedStatus = applicationReviewDrafts[application.id] ?? application.status;
-                        const roleName = roleNameById.get(application.roleId) ?? application.roleId;
-
-                        return (
-                          <article key={application.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-semibold text-fg-primary">{application.applicantName}</p>
-                                <p className="mt-1 text-sm text-fg-secondary">{application.applicantEmail}{application.accountLinked ? ' · signed-in account' : ''}</p>
-                              </div>
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                {application.status}
-                              </span>
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Role {roleName}</span>
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Created {formatDateTime(application.createdAt)}</span>
-                              {application.reviewedAt ? <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Reviewed {formatDateTime(application.reviewedAt)}</span> : null}
-                            </div>
-
-                            <p className="mt-3 text-sm leading-6 text-fg-secondary">{application.message || 'No message provided.'}</p>
-
-                            {canReviewApplications ? (
-                              <form
-                                className="mt-4 flex flex-wrap items-end gap-3"
-                                onSubmit={(submitEvent) => {
-                                  submitEvent.preventDefault();
-                                  void handleReviewApplication(application.id, selectedStatus);
-                                }}
-                              >
-                                <label className="block min-w-44 space-y-2 text-sm">
-                                  <span className="text-fg-secondary">Status</span>
-                                  <select
-                                    className="field py-3"
-                                    value={selectedStatus}
-                                    onChange={(selectEvent) =>
-                                      setApplicationReviewDrafts((current) => ({
-                                        ...current,
-                                        [application.id]: selectEvent.target.value as EventRoleApplicationDTO['status'],
-                                      }))
-                                    }
-                                    disabled={reviewingApplicationId === application.id}
-                                  >
-                                    {applicationReviewStatusOptions.map((option) => (
-                                      <option key={option.value} value={option.value}>
-                                        {option.label}
-                                      </option>
-                                    ))}
-                                  </select>
-                                </label>
-
-                                <button
-                                  className="btn-primary px-4"
-                                  type="submit"
-                                  disabled={reviewingApplicationId === application.id}
-                                >
-                                  {reviewingApplicationId === application.id ? 'Saving…' : 'Update status'}
-                                </button>
-                              </form>
-                            ) : null}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  ) : (
-                    <p className="mt-4 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No applications yet.</p>
-                  )}
-                </section>
+              {roles !== null && event ? (
+                <RoleApplicationsPanel key={`applications:${event.id}`} eventId={event.id} roles={roles} canReview={canReviewApplications} notices={notices}
+                  onReviewed={() => {
+                    setNotificationsVersion((current) => current + 1);
+                    setRosterVersion((current) => current + 1);
+                  }} />
               ) : null}
 
-              {participantsReady && event ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Participant roster</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Accepted participants</h2>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Accepted and confirmed applications stay visible here for the private operator team.</p>
-
-                  {participants && participants.length > 0 ? (
-                    <div className="mt-4 space-y-3">
-                      {participants.map((participant) => (
-                        <article key={participant.applicationId} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-semibold text-fg-primary">{participant.applicantName}</p>
-                              <p className="mt-1 text-sm text-fg-secondary">{participant.applicantEmail}</p>
-                            </div>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                              {participant.status}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Role {participant.roleName}</span>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Updated {formatDateTime(participant.updatedAt)}</span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-4 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No accepted participants yet.</p>
-                  )}
-                </section>
+              {event ? (
+                <ParticipantRosterPanel key={`roster:${event.id}:${rosterVersion}`} eventId={event.id} notices={notices} onLoaded={setParticipants} />
               ) : null}
 
               {event ? (
                 <StaffingBoardPanel key={`staffing:${event.id}`} eventId={event.id} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
-                  notices={notices} onChanged={() => setNotificationsRefreshTick((current) => current + 1)} />
+                  notices={notices} onChanged={() => setNotificationsVersion((current) => current + 1)} />
               ) : null}
 
-              {canViewNotificationActivity && event && notifications !== null ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Notification activity</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">
-                    {loadedNotificationActivity === null ? 'Loading notifications…' : `${loadedNotificationActivity.length} queued notification${loadedNotificationActivity.length === 1 ? '' : 's'}`}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Recent notifications, logged without application messages, staffing notes or full email bodies.</p>
-
-                  {loadedNotificationActivity === null ? (
-                    <p className="mt-4 text-sm leading-6 text-fg-secondary">Loading notification activity…</p>
-                  ) : loadedNotificationActivity.length > 0 ? (
-                    <div className="mt-4 space-y-3">
-                      {loadedNotificationActivity.map((notification) => (
-                        <article key={notification.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-semibold text-fg-primary">{notification.subject}</p>
-                              <p className="mt-1 text-sm text-fg-secondary">{notification.recipientEmail}</p>
-                            </div>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                              {notification.status}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Type {notification.notificationType}</span>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Preview {notification.preview}</span>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Created {formatDateTime(notification.createdAt)}</span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-4 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No notification activity yet.</p>
-                  )}
-                </section>
+              {event && canViewActivity ? (
+                <NotificationActivityPanel key={`notifications:${event.id}:${notificationsVersion}`} eventId={event.id} notices={notices} />
               ) : null}
 
-              {canViewReminderActivity && event && reminders !== null ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Reminder activity</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">
-                    {loadedReminderActivity === null ? 'Loading reminders…' : `${loadedReminderActivity.length} queued reminder${loadedReminderActivity.length === 1 ? '' : 's'}`}
-                  </h2>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Reminder sweeps for this event, logged without commitment text, staffing notes or public copy.</p>
-
-                  {loadedReminderActivity === null ? (
-                    <p className="mt-4 text-sm leading-6 text-fg-secondary">Loading reminder activity…</p>
-                  ) : loadedReminderActivity.length > 0 ? (
-                    <div className="mt-4 space-y-3">
-                      {loadedReminderActivity.map((reminder) => (
-                        <article key={reminder.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-sm font-semibold text-fg-primary">{reminder.subject}</p>
-                              <p className="mt-1 text-sm text-fg-secondary">{reminder.recipientEmail}</p>
-                            </div>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                              {reminder.status}
-                            </span>
-                          </div>
-
-                          <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Type {reminder.reminderType}</span>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Preview {reminder.preview}</span>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Due {formatDateTime(reminder.dueAt)}</span>
-                          </div>
-                        </article>
-                      ))}
-                    </div>
-                  ) : (
-                    <p className="mt-4 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No reminder activity yet.</p>
-                  )}
-                </section>
-              ) : null}
+              {event && canViewActivity ? <ReminderActivityPanel key={`reminders:${event.id}`} eventId={event.id} notices={notices} /> : null}
 
               {archiveLoading || archive ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
