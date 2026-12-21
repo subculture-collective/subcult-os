@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { expect, it } from 'vitest';
+import { heldReply, refuse, renderAt } from '../test/dom';
+import { eventEditorApi, publishedEvent, staffingItem } from '../test/eventEditorApi';
+import { EventEditorView } from '../views/EventEditorView';
+
+// These run the panel on the event page, which shows its messages.
+const read = 'GET /api/events/event-1/staffing';
+const create = 'POST /api/events/event-1/staffing';
+const update = 'PATCH /api/events/event-1/staffing/staffing-1';
+const notifications = 'GET /api/events/event-1/notifications';
+
+async function openBoard(replies: Record<string, unknown> = {}) {
+  const server = eventEditorApi(publishedEvent, 'owner', replies);
+  renderAt('/events/event-1', <EventEditorView eventId="event-1" />);
+  const board = (await screen.findByText('Staffing board')).closest('section')!;
+  return { server, board };
+}
+
+it('says it is loading, then shows the items', async () => {
+  const reply = heldReply();
+  const { board } = await openBoard({ [read]: reply.reply });
+  expect(within(board).getByText('Loading staffing board…')).toBeTruthy();
+  reply.send([staffingItem]);
+  expect(await within(board).findByText('Load in')).toBeTruthy();
+  expect(within(board).queryByText('Loading staffing board…')).toBeNull();
+});
+
+it('assigns a member or a participant and refreshes the notifications', async () => {
+  const { server, board } = await openBoard({ [update]: { ...staffingItem, assignedPersonId: undefined, assignedApplicationId: 'application-1', assigneeName: 'Alex' } });
+  const assignee = await within(board).findByLabelText('Assign to');
+  await within(board).findByRole('option', { name: /Alex/ });
+  await screen.findByText('Notification activity');
+  const before = server.sent(notifications).length;
+  await userEvent.selectOptions(assignee, 'participant:application-1');
+  await userEvent.click(within(board).getByRole('button', { name: 'Assign' }));
+  expect(await within(board).findByText('Alex')).toBeTruthy();
+  await waitFor(() => expect(server.sent(notifications)).toHaveLength(before + 1));
+
+  server.routes[update] = staffingItem;
+  await userEvent.selectOptions(within(board).getByLabelText('Assign to'), 'member:person-2');
+  await userEvent.click(within(board).getByRole('button', { name: 'Assign' }));
+  await waitFor(() => expect(server.sent(update)).toEqual([{ assignedApplicationId: 'application-1' }, { assignedPersonId: 'person-2' }]));
+});
+
+it('asks for an assignee before sending anything', async () => {
+  const { server, board } = await openBoard();
+  await userEvent.selectOptions(await within(board).findByLabelText('Assign to'), '');
+  await userEvent.click(within(board).getByRole('button', { name: 'Assign' }));
+  expect(await screen.findByText('Select an assignee', { selector: 'p' })).toBeTruthy();
+  expect(server.sent(update)).toEqual([]);
+});
+
+it.each([
+  ['Clear assignee', { clearAssignee: true }],
+  ['Mark completed', { status: 'completed' }],
+  ['Mark cancelled', { status: 'cancelled' }],
+])('sends the change for "%s"', async (button, sent) => {
+  const { server, board } = await openBoard({ [update]: staffingItem });
+  await userEvent.click(await within(board).findByRole('button', { name: button }));
+  await waitFor(() => expect(server.sent(update)).toEqual([sent]));
+});
+
+it('keeps the form after a failed save', async () => {
+  const { board } = await openBoard({ [create]: refuse(500, 'could not create staffing item') });
+  await within(board).findByText('Load in');
+  await userEvent.type(within(board).getByLabelText('Title'), 'Sound check');
+  await userEvent.click(within(board).getByRole('button', { name: 'Add staffing item' }));
+  expect(await screen.findByText('could not create staffing item')).toBeTruthy();
+  expect(within(board).getByLabelText('Title')).toHaveProperty('value', 'Sound check');
+});
+
+it('drops the board when a change shows that access was lost', async () => {
+  const { server, board } = await openBoard({ [update]: refuse(403, 'forbidden') });
+  await within(board).findByText('Load in');
+  server.routes[read] = refuse(403, 'forbidden');
+  await userEvent.click(within(board).getByRole('button', { name: 'Mark completed' }));
+  await waitFor(() => expect(screen.queryByText('Staffing board')).toBeNull());
+  expect(screen.getByText('forbidden')).toBeTruthy();
+});

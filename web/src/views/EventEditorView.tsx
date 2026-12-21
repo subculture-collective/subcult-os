@@ -2,67 +2,51 @@ import { TechSheetsPanel } from '../components/TechSheetsPanel';
 import { MoneyField } from '../components/MoneyField';
 import { AvailabilityPollsPanel } from '../components/AvailabilityPollsPanel';
 import type { PollOption } from '../modules/availabilityPolls/model';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, patchJSON, postJSON } from '../api';
 import { eventLifecycleLabel as statusLabel, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
-	buildCreateRunOfShowPayload,
-	emptyRunOfShowForm,
 	staffingKindLabel,
 	staffingStatusLabel,
-	staffingWindowLabel,
-	sortRunOfShowItems,
 } from '../modules/runOfShow/runOfShowModel';
 import {
 	applicationReviewStatusOptions,
-	buildCommitmentCounts,
 	buildPayload,
 	buildRoleNameById,
 	buildStaffingMemberOptions,
-	buildStaffingCounts,
-	buildStaffingGroups,
-	commitmentStatusLabel,
-	commitmentStatusTone,
-	emptyCommitmentForm,
 	emptyForm,
 	formatDateTime,
 	formatMoney,
 	formFromEvent,
 	formsMatch,
-	fromInputValue,
 	getWorkspaceId,
 	isNewEvent,
 	pricingSummary,
 	reportEndOfNightCopy,
-	sortCommitments,
 	sortTemplates,
 	ticketPriceError,
 	ticketPriceInCents,
-	toRfc3339DateTime,
-	type CommitmentFormState,
 	type FormState,
 } from '../modules/eventEditor/eventEditorModel';
 import {
 	loadEventEditorArchive,
-	loadEventEditorCommitments,
 	loadEventEditorEvent,
 	loadEventEditorNotifications,
 	loadEventEditorParticipants,
 	loadEventEditorReport,
 	loadEventEditorReminders,
 	loadEventEditorRoleApplications,
-	loadEventEditorStaffing,
 	loadEventEditorTemplates,
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
 import { SettlementPanel } from '../components/SettlementPanel';
-import { StaffingShiftClaimsPanel } from '../components/StaffingShiftClaimsPanel';
+import { StaffingBoardPanel } from '../components/StaffingBoardPanel';
 import type {
-  CommitmentDTO,
   CurrentWorkspaceDTO,
   EventArchiveDTO,
   EventDTO,
@@ -71,7 +55,6 @@ import type {
   EventReportDTO,
   EventRoleApplicationDTO,
   EventRoleDTO,
-  EventStaffingItemDTO,
   ReminderEventDTO,
   NotificationEventDTO,
 } from '../domain';
@@ -121,17 +104,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const [applicationReviewDrafts, setApplicationReviewDrafts] = useState<Record<string, EventRoleApplicationDTO['status']>>({});
   const [reviewingApplicationId, setReviewingApplicationId] = useState<string | null>(null);
   const [participants, setParticipants] = useState<EventParticipantDTO[] | null>(null);
-  const [staffingItems, setStaffingItems] = useState<EventStaffingItemDTO[] | null>(null);
-  const [staffingLoading, setStaffingLoading] = useState(false);
-  const [staffingForm, setStaffingForm] = useState(emptyRunOfShowForm());
-  const [staffingActioningId, setStaffingActioningId] = useState<string | null>(null);
   const [notifications, setNotifications] = useState<NotificationEventDTO[] | null | undefined>(undefined);
   const [notificationsRefreshTick, setNotificationsRefreshTick] = useState(0);
-  const [commitments, setCommitments] = useState<CommitmentDTO[] | null>(null);
-  const [commitmentsDenied, setCommitmentsDenied] = useState(false);
-  const [commitmentForm, setCommitmentForm] = useState<CommitmentFormState>(emptyCommitmentForm());
-  const [commitmentSubmitting, setCommitmentSubmitting] = useState(false);
-  const [commitmentActioningId, setCommitmentActioningId] = useState<string | null>(null);
   const [templates, setTemplates] = useState<EventTemplateDTO[] | null>(null);
   const [templateSelectionId, setTemplateSelectionId] = useState('');
   const [templateApplying, setTemplateApplying] = useState(false);
@@ -143,7 +117,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const [workspaceRefreshTick, setWorkspaceRefreshTick] = useState(0);
   const [reportAccessDenied, setReportAccessDenied] = useState(false);
   const [settlementAccessDenied, setSettlementAccessDenied] = useState(false);
-  const commitmentsRevisionRef = useRef(0);
 
   const notices = { setError, setMessage };
   const hasWorkspace = workspaceId !== '';
@@ -165,7 +138,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const loadedReminderActivity = Array.isArray(reminders) ? reminders : null;
   const applicationsReady = roles !== null && applications !== null;
   const participantsReady = participants !== null;
-  const staffingReady = staffingLoading || staffingItems !== null;
   const canManageStaffing = currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId && !closed;
   const roleNameById = useMemo(() => buildRoleNameById(roles), [roles]);
   const staffingAssigneeOptions = useMemo(
@@ -178,10 +150,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     }),
     [currentWorkspace?.members, participants],
   );
-  const staffingCounts = useMemo(() => buildStaffingCounts(staffingItems), [staffingItems]);
-  const staffingGroups: Array<{ kind: 'task' | 'shift'; label: string; items: EventStaffingItemDTO[] }> = useMemo(() => buildStaffingGroups(staffingItems), [staffingItems]);
-  const visibleCommitments = useMemo(() => (commitments ? sortCommitments(commitments) : []), [commitments]);
-  const commitmentCounts = useMemo(() => buildCommitmentCounts(visibleCommitments), [visibleCommitments]);
   const dirty = useMemo(() => !formsMatch(form, initialForm), [form, initialForm]);
 
   useEffect(() => {
@@ -290,10 +258,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       const blank = emptyForm();
       setEvent(null);
       setReport(null);
-      setStaffingItems(null);
-      setStaffingLoading(false);
-      setStaffingForm(emptyRunOfShowForm());
-      setStaffingActioningId(null);
       setForm(blank);
       setInitialForm(blank);
     }
@@ -464,89 +428,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       cancelled = true;
     };
   }, [creating, event?.id, applications]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadStaffing() {
-      if (creating || !event) {
-        setStaffingItems(null);
-        setStaffingLoading(false);
-        setStaffingForm(emptyRunOfShowForm());
-        setStaffingActioningId(null);
-        return;
-      }
-
-      setStaffingLoading(true);
-      setStaffingItems(null);
-      setStaffingForm(emptyRunOfShowForm());
-      setStaffingActioningId(null);
-
-      try {
-        const loadedStaffing = await loadEventEditorStaffing(api, event.id);
-        if (!cancelled) {
-          setStaffingItems(loadedStaffing);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load staffing board');
-        }
-      } finally {
-        if (!cancelled) {
-          setStaffingLoading(false);
-        }
-      }
-    }
-
-    void loadStaffing();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadCommitments() {
-      const requestRevision = ++commitmentsRevisionRef.current;
-
-      if (creating || !event) {
-        setCommitments(null);
-        setCommitmentsDenied(false);
-        setCommitmentForm(emptyCommitmentForm());
-        setCommitmentSubmitting(false);
-        setCommitmentActioningId(null);
-        return;
-      }
-
-      setCommitments(null);
-      setCommitmentsDenied(false);
-      setCommitmentForm(emptyCommitmentForm());
-      setCommitmentSubmitting(false);
-      setCommitmentActioningId(null);
-
-      try {
-        const loadedCommitments = await loadEventEditorCommitments(api, event.id);
-        if (!cancelled && requestRevision === commitmentsRevisionRef.current) {
-          setCommitmentsDenied(loadedCommitments.denied);
-          setCommitments(loadedCommitments.commitments);
-        }
-      } catch (caught) {
-        if (cancelled) return;
-
-        if (requestRevision === commitmentsRevisionRef.current) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load commitments');
-        }
-      }
-    }
-
-    void loadCommitments();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id]);
 
   useEffect(() => {
     let cancelled = false;
@@ -727,143 +608,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setError(caught instanceof Error ? caught.message : 'Unable to review application');
     } finally {
       setReviewingApplicationId(null);
-    }
-  }
-
-  async function handleCreateStaffing(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!event || !canManageStaffing) return;
-
-    const title = staffingForm.title.trim();
-    if (!title) {
-      setError('title is required');
-      return;
-    }
-
-    setStaffingActioningId('new');
-    setMessage(null);
-    setError(null);
-
-    try {
-      const startsAt = staffingForm.startsAt ? fromInputValue(staffingForm.startsAt) : null;
-      const endsAt = staffingForm.endsAt ? fromInputValue(staffingForm.endsAt) : null;
-
-      const created = await postJSON<EventStaffingItemDTO>(`/api/events/${event.id}/staffing`, buildCreateRunOfShowPayload(staffingForm, startsAt, endsAt));
-
-      setStaffingItems((current) => sortRunOfShowItems([...(current ?? []), created]));
-      setStaffingForm(emptyRunOfShowForm());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to create staffing item');
-    } finally {
-      setStaffingActioningId(null);
-    }
-  }
-
-  async function handleStaffingUpdate(staffingID: string, payload: Record<string, unknown>) {
-    if (!event || !canManageStaffing) return;
-
-    setStaffingActioningId(staffingID);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const updated = await patchJSON<EventStaffingItemDTO>(`/api/events/${event.id}/staffing/${staffingID}`, payload);
-      setStaffingItems((current) => sortRunOfShowItems((current ?? []).map((item) => (item.id === staffingID ? updated : item))));
-      setNotificationsRefreshTick((current) => current + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to update staffing item');
-    } finally {
-      setStaffingActioningId(null);
-    }
-  }
-
-  async function handleAssignStaffing(staffingID: string, formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!canManageStaffing) return;
-
-    const formData = new FormData(formEvent.currentTarget);
-    const selection = String(formData.get('assignee') ?? '');
-
-    if (!selection) {
-      setError('Select an assignee');
-      return;
-    }
-
-    const [targetType, targetID] = selection.split(':', 2);
-    if (!targetType || !targetID) {
-      setError('Select an assignee');
-      return;
-    }
-
-    if (targetType === 'member') {
-      await handleStaffingUpdate(staffingID, { assignedPersonId: targetID });
-      return;
-    }
-
-    if (targetType === 'participant') {
-      await handleStaffingUpdate(staffingID, { assignedApplicationId: targetID });
-      return;
-    }
-
-    setError('Select an assignee');
-  }
-
-  async function handleClearStaffingAssignee(staffingID: string) {
-    await handleStaffingUpdate(staffingID, { clearAssignee: true });
-  }
-
-  async function handleSetStaffingStatus(staffingID: string, status: EventStaffingItemDTO['status']) {
-    await handleStaffingUpdate(staffingID, { status });
-  }
-
-  async function handleCommitmentCreate(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!event || !currentWorkspace || currentWorkspace.id !== event.workspaceId || currentWorkspace.role !== 'owner') {
-      return;
-    }
-
-    const title = commitmentForm.title.trim();
-    if (!title) {
-      setError('Enter a commitment title before saving it.');
-      return;
-    }
-
-    setCommitmentSubmitting(true);
-    setError(null);
-
-    try {
-      const created = await postJSON<CommitmentDTO>(`/api/workspaces/${event.workspaceId}/commitments`, {
-        title,
-        description: commitmentForm.description.trim(),
-        dueAt: toRfc3339DateTime(commitmentForm.dueAt),
-        eventId: event.id,
-      });
-      commitmentsRevisionRef.current += 1;
-      setCommitments((current) => sortCommitments([...(current ?? []), created]));
-      setCommitmentForm(emptyCommitmentForm());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save commitment');
-    } finally {
-      setCommitmentSubmitting(false);
-    }
-  }
-
-  async function handleCommitmentStatus(commitmentID: string, status: CommitmentDTO['status']) {
-    if (!event || !currentWorkspace || currentWorkspace.id !== event.workspaceId || currentWorkspace.role !== 'owner') {
-      return;
-    }
-
-    setCommitmentActioningId(commitmentID);
-    setError(null);
-
-    try {
-      const updated = await patchJSON<CommitmentDTO>(`/api/workspaces/${event.workspaceId}/commitments/${commitmentID}`, { status });
-      commitmentsRevisionRef.current += 1;
-      setCommitments((current) => sortCommitments([...(current ?? []).filter((commitment) => commitment.id !== updated.id), updated]));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to update commitment');
-    } finally {
-      setCommitmentActioningId((current) => (current === commitmentID ? null : current));
     }
   }
 
@@ -1570,238 +1314,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {staffingReady && event ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Staffing</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Staffing board</h2>
-                  <a className="mt-2 inline-block text-sm underline underline-offset-4" href={`/events/${event.id}/input-list`}>Open private input list / tech sheets</a>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Track tasks and shifts, then assign them to workspace members or accepted participants.</p>
-
-                  <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-3">
-                    {([
-                      ['open', 'Open'],
-                      ['assigned', 'Assigned'],
-                      ['completed', 'Completed'],
-                      ['cancelled', 'Cancelled'],
-                    ] as const).map(([status, label]) => (
-                      <div key={status} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">{label}</p>
-                        <p className="mt-2 text-lg font-bold text-fg-primary">{staffingCounts[status]}</p>
-                      </div>
-                    ))}
-                  </div>
-
-                  {canManageStaffing ? (
-                    <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleCreateStaffing}>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add staffing item</p>
-                      <div className="grid gap-4 md:grid-cols-2">
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Title</span>
-                          <input
-                            className="field py-3"
-                            value={staffingForm.title}
-                            onChange={(event) => setStaffingForm((current) => ({ ...current, title: event.target.value }))}
-                            required
-                            disabled={staffingActioningId === 'new'}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Kind</span>
-                          <select
-                            className="field py-3"
-                            value={staffingForm.kind}
-                            onChange={(event) => setStaffingForm((current) => ({ ...current, kind: event.target.value as EventStaffingItemDTO['kind'] }))}
-                            disabled={staffingActioningId === 'new'}
-                          >
-                            <option value="task">Task</option>
-                            <option value="shift">Shift</option>
-                          </select>
-                        </label>
-                      </div>
-
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Operator notes</span>
-                        <textarea
-                          className="field min-h-28 py-3"
-                          value={staffingForm.notes}
-                          onChange={(event) => setStaffingForm((current) => ({ ...current, notes: event.target.value }))}
-                          disabled={staffingActioningId === 'new'}
-                        />
-                      </label>
-
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Participant requirements</span>
-                        <textarea
-                          className="field min-h-28 py-3"
-                          value={staffingForm.participantRequirements}
-                          onChange={(event) => setStaffingForm((current) => ({ ...current, participantRequirements: event.target.value }))}
-                          disabled={staffingActioningId === 'new'}
-                        />
-                        <span className="block text-xs leading-5 text-fg-muted">Shared with the assigned person through their participant portal. Keep operator notes separate.</span>
-                      </label>
-
-                      <div className="grid grid-cols-[repeat(auto-fit,minmax(min(15rem,100%),1fr))] gap-4">
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Starts at</span>
-                          <input
-                            className="field py-3"
-                            type="datetime-local"
-                            value={staffingForm.startsAt}
-                            onChange={(event) => setStaffingForm((current) => ({ ...current, startsAt: event.target.value }))}
-                            disabled={staffingActioningId === 'new'}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Ends at</span>
-                          <input
-                            className="field py-3"
-                            type="datetime-local"
-                            value={staffingForm.endsAt}
-                            onChange={(event) => setStaffingForm((current) => ({ ...current, endsAt: event.target.value }))}
-                            disabled={staffingActioningId === 'new'}
-                          />
-                        </label>
-                      </div>
-
-                      <button className="btn-primary px-4" type="submit" disabled={staffingActioningId === 'new'}>
-                        {staffingActioningId === 'new' ? 'Saving…' : 'Add staffing item'}
-                      </button>
-                    </form>
-                  ) : null}
-
-                  {staffingLoading && !staffingItems ? <p className="mt-4 text-sm leading-6 text-fg-secondary">Loading staffing board…</p> : null}
-
-                  {!staffingLoading && staffingItems ? (
-                    <div className="mt-4 space-y-4">
-                      {staffingGroups.map(({ kind, label, items }) => (
-                        <div key={kind} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">{label}</p>
-
-                          {items.length > 0 ? (
-                            <div className="mt-3 space-y-3">
-                              {items.map((item) => (
-                                <article key={item.id} className="rounded-2xl border border-stroke-subtle bg-surface-panel p-4">
-                                  <div className="flex flex-wrap items-start justify-between gap-3">
-                                    <div>
-                                      <p className="text-sm font-semibold text-fg-primary">{item.title}</p>
-									  <p className="mt-1 text-sm leading-6 text-fg-secondary">{item.notes || 'No operator notes yet.'}</p>
-                                    </div>
-                                    <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                      {staffingStatusLabel(item.status)}
-                                    </span>
-                                  </div>
-
-                                  <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                                    <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{staffingKindLabel(item.kind)}</span>
-                                    <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{staffingWindowLabel(item)}</span>
-                                    <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{item.assigneeName ?? 'Unassigned'}</span>
-                                    {item.kind === 'shift' ? <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{item.filledCount ?? 0}/{item.capacity ?? 1} places</span> : null}
-                                  </div>
-
-                                  {canManageStaffing ? (
-                                    <div className="mt-4 space-y-3">
-                                      {item.kind === 'shift' ? (
-                                        <StaffingShiftClaimsPanel
-                                          eventId={event.id}
-                                          item={item}
-                                          roles={roles ?? []}
-                                          memberOptions={staffingAssigneeOptions.members}
-                                          onUpdated={(updated) => setStaffingItems((current) => sortRunOfShowItems((current ?? []).map((existing) => (existing.id === updated.id ? updated : existing))))}
-                                        />
-                                      ) : null}
-									  <form
-										key={`${item.id}:${item.updatedAt}`}
-										className="space-y-2"
-										onSubmit={(submitEvent) => {
-											submitEvent.preventDefault();
-											const form = new FormData(submitEvent.currentTarget);
-											void handleStaffingUpdate(item.id, { participantRequirements: String(form.get('participantRequirements') ?? '') });
-										}}
-									  >
-										<label className="block space-y-2 text-sm">
-										  <span className="text-fg-secondary">Participant requirements</span>
-										  <textarea name="participantRequirements" defaultValue={item.participantRequirements} className="field min-h-24 py-3" disabled={staffingActioningId === item.id} />
-										</label>
-										<p className="text-xs leading-5 text-fg-muted">Shared with the assigned person through their participant portal. It is never copied from operator notes.</p>
-										<button className="btn-secondary px-4 text-sm" type="submit" disabled={staffingActioningId === item.id}>Save participant requirements</button>
-									  </form>
-                                      <form
-                                        key={`${item.id}:${item.assignedPersonId ?? item.assignedApplicationId ?? 'none'}`}
-                                        className="flex flex-wrap items-end gap-3"
-                                        onSubmit={(submitEvent) => {
-                                          void handleAssignStaffing(item.id, submitEvent);
-                                        }}
-                                      >
-                                        <label className="block min-w-64 space-y-2 text-sm">
-                                          <span className="text-fg-secondary">Assign to</span>
-                                          <select
-                                            className="field py-3"
-                                            name="assignee"
-                                            defaultValue={item.assignedPersonId ? `member:${item.assignedPersonId}` : item.assignedApplicationId ? `participant:${item.assignedApplicationId}` : ''}
-                                            disabled={staffingActioningId === item.id}
-                                          >
-                                            <option value="">Select an assignee</option>
-                                            <optgroup label="Workspace members">
-                                              {staffingAssigneeOptions.members.map((option) => (
-                                                <option key={option.value} value={option.value}>
-                                                  {option.label}
-                                                </option>
-                                              ))}
-                                            </optgroup>
-                                            <optgroup label="Accepted participants">
-                                              {staffingAssigneeOptions.participants.map((option) => (
-                                                <option key={option.value} value={option.value}>
-                                                  {option.label}
-                                                </option>
-                                              ))}
-                                            </optgroup>
-                                          </select>
-                                        </label>
-
-                                        <button className="btn-primary px-4" type="submit" disabled={staffingActioningId === item.id}>
-                                          {staffingActioningId === item.id ? 'Saving…' : 'Assign'}
-                                        </button>
-                                      </form>
-
-                                      <div className="flex flex-wrap gap-3 text-sm">
-                                        <button
-                                          className="btn-secondary px-4"
-                                          type="button"
-                                          onClick={() => void handleClearStaffingAssignee(item.id)}
-                                          disabled={staffingActioningId === item.id || (!item.assignedPersonId && !item.assignedApplicationId)}
-                                        >
-                                          Clear assignee
-                                        </button>
-                                        <button
-                                          className="btn-primary px-4"
-                                          type="button"
-                                          onClick={() => void handleSetStaffingStatus(item.id, 'completed')}
-                                          disabled={staffingActioningId === item.id || item.status === 'completed'}
-                                        >
-                                          Mark completed
-                                        </button>
-                                        <button
-                                          className="btn-danger px-4 text-sm"
-                                          type="button"
-                                          onClick={() => void handleSetStaffingStatus(item.id, 'cancelled')}
-                                          disabled={staffingActioningId === item.id || item.status === 'cancelled'}
-                                        >
-                                          Mark cancelled
-                                        </button>
-                                      </div>
-                                    </div>
-                                  ) : null}
-                                </article>
-                              ))}
-                            </div>
-                          ) : (
-                            <p className="mt-3 rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No {label.toLowerCase()} yet.</p>
-                          )}
-                        </div>
-                      ))}
-                    </div>
-                  ) : null}
-                </section>
+              {event ? (
+                <StaffingBoardPanel key={`staffing:${event.id}`} eventId={event.id} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
+                  notices={notices} onChanged={() => setNotificationsRefreshTick((current) => current + 1)} />
               ) : null}
 
               {canViewNotificationActivity && event && notifications !== null ? (
@@ -2026,128 +1541,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {!creating && effective && currentWorkspace?.id === effective.workspaceId && !commitmentsDenied ? (
-                commitments === null ? (
-                  <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Event commitments</p>
-                      <p className="mt-2 text-sm leading-6 text-fg-secondary">Loading commitments…</p>
-                    </div>
-                  </section>
-                ) : (
-                <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <div>
-                    <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Event commitments</p>
-                    <p className="mt-2 text-sm leading-6 text-fg-secondary">Private promises for {effective.title} stay tied to this workspace only.</p>
-                  </div>
-
-                  <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-3 text-sm">
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Open</p>
-                      <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.open}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Done</p>
-                      <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.done}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Cancelled</p>
-                      <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.cancelled}</p>
-                    </div>
-                  </div>
-
-                  {visibleCommitments.length === 0 ? (
-                    <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                      <p className="font-medium text-fg-primary">No commitments yet for this event.</p>
-                    </div>
-                  ) : (
-                    <div className="space-y-3">
-                      {visibleCommitments.map((commitment) => (
-                        <article key={commitment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-lg font-bold text-fg-primary">{commitment.title}</p>
-                              <p className="mt-1 text-sm text-fg-secondary">
-                                {commitment.dueAt ? `Due ${formatDateTime(commitment.dueAt)}` : 'No due date'}
-                                {commitment.ownerPersonId ? ' · Owner assigned' : ''}
-                              </p>
-                            </div>
-                            <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${commitmentStatusTone(commitment.status)}`}>
-                              {commitmentStatusLabel(commitment.status)}
-                            </span>
-                          </div>
-
-                          <p className="mt-3 text-sm leading-6 text-fg-secondary">{commitment.description || 'No private description yet.'}</p>
-
-                          {currentWorkspace?.role === 'owner' ? (
-                            <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                              <button
-                                className="btn-primary px-3"
-                                type="button"
-                                onClick={() => void handleCommitmentStatus(commitment.id, 'done')}
-                                disabled={commitmentActioningId === commitment.id}
-                              >
-                                Mark done
-                              </button>
-                              <button
-                                className="btn-secondary px-3"
-                                type="button"
-                                onClick={() => void handleCommitmentStatus(commitment.id, 'open')}
-                                disabled={commitmentActioningId === commitment.id}
-                              >
-                                Reopen
-                              </button>
-                              <button
-                                className="btn-danger px-3 text-sm"
-                                type="button"
-                                onClick={() => void handleCommitmentStatus(commitment.id, 'cancelled')}
-                                disabled={commitmentActioningId === commitment.id}
-                              >
-                                Cancel
-                              </button>
-                            </div>
-                          ) : null}
-                        </article>
-                      ))}
-                    </div>
-                  )}
-
-                  {currentWorkspace?.role === 'owner' ? (
-                    <form className="space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleCommitmentCreate}>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add commitment</p>
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Title</span>
-                        <input
-                          className="field py-3"
-                          value={commitmentForm.title}
-                          onChange={(event) => setCommitmentForm((current) => ({ ...current, title: event.target.value }))}
-                          required
-                        />
-                      </label>
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Description</span>
-                        <textarea
-                          className="field min-h-28 py-3"
-                          value={commitmentForm.description}
-                          onChange={(event) => setCommitmentForm((current) => ({ ...current, description: event.target.value }))}
-                        />
-                      </label>
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Due at</span>
-                        <input
-                          className="field py-3"
-                          type="datetime-local"
-                          value={commitmentForm.dueAt}
-                          onChange={(event) => setCommitmentForm((current) => ({ ...current, dueAt: event.target.value }))}
-                        />
-                      </label>
-                      <button className="btn-primary px-4" type="submit" disabled={commitmentSubmitting}>
-                        {commitmentSubmitting ? 'Saving…' : 'Add commitment'}
-                      </button>
-                    </form>
-                  ) : null}
-                </section>
-                )
+              {event && currentWorkspace?.id === event.workspaceId ? (
+                <EventCommitmentsPanel key={`commitments:${event.id}`} event={event} canManage={currentWorkspace.role === 'owner'} notices={notices} />
               ) : null}
           </div>
           </>
