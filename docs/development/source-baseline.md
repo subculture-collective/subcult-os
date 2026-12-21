@@ -12,7 +12,7 @@ Architecture direction after inspection: OS is the receiving repository. Subcult
 
 ## OS anchors
 - backend/internal/app/app.go: current route registration.
-- backend/internal/app/events.go: Event DTO, creation/edit/publication, report/settlement/archive paths.
+- backend/internal/app/events.go: Event DTO, creation/edit/publication. End of night and reports are in event_reports.go, settlements in event_settlements.go and archives in event_archives.go.
 - backend/internal/app/event_lifecycle.go and event_lifecycle_test.go: lifecycle rules and tests.
 - backend/internal/app/event_changes.go: the only writes to existing `events` rows; publish, edit and close apply the lifecycle rules to a locked row.
 - backend/internal/app/public_discovery.go and discovery_test.go: public discovery seam.
