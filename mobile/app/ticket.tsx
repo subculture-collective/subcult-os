@@ -17,7 +17,9 @@ import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
   ticketJourneyArrivalNotes,
+  ticketJourneyShowsCode,
   ticketJourneyTicketBadge,
+  ticketJourneyTone,
   ticketLookupInput,
 } from '@/modules/tickets/ticketJourney';
 
@@ -184,7 +186,7 @@ export default function TicketScreen() {
 
         <View ref={passRef} collapsable={false} style={styles.ticketCard}>
           <View style={styles.cardHeader}>
-            <Pill>{ticket ? ticketJourneyTicketBadge(ticket.status) : 'Admit one'}</Pill>
+            {ticket ? <Pill tone={ticketJourneyTone(ticket)}>{ticketJourneyTicketBadge(ticket)}</Pill> : <Pill>Ticket</Pill>}
             <Pressable disabled={!ticket} onPress={openShareMenu} style={styles.circleBadge}><Share2 size={22} color={tokens.color.text.primary} /></Pressable>
           </View>
           <Text style={styles.eventTitle}>{ticket ? `Ticket ${ticket.code}` : 'Ticket lookup'}</Text>
@@ -199,7 +201,7 @@ export default function TicketScreen() {
 
           <View style={styles.qrBlock}>
             <View style={styles.qrBox}>
-              {ticket ? <QRCode value={ticket.code} size={168} color={tokens.color.text.primary} backgroundColor="#ffffff" /> : <Text style={styles.qrPlaceholder}>QR</Text>}
+              {ticket && ticketJourneyShowsCode(ticket) ? <QRCode value={ticket.code} size={168} color={tokens.color.text.primary} backgroundColor="#ffffff" /> : <Text style={styles.qrPlaceholder}>{ticket ? 'No entry code' : 'QR'}</Text>}
             </View>
             <Text style={styles.ticketCode}>{ticket ? ticket.code : 'NO-CODE'}</Text>
           </View>
@@ -207,7 +209,7 @@ export default function TicketScreen() {
 
         <View style={styles.notesCard}>
           <Text style={styles.notesTitle}>Arrival notes</Text>
-          <Text style={styles.notesText}>{ticket ? ticketJourneyArrivalNotes(ticket.paymentStatus) : 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.'}</Text>
+          <Text style={styles.notesText}>{ticket ? ticketJourneyArrivalNotes(ticket) : 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.'}</Text>
           {ticket ? (
             <View style={styles.ticketActions}>
               <PrimaryButton onPress={() => void loadTicket()} style={styles.refreshButton} label="Refresh ticket" />

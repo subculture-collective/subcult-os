@@ -14,7 +14,6 @@ import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
   ticketJourneyDoorBadge,
-  ticketJourneyDoorResultLabel,
   doorCheckInButtonLabel,
 } from '@/modules/tickets/ticketJourney';
 
@@ -49,7 +48,7 @@ export default function DoorScreen() {
     try {
       const loaded = await searchDoorTickets(eventID, trimmed);
       setResults(loaded);
-      setNotice(loaded.length === 0 ? `No matches for “${trimmed}”.` : `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} ready.`);
+      setNotice(loaded.length === 0 ? `No matches for “${trimmed}”.` : `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} found.`);
     } catch (caught) {
       setResults([]);
       setError(caught instanceof Error ? caught.message : 'Unable to search tickets');
@@ -66,7 +65,7 @@ export default function DoorScreen() {
     try {
       const updated = await checkInTicket(eventID, ticket.code);
       setResults((current) => current.map((item) => (item.code === updated.code ? updated : item)));
-      setNotice(`${ticketJourneyDoorResultLabel(updated.status)} — ${updated.displayName ?? 'Guest'}`);
+      setNotice(`${ticketJourneyDoorBadge(updated)} — ${updated.displayName ?? 'Guest'}`);
     } catch (caught) {
       setResults([]);
       setError(caught instanceof Error ? caught.message : 'Unable to check in ticket');
@@ -119,14 +118,14 @@ export default function DoorScreen() {
         {results.map((ticket) => (
           <View key={ticket.id} style={styles.resultCard}>
             <View style={styles.resultHeader}>
-              <Pill tone={ticket.status === 'checked_in' ? 'success' : 'neutral'}>{ticketJourneyDoorBadge(ticket.status)}</Pill>
+              <Pill tone={ticket.status === 'checked_in' ? 'success' : 'neutral'}>{ticketJourneyDoorBadge(ticket)}</Pill>
               <Ticket size={20} color={tokens.color.text.muted} />
             </View>
             <Text style={styles.guestName}>{ticket.displayName ?? 'Guest'}</Text>
-            <Text style={styles.guestMeta}>{ticket.code} · {ticket.status === 'checked_in' ? 'Already admitted' : ticket.admissionEligible ? 'Ready for entry' : 'Not eligible'}</Text>
+            <Text style={styles.guestMeta}>{ticket.code} · {{ 'Checked in': 'Already admitted', Ready: 'Ready for entry', 'Not eligible': 'Do not admit' }[ticketJourneyDoorBadge(ticket)]}</Text>
             <View style={styles.divider} />
             <PrimaryButton
-              disabled={!ticket.admissionEligible || ticket.status === 'checked_in'}
+              disabled={ticketJourneyDoorBadge(ticket) !== 'Ready'}
               busy={checkingIn === ticket.code}
               onPress={() => void checkIn(ticket)}
               style={styles.doorButton}

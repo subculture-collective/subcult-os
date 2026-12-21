@@ -10,7 +10,7 @@ import { AppChrome } from '@/ui/AppChrome';
 import { Field } from '@/ui/Field';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
-import { ticketJourneySavedTicketStatus, ticketWalletEmptyCopy } from '@/modules/tickets/ticketJourney';
+import { ticketJourneySavedTicketStatus, ticketJourneyTone, ticketWalletEmptyCopy } from '@/modules/tickets/ticketJourney';
 
 export default function TicketsScreen() {
   const tokens = useThemeTokens();
@@ -78,7 +78,7 @@ export default function TicketsScreen() {
                 <Text style={styles.savedTicketCode}>{ticket.code}</Text>
               </View>
               <View style={styles.savedTicketMetaBlock}>
-                <Pill tone={ticket.paymentStatus === 'pending' ? 'warning' : 'success'} style={styles.savedTicketStatus}>{ticketJourneySavedTicketStatus(ticket)}</Pill>
+                <Pill tone={ticketJourneyTone(ticket)} style={styles.savedTicketStatus}>{ticketJourneySavedTicketStatus(ticket)}</Pill>
                 {ticket.paymentStatus === 'pending' ? <Text style={styles.pendingHint}>Tap to refresh</Text> : null}
               </View>
             </Pressable>
