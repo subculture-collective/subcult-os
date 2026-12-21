@@ -21,7 +21,7 @@ occurrence `cancelled` state is **not an operational event cancellation**.
 
 The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 `event_lifecycle.go`, `tickets.go`, `reminders.go`, `notifications.go`,
-`commitments.go` and the archive handlers in `events.go`.
+`commitments.go` and the archive handlers in `event_archives.go`.
 
 ## State matrix
 
