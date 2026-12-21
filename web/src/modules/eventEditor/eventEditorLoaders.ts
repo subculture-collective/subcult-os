@@ -55,51 +55,33 @@ export async function loadEventEditorWorkspace(apiClient: ApiClient, workspaceId
 	return apiClient<CurrentWorkspaceDTO>(`/api/workspaces/${workspaceId}`);
 }
 
-export async function loadEventEditorRoleApplications(apiClient: ApiClient, eventId: string) {
-	const [roles, applications] = await Promise.all([
-		apiClient<EventRoleDTO[]>(`/api/events/${eventId}/roles`),
-		// Applications hold applicants' contact details: coordinator-only.
-		apiClient<EventRoleApplicationDTO[]>(`/api/events/${eventId}/role-applications`).catch((caught: unknown) => {
-			if (caught instanceof ApiError && caught.status === 403) return [] as EventRoleApplicationDTO[];
-			throw caught;
-		}),
-	]);
+export async function loadEventEditorRoles(apiClient: ApiClient, eventId: string) {
+	return apiClient<EventRoleDTO[]>(`/api/events/${eventId}/roles`);
+}
 
-	return { roles, applications };
+export async function loadEventEditorApplications(apiClient: ApiClient, eventId: string) {
+	return apiClient<EventRoleApplicationDTO[]>(`/api/events/${eventId}/role-applications`);
+}
+
+async function nullIfMissing<T>(request: Promise<T>) {
+	try {
+		return await request;
+	} catch (caught) {
+		if (caught instanceof ApiError && caught.status === 404) return null;
+		throw caught;
+	}
 }
 
 export async function loadEventEditorNotifications(apiClient: ApiClient, eventId: string) {
-	try {
-		return await apiClient<NotificationEventDTO[]>(`/api/events/${eventId}/notifications`);
-	} catch (caught) {
-		if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-			return null;
-		}
-
-		throw caught;
-	}
+	return nullIfMissing(apiClient<NotificationEventDTO[]>(`/api/events/${eventId}/notifications`));
 }
 
 export async function loadEventEditorReminders(apiClient: ApiClient, eventId: string) {
-	try {
-		return await apiClient<ReminderEventDTO[]>(`/api/events/${eventId}/reminders`);
-	} catch (caught) {
-		if (caught instanceof ApiError && (caught.status === 403 || caught.status === 404)) {
-			return null;
-		}
-
-		throw caught;
-	}
+	return nullIfMissing(apiClient<ReminderEventDTO[]>(`/api/events/${eventId}/reminders`));
 }
 
 export async function loadEventEditorParticipants(apiClient: ApiClient, eventId: string) {
-	try {
-		return await apiClient<EventParticipantDTO[]>(`/api/events/${eventId}/participants`);
-	} catch (caught) {
-		// The participant roster is coordinator-only.
-		if (caught instanceof ApiError && caught.status === 403) return [];
-		throw caught;
-	}
+	return apiClient<EventParticipantDTO[]>(`/api/events/${eventId}/participants`);
 }
 
 export async function loadEventEditorStaffing(apiClient: ApiClient, eventId: string) {
@@ -107,13 +89,7 @@ export async function loadEventEditorStaffing(apiClient: ApiClient, eventId: str
 }
 
 export async function loadEventEditorSettlement(apiClient: ApiClient, eventId: string) {
-	try {
-		return await apiClient<EventSettlementDTO>(`/api/events/${eventId}/settlement`);
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 404) return null;
-
-		throw caught;
-	}
+	return nullIfMissing(apiClient<EventSettlementDTO>(`/api/events/${eventId}/settlement`));
 }
 
 export async function loadEventEditorCommitments(apiClient: ApiClient, eventId: string) {
