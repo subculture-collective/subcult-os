@@ -63,23 +63,12 @@ export async function selectWorkspace(user: CurrentUserDTO, requestedID: string 
 	};
 }
 
-export async function loadWorkspaceOverview(workspaceID: string, query: string) {
-	const [events, archives] = await Promise.all([
-		api<EventDTO[]>(`/api/workspaces/${workspaceID}/events`),
-		loadWorkspaceArchives(workspaceID, query),
-	]);
-	return { events, archives };
+export function loadWorkspaceEvents(workspaceID: string) {
+	return api<EventDTO[]>(`/api/workspaces/${workspaceID}/events`);
 }
 
-export async function loadWorkspaceArchives(workspaceID: string, query: string) {
-	const path = query ? `/api/workspaces/${workspaceID}/archives?q=${encodeURIComponent(query)}` : `/api/workspaces/${workspaceID}/archives`;
-	try {
-		return await api<WorkspaceArchiveSummaryDTO[]>(path);
-	} catch (caught) {
-		// Archives are coordinator-only; crew, door and finance get none.
-		if (caught instanceof ApiError && caught.status === 403) return [];
-		throw caught;
-	}
+export function loadWorkspaceArchives(workspaceID: string, query: string) {
+	return api<WorkspaceArchiveSummaryDTO[]>(`/api/workspaces/${workspaceID}/archives${query ? `?q=${encodeURIComponent(query)}` : ''}`);
 }
 
 export function loadWorkspaceContacts(workspaceID: string) {
@@ -95,7 +84,7 @@ export function loadWorkspaceTemplates(workspaceID: string) {
 	return api<EventTemplateDTO[]>(`/api/workspaces/${workspaceID}/event-templates`);
 }
 
-export async function loadWorkspaceReminders(workspaceID: string) {
+export function loadWorkspaceReminders(workspaceID: string) {
 	return api<ReminderEventDTO[]>(`/api/workspaces/${workspaceID}/reminders`);
 }
 

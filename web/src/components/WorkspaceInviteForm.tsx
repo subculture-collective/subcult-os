@@ -1,33 +1,60 @@
-import type { FormEvent } from 'react';
-import type { WorkspaceRole } from '../domain';
+import { useState, type FormEvent } from 'react';
+import { postJSON } from '../api';
+import type { CurrentWorkspaceDTO, InvitationCreatedDTO, WorkspaceRole } from '../domain';
 import { Button } from '../ui/Button';
 
-export type InviteRole = 'participant' | 'crew';
+type InviteRole = 'participant' | 'crew';
 
-export function WorkspaceInviteForm({ role, email, inviteRole, onInviteRoleChange, busy, notice, onEmailChange, onSubmit }: {
-  role: WorkspaceRole | undefined;
-  email: string;
-  inviteRole: InviteRole;
-  onInviteRoleChange: (role: InviteRole) => void;
-  busy: boolean;
-  notice: string | null;
-  onEmailChange: (email: string) => void;
-  onSubmit: (event: FormEvent<HTMLFormElement>) => void;
-}) {
+type WorkspaceInviteFormProps = {
+  workspaceId: string;
+  role: WorkspaceRole;
+  onInvited: (invitation: CurrentWorkspaceDTO['invitations'][number]) => void;
+  setError: (text: string | null) => void;
+};
+
+/** Render it with a key that names the workspace. */
+export function WorkspaceInviteForm({ workspaceId, role, onInvited, setError }: WorkspaceInviteFormProps) {
+  const [email, setEmail] = useState('');
+  const [inviteRole, setInviteRole] = useState<InviteRole>('participant');
+  const [busy, setBusy] = useState(false);
+  const [notice, setNotice] = useState<string | null>(null);
+
   if (role !== 'owner') return null;
 
+  async function invite(event: FormEvent<HTMLFormElement>) {
+    event.preventDefault();
+    const recipient = email.trim();
+    if (!recipient) {
+      setError('Enter an email address before creating an invite.');
+      return;
+    }
+    setBusy(true);
+    setError(null);
+    setNotice(null);
+    try {
+      const { id, email: invited, role: invitedRole, token } = await postJSON<InvitationCreatedDTO>(`/api/workspaces/${workspaceId}/invitations`, { email: recipient, role: inviteRole });
+      setEmail('');
+      onInvited({ id, email: invited, role: invitedRole, token, acceptedAt: null });
+      setNotice(`Invite created for ${invited}. Email is queued; delivery has not been confirmed.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to create invite');
+    } finally {
+      setBusy(false);
+    }
+  }
+
   return (
-    <form id="invite-member" className="rounded-panel border border-stroke-subtle bg-surface-panel p-6" onSubmit={onSubmit}>
+    <form id="invite-member" className="rounded-panel border border-stroke-subtle bg-surface-panel p-6" onSubmit={(event) => void invite(event)}>
       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Invite member</p>
       <p className="mt-2 text-sm leading-6 text-fg-secondary">Create a member invitation and queue its email. The invitation appears below; email delivery is a separate step.</p>
       <fieldset className="mt-4 space-y-2 text-sm" disabled={busy}>
         <legend className="text-fg-secondary">Access</legend>
         <label className="flex items-start gap-3">
-          <input type="radio" name="invite-role" value="participant" checked={inviteRole === 'participant'} onChange={() => onInviteRoleChange('participant')} />
+          <input type="radio" name="invite-role" value="participant" checked={inviteRole === 'participant'} onChange={() => setInviteRole('participant')} />
           <span><span className="text-fg-primary">Participant</span><span className="block text-fg-muted">Their own shifts and open places only.</span></span>
         </label>
         <label className="flex items-start gap-3">
-          <input type="radio" name="invite-role" value="crew" checked={inviteRole === 'crew'} onChange={() => onInviteRoleChange('crew')} />
+          <input type="radio" name="invite-role" value="crew" checked={inviteRole === 'crew'} onChange={() => setInviteRole('crew')} />
           <span><span className="text-fg-primary">Crew</span><span className="block text-fg-muted">Events, staffing, contacts and notes.</span></span>
         </label>
       </fieldset>
@@ -40,7 +67,10 @@ export function WorkspaceInviteForm({ role, email, inviteRole, onInviteRoleChang
           required
           disabled={busy}
           value={email}
-          onChange={(event) => onEmailChange(event.target.value)}
+          onChange={(event) => {
+            setEmail(event.target.value);
+            setNotice(null);
+          }}
         />
       </label>
       <Button className="mt-4 w-full" type="submit" busy={busy}>

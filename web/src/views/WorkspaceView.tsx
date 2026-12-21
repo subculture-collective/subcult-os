@@ -3,59 +3,27 @@ import { Brand } from '../ui/Brand';
 import type { FormEvent } from 'react';
 import { api, postJSON } from '../api';
 import { ATProtoIdentityPanel } from '../components/ATProtoIdentityPanel';
-import { WorkspaceInviteForm, type InviteRole } from '../components/WorkspaceInviteForm';
+import { DevEmailOutbox } from '../components/DevEmailOutbox';
 import { WorkspaceCommitmentsPanel } from '../components/WorkspaceCommitmentsPanel';
 import { WorkspaceContactsPanel } from '../components/WorkspaceContactsPanel';
+import { WorkspaceEventsPanel } from '../components/WorkspaceEventsPanel';
+import { WorkspaceInvitationsPanel } from '../components/WorkspaceInvitationsPanel';
+import { WorkspaceInviteForm } from '../components/WorkspaceInviteForm';
+import { WorkspaceRemindersPanel } from '../components/WorkspaceRemindersPanel';
+import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
 import { MembershipAccess } from '../components/MembershipAccess';
 import { roleLabel } from '../modules/workspace/memberAuthority';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
-import {
-	archiveLearningLoopCopy,
-	eventCountLabel,
-	eventStatusLabel,
-	eventStatusSummary,
-	eventStatusSurface,
-	eventStatusTone,
-	getRequestedArchiveQuery,
-	getRequestedWorkspaceId,
-	staffingStatusCopy,
-} from '../modules/workspace/workspaceModel';
-import {
-	loadDevEmailOutbox,
-	loadWorkspaceArchives,
-	selectWorkspace,
-	loadWorkspaceOverview,
-	loadWorkspaceReminders,
-} from '../modules/workspace/workspaceLoaders';
-import type {
-  CurrentUserDTO,
-  CurrentWorkspaceDTO,
-  DevEmailOutboxMessageDTO,
-  EventDTO,
-  EventStatus,
-  InvitationCreatedDTO,
-  ReminderEventDTO,
-  WorkspaceArchiveSummaryDTO,
-  WorkspaceDTO,
-  WorkspaceRole,
-} from '../domain';
+import { getRequestedWorkspaceId } from '../modules/workspace/workspaceModel';
+import { loadWorkspaceEvents, selectWorkspace } from '../modules/workspace/workspaceLoaders';
+import type { CurrentUserDTO, CurrentWorkspaceDTO, EventDTO, EventStatus, WorkspaceDTO, WorkspaceRole } from '../domain';
 
 function signOut() {
   void postJSON('/api/auth/logout', {}).finally(() => {
     window.location.href = '/login';
   });
-}
-
-function formatDateTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
-function formatShortDateTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
 }
 
 type OperatorAction = {
@@ -167,58 +135,21 @@ function toneLabel(tone: OperatorGuidance['tone']) {
   }
 }
 
-function extractInviteToken(body: string) {
-  return body.match(/\/invite\/([A-Za-z0-9_-]+)/)?.[1] ?? null;
-}
-
-function extractTicketCode(body: string) {
-  return body.match(/\/tickets\/([A-Za-z0-9_-]+)/)?.[1] ?? null;
-}
-
 export function WorkspaceView() {
   const [me, setMe] = useState<CurrentUserDTO | null>(null);
   const [workspace, setWorkspace] = useState<CurrentWorkspaceDTO | null>(null);
   const [events, setEvents] = useState<EventDTO[]>([]);
-  const [archives, setArchives] = useState<WorkspaceArchiveSummaryDTO[]>([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
   const [workspaceName, setWorkspaceName] = useState('');
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
-  const [inviteEmail, setInviteEmail] = useState('');
-  const [sendingInvite, setSendingInvite] = useState(false);
-  const [inviteNotice, setInviteNotice] = useState<string | null>(null);
-  const [emailOutbox, setEmailOutbox] = useState<DevEmailOutboxMessageDTO[] | null>(null);
-  const [seedingEventId, setSeedingEventId] = useState<string | null>(null);
-  const initialArchiveQuery = useMemo(() => getRequestedArchiveQuery().trim(), []);
-  const [archiveQuery, setArchiveQuery] = useState(initialArchiveQuery);
-  const [archiveSearching, setArchiveSearching] = useState(false);
-  const [reminders, setReminders] = useState<ReminderEventDTO[] | null | undefined>(undefined);
-  const [reminderSweepRunning, setReminderSweepRunning] = useState(false);
-  const [remindersRefreshTick, setRemindersRefreshTick] = useState(0);
-  const [inviteRole, setInviteRole] = useState<InviteRole>('participant');
   const requestedWorkspaceId = useMemo(() => getRequestedWorkspaceId(), []);
 
   const notices = { setError, setMessage: setWorkspaceNotice };
 
-  function resetPrivateWorkspaceState() {
-    setReminders(undefined);
-    setReminderSweepRunning(false);
-  }
-
   const workspaceSummaries = useMemo(() => me?.workspaces ?? [], [me]);
   const orderedEvents = useMemo(() => [...events].sort((left, right) => new Date(right.startsAt).getTime() - new Date(left.startsAt).getTime()), [events]);
-  const orderedArchives = useMemo(
-    () => [...archives].sort((left, right) => new Date(right.startsAt).getTime() - new Date(left.startsAt).getTime() || new Date(right.createdAt).getTime() - new Date(left.createdAt).getTime()),
-    [archives],
-  );
-  const normalizedArchiveQuery = archiveQuery.trim();
-  const archiveByEventId = useMemo(() => new Map(archives.map((archive) => [archive.eventId, archive] as const)), [archives]);
-  const archiveLearningLoop = useMemo(
-    () => (normalizedArchiveQuery ? 'Showing search results only. Reset to see every archive.' : archiveLearningLoopCopy(orderedArchives)),
-    [normalizedArchiveQuery, orderedArchives],
-  );
-  const visibleReminders = useMemo(() => (Array.isArray(reminders) ? reminders : []), [reminders]);
   const statusCounts = useMemo(
     () =>
       orderedEvents.reduce(
@@ -240,12 +171,10 @@ export function WorkspaceView() {
     let cancelled = false;
 
     async function loadWorkspaceData(nextWorkspace: CurrentWorkspaceDTO) {
-      const { events: loadedEvents, archives: loadedArchives } = await loadWorkspaceOverview(nextWorkspace.id, initialArchiveQuery);
+      const loadedEvents = await loadWorkspaceEvents(nextWorkspace.id);
       if (!cancelled) {
-        resetPrivateWorkspaceState();
         setWorkspace(nextWorkspace);
         setEvents(loadedEvents ?? []);
-        setArchives(loadedArchives ?? []);
       }
     }
 
@@ -262,7 +191,6 @@ export function WorkspaceView() {
         if (user.workspaces.length === 0) {
           setWorkspace(null);
           setEvents([]);
-          setArchives([]);
           return;
         }
 
@@ -271,10 +199,8 @@ export function WorkspaceView() {
 
         if (fallback && fallback.workspace.role === 'participant') {
           // Participants have no operator access: show their landing page only.
-          resetPrivateWorkspaceState();
           setWorkspace(fallback.workspace);
           setEvents([]);
-          setArchives([]);
           setWorkspaceNotice(fallback.notice);
         } else if (fallback) {
           await loadWorkspaceData(fallback.workspace);
@@ -282,7 +208,6 @@ export function WorkspaceView() {
         } else {
           setWorkspace(null);
           setEvents([]);
-          setArchives([]);
         }
       } catch (caught) {
         if (!cancelled) {
@@ -302,63 +227,6 @@ export function WorkspaceView() {
     };
   }, []);
 
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadReminders() {
-      if (workspace && workspace.role !== 'owner' && workspace.role !== 'organizer') {
-        setReminders(null);
-        return;
-      }
-      if (!workspace) {
-        setReminders(undefined);
-        return;
-      }
-
-      setReminders(undefined);
-
-      try {
-        const loadedReminders = await loadWorkspaceReminders(workspace.id);
-        if (!cancelled) {
-          setReminders(loadedReminders);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load reminder activity');
-          setReminders(null);
-        }
-      }
-    }
-
-    void loadReminders();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [remindersRefreshTick, workspace?.id, workspace?.role]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadOutbox() {
-      if (!workspace) {
-        setEmailOutbox(null);
-        return;
-      }
-
-      const loaded = await loadDevEmailOutbox();
-      if (!cancelled) {
-        setEmailOutbox(loaded ? [...loaded].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5) : null);
-      }
-    }
-
-    void loadOutbox();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [workspace?.id]);
-
   async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     const name = workspaceName.trim();
@@ -377,10 +245,8 @@ export function WorkspaceView() {
         members: [],
         invitations: [],
       };
-      resetPrivateWorkspaceState();
       setWorkspace(nextWorkspace);
       setEvents([]);
-      setArchives([]);
       setWorkspaceName('');
       setWorkspaceNotice(`Created ${created.name}. You can invite members or start the first event now.`);
       setMe((current) =>
@@ -398,138 +264,6 @@ export function WorkspaceView() {
       setError(caught instanceof Error ? caught.message : 'Unable to create workspace');
     } finally {
       setCreatingWorkspace(false);
-    }
-  }
-
-  async function handleInvite(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!workspace || workspace.role !== 'owner') return;
-
-    const email = inviteEmail.trim();
-    if (!email) {
-      setError('Enter an email address before creating an invite.');
-      return;
-    }
-
-    setSendingInvite(true);
-    setError(null);
-    setInviteNotice(null);
-
-    try {
-      const created = await postJSON<InvitationCreatedDTO>(`/api/workspaces/${workspace.id}/invitations`, { email, role: inviteRole });
-      setInviteEmail('');
-      setWorkspace((current) =>
-        current
-          ? {
-              ...current,
-              invitations: [
-                ...current.invitations,
-                {
-                  id: created.id,
-                  email: created.email,
-                  role: created.role,
-                  token: created.token,
-                  acceptedAt: null,
-                },
-              ],
-            }
-          : current,
-      );
-      setInviteNotice(`Invite created for ${created.email}. Email is queued; delivery has not been confirmed.`);
-      const loaded = await loadDevEmailOutbox();
-      setEmailOutbox(loaded ? [...loaded].sort((a, b) => new Date(b.createdAt).getTime() - new Date(a.createdAt).getTime()).slice(0, 5) : null);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to create invite');
-    } finally {
-      setSendingInvite(false);
-    }
-  }
-
-  async function handleSeedNextDraft(eventID: string) {
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    setError(null);
-    setSeedingEventId(eventID);
-
-    try {
-      const seeded = await postJSON<EventDTO>(`/api/events/${eventID}/archive/seed-draft`, {});
-      setEvents((current) => [...current.filter((event) => event.id !== seeded.id), seeded]);
-      setArchives((current) => current.map((archive) => (archive.eventId === eventID ? { ...archive, seededEventId: seeded.id } : archive)));
-      setWorkspaceNotice(`Seeded next draft: ${seeded.title}`);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to seed next draft');
-    } finally {
-      setSeedingEventId((current) => (current === eventID ? null : current));
-    }
-  }
-
-  async function handleArchiveSearch(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!workspace) {
-      return;
-    }
-
-    const nextQuery = archiveQuery.trim();
-    setArchiveQuery(nextQuery);
-    setArchiveSearching(true);
-    setError(null);
-
-    try {
-      const loaded = await loadWorkspaceArchives(workspace.id, nextQuery);
-      setArchives(loaded ?? []);
-      setError(null);
-      if (typeof window !== 'undefined') {
-        const suffix = nextQuery ? `&q=${encodeURIComponent(nextQuery)}` : '';
-        window.history.pushState({}, '', `/workspace?workspaceId=${workspace.id}${suffix}`);
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to search archives');
-    } finally {
-      setArchiveSearching(false);
-    }
-  }
-
-  async function handleArchiveReset() {
-    if (!workspace) {
-      return;
-    }
-
-    setArchiveQuery('');
-    setArchiveSearching(true);
-    setError(null);
-
-    try {
-      const loaded = await loadWorkspaceArchives(workspace.id, '');
-      setArchives(loaded ?? []);
-      setError(null);
-      if (typeof window !== 'undefined') {
-        window.history.pushState({}, '', `/workspace?workspaceId=${workspace.id}`);
-      }
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to reset archive search');
-    } finally {
-      setArchiveSearching(false);
-    }
-  }
-
-  async function handleRunReminderSweep() {
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    setReminderSweepRunning(true);
-    setError(null);
-
-    try {
-      await postJSON<void>(`/api/workspaces/${workspace.id}/reminders/sweep`, {});
-      setReminders(undefined);
-      setRemindersRefreshTick((tick) => tick + 1);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to sweep reminders');
-    } finally {
-      setReminderSweepRunning(false);
     }
   }
 
@@ -722,235 +456,13 @@ export function WorkspaceView() {
                 </div>
                 ) : null}
 
-                <div className="mt-6 space-y-3">
-                  <div className="flex items-center justify-between gap-3">
-                    <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Events</p>
-                    <a className="btn-primary px-3 text-xs" href={`/events/new?workspaceId=${workspace.id}`}>
-                      New event
-                    </a>
-                  </div>
-
-                  <div className="space-y-3">
-                    {events.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                        <p className="font-medium text-fg-primary">No events yet</p>
-                        <p className="mt-1 leading-6">Nothing on the sheet. New event starts a draft.</p>
-                      </div>
-                    ) : null}
-                    {orderedEvents.map((event) => {
-                      const archive = archiveByEventId.get(event.id) ?? null;
-
-                      return (
-                      <article key={event.id} className={`border p-4 ${eventStatusSurface(event.status)}`}>
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-lg font-bold text-fg-primary">{event.title}</h3>
-                            <p className="mt-1 text-sm text-fg-secondary">{formatDateTime(event.startsAt)}</p>
-                            <p className="mt-2 text-sm leading-6 text-fg-secondary line-clamp-3">{event.publicDescription}</p>
-                          </div>
-                          <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${eventStatusTone(event.status)}`}>{eventStatusLabel(event.status)}</span>
-                        </div>
-                        <p className="mt-3 text-sm font-medium text-fg-primary">{eventStatusSummary(event.status)}</p>
-                        <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-sm text-fg-secondary">{eventCountLabel(event)}</div>
-                        {!isDraftEvent(event.status) ? <p className="mt-3 text-sm leading-6 text-fg-secondary">{staffingStatusCopy(event)}</p> : null}
-                        <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                          <a className="btn-primary px-3" href={`/events/${event.id}`}>
-                            {isDraftEvent(event.status) ? 'Finish draft' : isPublishedEvent(event.status) ? 'View editor' : 'Open archive'}
-                          </a>
-                          {isDraftEvent(event.status) ? (
-                            <a className="btn-secondary px-3" href={`/events/${event.id}`}>
-                              Publish checklist
-                            </a>
-                          ) : null}
-                          {isPublishedEvent(event.status) ? (
-                            <>
-                              <a className="btn-secondary px-3" href={`/door/${event.id}`}>
-                                Open Door
-                              </a>
-                              {event.publicUrl ? (
-                                <a className="btn-secondary px-3" href={event.publicUrl}>
-                                  Share public page
-                                </a>
-                              ) : null}
-                              <a className="btn-secondary px-3" href={`/events/${event.id}`}>
-                                End night
-                              </a>
-                            </>
-                          ) : null}
-                          {isClosedEvent(event.status) ? (
-                            <>
-                              <div className="rounded-2xl border border-status-info/20 bg-status-surface-info px-3 py-3 text-sm text-status-info">
-                                <p className="text-[11px] uppercase tracking-[0.2em] text-status-info">Archive ready after closeout</p>
-                                <p className="mt-2 leading-6">Use the private archive to seed the next draft from the event editor.</p>
-                              </div>
-                              {workspace?.role === 'owner' ? (
-                                archive?.seededEventId ? (
-                                  <a className="btn-primary px-3" href={`/events/${archive.seededEventId}`}>
-                                    Open seeded draft
-                                  </a>
-                                ) : (
-                                  <button
-                                    className="btn-primary px-3"
-                                    type="button"
-                                    onClick={() => void handleSeedNextDraft(event.id)}
-                                    disabled={seedingEventId === event.id}
-                                  >
-                                    {seedingEventId === event.id ? 'Seeding…' : 'Seed next draft'}
-                                  </button>
-                                )
-                              ) : null}
-                            </>
-                          ) : null}
-                        </div>
-                      </article>
-                      );
-                    })}
-                  </div>
-                </div>
-
-                {coordinator ? (
-                <section className="space-y-3 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Workspace archive</p>
-                  <div className="rounded-2xl border border-status-info/20 bg-status-surface-info p-4 text-sm leading-6 text-status-info">
-                    <p className="text-[11px] uppercase tracking-[0.2em] text-status-info">Notes from past events</p>
-                    <p className="mt-2">{archiveLearningLoop}</p>
-                  </div>
-
-                  <form className="flex flex-wrap items-end gap-3 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleArchiveSearch}>
-                    <label className="min-w-0 flex-[1_1_16rem] space-y-2 text-sm">
-                      <span className="text-fg-secondary">Search archives</span>
-                      <input
-                        className="field py-3"
-                        placeholder="Search titles, locations, or notes"
-                        value={archiveQuery}
-                        onChange={(event) => setArchiveQuery(event.target.value)}
-                      />
-                    </label>
-                    <button className="btn-primary px-4" type="submit" disabled={archiveSearching}>
-                      {archiveSearching ? 'Searching…' : 'Search'}
-                    </button>
-                    <button
-                      className="btn-secondary px-4"
-                      type="button"
-                      onClick={() => void handleArchiveReset()}
-                      disabled={archiveSearching}
-                    >
-                      Reset
-                    </button>
-                  </form>
-
-                  <div className="space-y-3">
-                    {orderedArchives.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                        <p className="font-medium text-fg-primary">{normalizedArchiveQuery ? 'No archives matched your search' : 'No archives yet'}</p>
-                        <p className="mt-1 leading-6">
-                          {normalizedArchiveQuery ? 'Try a different search or reset the filter to show every private archive.' : 'Close an event to add its summary here.'}
-                        </p>
-                      </div>
-                    ) : null}
-
-                    {orderedArchives.map((archive) => (
-                      <article key={archive.id} className="border border-stroke-subtle bg-surface-inset p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <h3 className="text-lg font-bold text-fg-primary">{archive.title}</h3>
-                            <p className="mt-1 text-sm text-fg-secondary">Starts {formatDateTime(archive.startsAt)}</p>
-                            <p className="mt-1 text-sm text-fg-secondary">Location {archive.locationDisplay}</p>
-                          </div>
-                          <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-xs uppercase tracking-[0.2em] text-fg-secondary">
-                            {archive.noteCount === 1 ? '1 note' : `${archive.noteCount} notes`}
-                          </span>
-                        </div>
-
-                        <p className="mt-3 text-sm font-medium text-fg-primary">{archive.seededEventId ? 'Seeded draft ready' : 'No seeded draft yet'}</p>
-
-                        <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                          <a className="btn-primary px-3" href={`/events/${archive.eventId}`}>
-                            Open archive
-                          </a>
-                          {workspace?.role === 'owner' ? (
-                            archive.seededEventId ? (
-                              <a className="btn-secondary px-3" href={`/events/${archive.seededEventId}`}>
-                                Open seeded draft
-                              </a>
-                            ) : (
-                              <button
-                                className="btn-primary px-3"
-                                type="button"
-                                onClick={() => void handleSeedNextDraft(archive.eventId)}
-                                disabled={seedingEventId === archive.eventId}
-                              >
-                                {seedingEventId === archive.eventId ? 'Seeding…' : 'Seed next draft'}
-                              </button>
-                            )
-                          ) : null}
-                        </div>
-                      </article>
-                    ))}
-                  </div>
-                </section>
-                ) : null}
+                <WorkspaceEventsPanel key={`events:${workspace.id}`} workspace={workspace} events={orderedEvents} onSeeded={(seeded) => setEvents((current) => [...current.filter((event) => event.id !== seeded.id), seeded])} notices={notices} />
 
                 {coordinator ? <WorkspaceTemplatesPanel key={`templates:${workspace.id}`} workspaceId={workspace.id} canManage={owner} notices={notices} /> : null}
 
                 {coordinator ? (
                   <WorkspaceContactsPanel key={`contacts:${workspace.id}`} workspaceId={workspace.id} canManage={owner} notices={notices}>
-                    {reminders !== null ? (
-                      <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                        <div className="flex flex-wrap items-start justify-between gap-4">
-                          <div>
-                            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Reminder activity</p>
-                            <h3 className="mt-2 text-2xl font-semibold text-fg-primary">
-                              {reminders === undefined ? 'Loading reminders…' : `${visibleReminders.length} reminder${visibleReminders.length === 1 ? '' : 's'}`}
-                            </h3>
-                            <p className="mt-2 text-sm leading-6 text-fg-secondary">
-                              Reminder sweeps are logged here. The log leaves out commitment descriptions, staffing notes and public event text.
-                            </p>
-                          </div>
-
-                          {workspace.role === 'owner' ? (
-                            <button
-                              className="btn-primary px-4"
-                              type="button"
-                              onClick={() => void handleRunReminderSweep()}
-                              disabled={reminderSweepRunning || reminders === undefined}
-                            >
-                              {reminderSweepRunning ? 'Sweeping…' : 'Run reminder sweep'}
-                            </button>
-                          ) : null}
-                        </div>
-
-                        {reminders === undefined ? (
-                          <p className="text-sm leading-6 text-fg-secondary">Loading reminder activity…</p>
-                        ) : visibleReminders.length > 0 ? (
-                          <div className="space-y-3">
-                            {visibleReminders.map((reminder) => (
-                              <article key={reminder.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                                <div className="flex flex-wrap items-start justify-between gap-3">
-                                  <div>
-                                    <p className="text-sm font-semibold text-fg-primary">{reminder.subject}</p>
-                                    <p className="mt-1 text-sm text-fg-secondary">
-                                      {reminder.recipientEmail} · {reminder.reminderType}
-                                    </p>
-                                  </div>
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                                    {reminder.status}
-                                  </span>
-                                </div>
-
-                                <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Due {formatDateTime(reminder.dueAt)}</span>
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Preview {reminder.preview}</span>
-                                  <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">Created {formatDateTime(reminder.createdAt)}</span>
-                                </div>
-                              </article>
-                            ))}
-                          </div>
-                        ) : (
-                          <p className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">No reminder activity yet.</p>
-                        )}
-                      </section>
-                    ) : null}
+                    <WorkspaceRemindersPanel key={`reminders:${workspace.id}`} workspaceId={workspace.id} canManage={owner} notices={notices} />
                   </WorkspaceContactsPanel>
                 ) : null}
 
@@ -959,139 +471,18 @@ export function WorkspaceView() {
 
               <aside className="min-w-0 space-y-6">
                 <WorkspaceInviteForm
+                  key={`invite:${workspace.id}`}
+                  workspaceId={workspace.id}
                   role={workspace.role}
-                  email={inviteEmail}
-                  inviteRole={inviteRole}
-                  onInviteRoleChange={setInviteRole}
-                  busy={sendingInvite}
-                  notice={inviteNotice}
-                  onEmailChange={(email) => {
-                    setInviteEmail(email);
-                    setInviteNotice(null);
-                  }}
-                  onSubmit={handleInvite}
+                  onInvited={(invitation) => setWorkspace((current) => current ? { ...current, invitations: [...current.invitations, invitation] } : current)}
+                  setError={setError}
                 />
 
-                {coordinator ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Invitations</p>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Pending and accepted invites. A link shows while its token is available.</p>
+                {coordinator ? <WorkspaceInvitationsPanel invitations={workspace.invitations} /> : null}
 
-                  <div className="mt-4 space-y-3 text-sm">
-                    {workspace.invitations.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-4 text-fg-secondary">
-                        No invitations yet. Create one above.
-                      </div>
-                    ) : null}
+                <WorkspaceSwitcher workspaces={workspaceSummaries} currentId={workspace.id} />
 
-                    {workspace.invitations.map((invitation) => {
-                      const accepted = invitation.acceptedAt !== null;
-
-                      return (
-                        <article key={invitation.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <p className="font-medium text-fg-primary">{invitation.email}</p>
-                              <p className="mt-1 text-fg-secondary">{roleLabel(invitation.role)}</p>
-                            </div>
-                            <span className={`border px-3 py-1 text-[11px] uppercase tracking-[0.2em] ${accepted ? 'border-status-success/20 bg-status-surface-success text-status-success' : 'border-status-warning/20 bg-status-surface-warning text-status-warning'}`}>
-                              {accepted ? 'Accepted' : 'Pending'}
-                            </span>
-                          </div>
-
-                          {invitation.acceptedAt ? <p className="mt-3 text-fg-secondary">Accepted {formatShortDateTime(invitation.acceptedAt)}</p> : <p className="mt-3 text-fg-muted">Not accepted yet.</p>}
-
-                          {invitation.token ? (
-                            <a className="btn-primary mt-3 inline-flex px-3 text-xs" href={`/invite/${invitation.token}`}>
-                              Open invite
-                            </a>
-                          ) : null}
-                        </article>
-                      );
-                    })}
-                  </div>
-                </section>
-                ) : null}
-
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Workspace access</p>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">You can work in more than one workspace. Switch here.</p>
-                  <div className="mt-4 space-y-2 text-sm text-fg-secondary">
-                    {workspaceSummaries.map((summary) => (
-                      <a
-                        key={summary.id}
-                        className={`flex items-center justify-between gap-3 rounded-2xl border px-4 py-3 transition ${
-                          summary.id === workspace.id
-                            ? 'border-action-primary bg-surface-panel ring-1 ring-action-primary'
-                            : 'border-stroke-subtle bg-surface-inset hover:bg-surface-panel'
-                        }`}
-                        href={`/workspace?workspaceId=${summary.id}`}
-                        aria-current={summary.id === workspace.id ? 'page' : undefined}
-                      >
-                        <span className="min-w-0">
-                          <span className={`block truncate ${summary.id === workspace.id ? 'text-fg-primary' : 'text-fg-primary'}`}>{summary.name}</span>
-                          <span className="mt-1 block text-xs uppercase tracking-[0.2em] text-fg-muted">{roleLabel(summary.role)}</span>
-                        </span>
-                        <span
-                          className={`shrink-0 border px-3 py-1 text-[11px] uppercase tracking-[0.2em] ${
-                            summary.id === workspace.id
-                              ? 'border-status-success bg-status-surface-success text-status-success'
-                              : 'border-stroke-subtle bg-surface-inset text-fg-secondary'
-                          }`}
-                        >
-                          {summary.id === workspace.id ? 'Active' : 'Open'}
-                        </span>
-                      </a>
-                    ))}
-                  </div>
-                  <p className="mt-4 text-xs leading-6 text-fg-muted">
-                    The highlighted workspace is the one on screen.
-                  </p>
-                </section>
-
-                {emailOutbox && emailOutbox.length > 0 ? (
-                  <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                    <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Dev email outbox</p>
-                    <p className="mt-2 text-sm leading-6 text-fg-secondary">Development-only mailbox. Shows recent invite and ticket emails, with links where available.</p>
-
-                    <div className="mt-4 space-y-3">
-                      {emailOutbox.map((email) => {
-                        const inviteToken = extractInviteToken(email.body);
-                        const ticketCode = extractTicketCode(email.body);
-
-                        return (
-                          <article key={email.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm">
-                            <div className="flex items-start justify-between gap-3">
-                              <div>
-                                <p className="font-medium text-fg-primary">{email.subject}</p>
-                                <p className="mt-1 text-fg-secondary">To {email.recipientEmail}</p>
-                              </div>
-                              <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">{formatDateTime(email.createdAt)}</p>
-                            </div>
-
-                            <p className="mt-3 line-clamp-3 whitespace-pre-wrap text-fg-secondary">{email.body}</p>
-
-                            <div className="mt-4 flex flex-wrap gap-2 text-xs uppercase tracking-[0.2em] text-fg-muted">
-                              <span>{email.relatedType}</span>
-                              <span>{email.relatedId}</span>
-                            </div>
-
-                            {inviteToken ? (
-                              <a className="btn-primary mt-4 inline-flex px-3 text-xs" href={`/invite/${inviteToken}`}>
-                                Open invite
-                              </a>
-                            ) : null}
-                            {ticketCode ? (
-                              <a className="btn-secondary mt-4 ml-2 inline-flex px-3 text-xs" href={`/tickets/${ticketCode}`}>
-                                Open ticket
-                              </a>
-                            ) : null}
-                          </article>
-                        );
-                      })}
-                    </div>
-                  </section>
-                ) : null}
+                <DevEmailOutbox key={`outbox:${workspace.id}`} refresh={workspace.invitations.length} />
               </aside>
             </section>
 

@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ApiError, api } from '../../api';
 import type { CurrentUserDTO } from '../../domain';
-import { loadCurrentWorkspace, loadWorkspaceOverview, selectWorkspace } from './workspaceLoaders';
+import { loadCurrentWorkspace, selectWorkspace } from './workspaceLoaders';
 
 vi.mock('../../api', async () => ({...await vi.importActual('../../api'), api: vi.fn()}));
 afterEach(() => vi.clearAllMocks());
@@ -38,18 +38,5 @@ describe('workspace selection', () => {
   it('propagates current-workspace failures except absence',async()=>{
     vi.mocked(api).mockRejectedValueOnce(failure(500));
     await expect(loadCurrentWorkspace()).rejects.toMatchObject({status:500});
-  });
-});
-
-describe('workspace overview',()=>{
-  it.each(['events','archives'])('does not invent empty %s on outage',async(panel)=>{
-    const error=failure(503);
-    vi.mocked(api).mockImplementation(async(path)=>{if(path.endsWith('/'+panel))throw error;return [] as never;});
-    await expect(loadWorkspaceOverview('chosen','')).rejects.toBe(error);
-    expect(vi.mocked(api).mock.calls.every(([path])=>path.startsWith('/api/workspaces/chosen/'))).toBe(true);
-  });
-  it('preserves permitted empty data',async()=>{
-    vi.mocked(api).mockResolvedValue([] as never);
-    expect(await loadWorkspaceOverview('chosen','')).toEqual({events:[],archives:[]});
   });
 });
