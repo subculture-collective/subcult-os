@@ -88,7 +88,7 @@ export default function EventDetailScreen() {
   }, [slug]);
 
   useEffect(() => {
-    if (!event || event.publicSlug !== slug) {
+    if (!event || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
       return;
     }
 

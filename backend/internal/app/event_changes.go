@@ -47,7 +47,7 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 	if err := e.tx.QueryRow(ctx, `
 		update events
 		set status = 'published',
-		    public_slug = coalesce(public_slug, id::text),
+		    public_slug = coalesce(public_slug, event_public_slug(id, title)),
 		    published_at = coalesce(published_at, now()),
 		    updated_at = now()
 		where id = $1

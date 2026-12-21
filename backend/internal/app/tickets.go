@@ -691,6 +691,11 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket, isLink))
 }
 
+// publicEventMatch finds the event e a public link names in $1: by its readable
+// address or by its ID.
+const publicEventMatch = `(e.public_slug = $1::text or e.id = (case
+	when $1::text ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then $1::text::uuid end))`
+
 func (a *App) loadPublishedEventBySlug(ctx context.Context, slug string) (eventRow, error) {
 	var row eventRow
 	if slug == "" {
@@ -702,7 +707,7 @@ func (a *App) loadPublishedEventBySlug(ctx context.Context, slug string) (eventR
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status <> 'cancelled') as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
-		where e.public_slug = $1
+		where `+publicEventMatch+`
 		  and e.status = 'published'
 	`, slug).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
 		return eventRow{}, err

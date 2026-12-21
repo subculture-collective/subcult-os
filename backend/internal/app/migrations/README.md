@@ -180,3 +180,9 @@ payment provider to `payment_checkout_attempts`. Both are null for older attempt
 Older attempts without a provider session are not settled automatically. The
 request contains the guest's ticket link and is cleared when the attempt ends. A
 version-38 binary refuses this schema, so a rollback needs a database restore.
+
+Version 40 adds the function `event_public_slug`, which turns an event's title into
+its public address (`/e/night-market`) when the event is published, and gives one
+to every event that is published now. The address never changes afterwards. Links that contain the event's ID keep working. Ended events keep
+their ID as the address. A version-39 binary refuses this schema, so a rollback
+needs a database restore.
