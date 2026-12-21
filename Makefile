@@ -47,7 +47,7 @@ test-qa-scripts: ## Check rehearsal helpers without a database or network
 test-backend: ## Run non-DB Go tests
 	cd backend && TEST_DATABASE_URL= go test ./...
 
-api-types: ## Generate the web's response types from Go
+api-types: ## Generate the web and mobile response types from Go
 	cd backend && UPDATE_API_TYPES=1 go test ./internal/app -run '^TestAPITypesAreCurrent$$' -count=1
 
 test-db: ## Run DB-backed Go integration tests when TEST_DATABASE_URL is set

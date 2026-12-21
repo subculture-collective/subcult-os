@@ -140,8 +140,8 @@ via the existing `requireWorkspaceRole` gate:
   (read-only; 400 if the occurrence has no credited profile yet, since
   `tv.subcult.event.occurrence.profile` is required)
 
-No web or mobile UI ships in this slice; `web/src/domain.ts` and
-`mobile/src/api/types.ts` are unchanged.
+No web or mobile UI ships in this slice; the client types
+are unchanged.
 
 ## Known limits
 

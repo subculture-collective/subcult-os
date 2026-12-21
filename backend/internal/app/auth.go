@@ -501,16 +501,18 @@ func (a *App) handleMe(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, user)
 }
 
+type mobileAuthDebugDTO struct {
+	HasAccessToken  bool   `json:"hasAccessToken"`
+	HasRefreshToken bool   `json:"hasRefreshToken"`
+	Recognized      bool   `json:"recognized"`
+	PersonID        string `json:"personId"`
+}
+
 func (a *App) handleMobileAuthDebug(w http.ResponseWriter, r *http.Request) {
 	accessToken := sessionTokenFromRequest(r)
 	refreshToken := refreshTokenFromRequest(r)
 	personID, recognized := a.requirePersonID(r)
-	writeJSON(w, http.StatusOK, map[string]any{
-		"hasAccessToken":  accessToken != "",
-		"hasRefreshToken": refreshToken != "",
-		"recognized":      recognized,
-		"personId":        personID,
-	})
+	writeJSON(w, http.StatusOK, mobileAuthDebugDTO{HasAccessToken: accessToken != "", HasRefreshToken: refreshToken != "", Recognized: recognized, PersonID: personID})
 }
 
 func (a *App) requirePersonID(r *http.Request) (string, bool) {

@@ -78,6 +78,7 @@ var apiTypes = map[string]any{
 	"ListmonkBindingDTO":            listmonkBindingDTO{},
 	"MemberAuthorityDTO":            memberAuthorityDTO{},
 	"MemberDTO":                     memberDTO{},
+	"MobileAuthDebugDTO":            mobileAuthDebugDTO{},
 	"NotificationEventDTO":          notificationEventDTO{},
 	"OccurrenceAccessComparisonDTO": occurrenceAccessComparisonDTO{},
 	"OccurrenceCreditDTO":           occurrenceCreditDTO{},
@@ -104,22 +105,25 @@ var apiTypes = map[string]any{
 	"WorkspaceSummaryDTO":           WorkspaceSummaryDTO{},
 }
 
-const apiTypesPath = "../../../web/src/api-types.gen.ts"
+// Mobile gets its own copy: Expo builds only what is inside mobile/.
+var apiTypesPaths = []string{"../../../web/src/api-types.gen.ts", "../../../mobile/src/api/api-types.gen.ts"}
 
 func TestAPITypesAreCurrent(t *testing.T) {
 	want := renderAPITypes(t)
-	if os.Getenv("UPDATE_API_TYPES") != "" {
-		if err := os.WriteFile(apiTypesPath, []byte(want), 0o644); err != nil {
+	for _, path := range apiTypesPaths {
+		if os.Getenv("UPDATE_API_TYPES") != "" {
+			if err := os.WriteFile(path, []byte(want), 0o644); err != nil {
+				t.Fatal(err)
+			}
+			continue
+		}
+		got, err := os.ReadFile(path)
+		if err != nil {
 			t.Fatal(err)
 		}
-		return
-	}
-	got, err := os.ReadFile(apiTypesPath)
-	if err != nil {
-		t.Fatal(err)
-	}
-	if string(got) != want {
-		t.Fatal("web/src/api-types.gen.ts does not match the Go response types; run make api-types and commit the result")
+		if string(got) != want {
+			t.Errorf("%s does not match the Go response types; run make api-types and commit the result", path)
+		}
 	}
 }
 

@@ -1,16 +1,9 @@
 import { api, postJSON } from '@/api/client';
 import { clearSession } from '@/auth/sessionAdapter';
-import type { CurrentUserDTO, SignupResultDTO } from '@/api/types';
+import type { CurrentUserDTO, MobileAuthDebugDTO, SignupResultDTO } from '@/api/types';
 
 export function getMe() {
   return api<CurrentUserDTO>('/api/me');
-}
-
-export interface MobileAuthDebugDTO {
-  hasAccessToken: boolean;
-  hasRefreshToken: boolean;
-  recognized: boolean;
-  personId: string;
 }
 
 export function getMobileAuthDebug() {

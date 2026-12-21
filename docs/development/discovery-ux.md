@@ -165,7 +165,7 @@ mobile, all-day records or the remaining dialog accessibility behavior.
 
 `PublicDiscoveryOccurrenceDTO` (and its nested `PublicDiscoverySourceDTO`/
 `PublicDiscoveryLocationDTO`/`PublicDiscoveryHandoffDTO`) is generated for
-the web from its Go struct. `privateFields` in
+both clients from its Go struct. `privateFields` in
 `backend/internal/app/api_types_test.go` names the private field classes from
 `data-boundaries.md` it must never carry (ticket/contact email, street address,
 access notes, staff assignment, settlement detail, invitation token, OAuth

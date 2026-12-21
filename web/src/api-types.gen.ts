@@ -733,6 +733,13 @@ export interface MemberDTO {
   revokedAt?: string;
 }
 
+export interface MobileAuthDebugDTO {
+  hasAccessToken: boolean;
+  hasRefreshToken: boolean;
+  recognized: boolean;
+  personId: string;
+}
+
 export interface NotificationEventDTO {
   id: string;
   eventId?: string;

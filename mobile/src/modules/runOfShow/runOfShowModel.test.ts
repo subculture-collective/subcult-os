@@ -11,7 +11,12 @@ import {
 	staffingHolderLabel,
 	staffingKindLabel,
 	staffingStatusLabel,
+	staffingWindowLabel,
+	toRunOfShowInputValue,
 } from './runOfShowModel';
+
+// What the server sends for an item with one place and nobody on it.
+const onePlace = { capacity: 1, claimsOpen: false, releaseCutoffHours: 0, claimRoleIds: [], filledCount: 0, claims: [] };
 
 describe('runOfShowModel', () => {
 	it('parses optional datetimes', () => {
@@ -22,8 +27,8 @@ describe('runOfShowModel', () => {
 
 	it('sorts staffing items by status then time then id', () => {
 		const items = sortRunOfShowItems([
-			{ id: 'b', eventId: 'event-1', title: 'B', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T10:00:00.000Z', endsAt: null, assignedPersonId: null, assignedApplicationId: null, assigneeName: null, status: 'assigned', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', completedAt: null, completedByPersonId: null },
-			{ id: 'a', eventId: 'event-1', title: 'A', kind: 'task', notes: '', participantRequirements: '', startsAt: null, endsAt: null, assignedPersonId: null, assignedApplicationId: null, assigneeName: null, status: 'open', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', completedAt: null, completedByPersonId: null },
+			{ id: 'b', eventId: 'event-1', title: 'B', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T10:00:00.000Z', status: 'assigned', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
+			{ id: 'a', eventId: 'event-1', title: 'A', kind: 'task', notes: '', participantRequirements: '', status: 'open', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
 		]);
 
 		expect(items.map((item) => item.id)).toEqual(['a', 'b']);
@@ -31,8 +36,8 @@ describe('runOfShowModel', () => {
 
 	it('applies status updates and re-sorts staffing items', () => {
 		const items: EventStaffingItemDTO[] = [
-			{ id: 'late', eventId: 'event-1', title: 'Late', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T12:00:00.000Z', endsAt: null, assignedPersonId: null, assignedApplicationId: null, assigneeName: null, status: 'open', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', completedAt: null, completedByPersonId: null },
-			{ id: 'early', eventId: 'event-1', title: 'Early', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T10:00:00.000Z', endsAt: null, assignedPersonId: null, assignedApplicationId: null, assigneeName: null, status: 'assigned', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', completedAt: null, completedByPersonId: null },
+			{ id: 'late', eventId: 'event-1', title: 'Late', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T12:00:00.000Z', status: 'open', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
+			{ id: 'early', eventId: 'event-1', title: 'Early', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T10:00:00.000Z', status: 'assigned', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
 		];
 		const updated = applyRunOfShowStatusUpdate(items, { ...items[0], status: 'completed', updatedAt: '2026-06-18T10:00:00.000Z' });
 
@@ -69,11 +74,25 @@ describe('runOfShowModel', () => {
 describe('staffingHolderLabel', () => {
 	it('names the single assignee or falls back to the kind', () => {
 		expect(staffingHolderLabel({ kind: 'shift', assigneeName: 'Sam', capacity: 1, filledCount: 1 })).toBe('Sam');
-		expect(staffingHolderLabel({ kind: 'task', assigneeName: null })).toBe('task');
+		expect(staffingHolderLabel({ kind: 'task', capacity: 1, filledCount: 0 })).toBe('task');
 	});
 
 	it('counts held places on a multi-place shift', () => {
 		expect(staffingHolderLabel({ kind: 'shift', assigneeName: 'Sam', capacity: 3, filledCount: 2 })).toBe('2/3 places');
-		expect(staffingHolderLabel({ kind: 'shift', assigneeName: null, capacity: 2 })).toBe('0/2 places');
+		expect(staffingHolderLabel({ kind: 'shift', capacity: 2, filledCount: 0 })).toBe('0/2 places');
+	});
+
+	it('reads a shift people claimed, which has no single assignee', () => {
+		// As the server sends it: empty fields are left out, not null.
+		const shift: EventStaffingItemDTO = {
+			id: 'shift-1', eventId: 'event-1', title: 'Door', kind: 'shift', notes: '', participantRequirements: '',
+			startsAt: '2026-06-18T18:00:00Z', status: 'open', createdAt: '2026-06-18T09:00:00Z', updatedAt: '2026-06-18T09:00:00Z',
+			capacity: 2, claimsOpen: true, releaseCutoffHours: 24, claimRoleIds: [], filledCount: 1,
+			claims: [{ id: 'claim-1', personId: 'person-1', name: 'Sam', source: 'self', createdAt: '2026-06-18T09:00:00Z' }],
+		};
+		expect(staffingHolderLabel(shift)).toBe('1/2 places');
+		expect(staffingWindowLabel(shift)).toMatch(/^Starts /);
+		expect(toRunOfShowInputValue(shift.endsAt)).toBe('');
+		expect(sortRunOfShowItems([{ ...shift, id: 'untimed', startsAt: undefined }, shift]).map((item) => item.id)).toEqual(['shift-1', 'untimed']);
 	});
 });
