@@ -18,22 +18,58 @@ async function request(path: string, options: RequestInit) {
   return fetch(path, { ...options, credentials: 'include', headers });
 }
 
-async function refreshSession() {
+// The server revokes the whole session when a refresh token is used twice, and
+// every tab holds the same one. So tabs take turns, and a tab whose request was
+// sent before another tab's refresh finished uses that session instead.
+const REFRESHED_AT = 'subcult.sessionRefreshedAt';
+
+async function inTurn(run: () => Promise<boolean>): Promise<boolean> {
+  // Browsers offer locks only on secure origins. Without them a tab runs at once.
+  return globalThis.navigator?.locks ? navigator.locks.request('subcult.session-refresh', run) : run();
+}
+
+function refreshedSince(sentAt: number) {
+  try {
+    const refreshedAt = Number(localStorage.getItem(REFRESHED_AT));
+    // A time in the future means the clock was set back; it says nothing.
+    return refreshedAt >= sentAt && refreshedAt <= Date.now();
+  } catch {
+    return false;
+  }
+}
+
+function noteRefresh() {
+  try {
+    localStorage.setItem(REFRESHED_AT, String(Date.now()));
+  } catch {
+    // Storage is off: another tab refreshes again with the new token.
+  }
+}
+
+async function refreshSession(sentAt: number) {
   if (!refreshPromise) {
-    refreshPromise = request('/api/auth/refresh', { method: 'POST', body: '{}' })
-      .then((response) => response.ok)
-      .finally(() => {
-        refreshPromise = null;
-      });
+    refreshPromise = inTurn(async () => {
+      if (refreshedSince(sentAt)) return true;
+      const response = await request('/api/auth/refresh', { method: 'POST', body: '{}' });
+      if (response.ok) noteRefresh();
+      return response.ok;
+    }).finally(() => {
+      refreshPromise = null;
+    });
   }
   return refreshPromise;
 }
 
+/** Sends a request, and once more if its session had expired and could be refreshed. */
+async function requestWithSession(path: string, options: RequestInit) {
+  const sentAt = Date.now();
+  const response = await request(path, options);
+  if (response.status !== 401 || path.startsWith('/api/auth/') || !await refreshSession(sentAt)) return response;
+  return request(path, options);
+}
+
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
-  let response = await request(path, options);
-  if (response.status === 401 && !path.startsWith('/api/auth/') && await refreshSession()) {
-    response = await request(path, options);
-  }
+  const response = await requestWithSession(path, options);
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
@@ -47,10 +83,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 // as the JSON client. Callers must consume the blob promptly and must not
 // retain an object URL after the user action finishes.
 export async function apiBlob(path: string, options: RequestInit = {}): Promise<Blob> {
-  let response = await request(path, options);
-  if (response.status === 401 && !path.startsWith('/api/auth/') && await refreshSession()) {
-    response = await request(path, options);
-  }
+  const response = await requestWithSession(path, options);
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
