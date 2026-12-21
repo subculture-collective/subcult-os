@@ -58,6 +58,14 @@ attempt, no DID link, and one settlement/archive. No local event operation calls
 the AT flow. This is application-boundary failure injection, not a real-provider
 outage, host network-partition test or offline mobile qualification.
 
+### Operator commands
+
+`runOperatorCommand` (`backend/internal/app/operator_command.go`) opens the
+transaction, checks a named permission on it, runs the change and commits, or
+rolls back on any error. Pass the transaction to every query, and record audit
+entries and mail with `auditTx` and `enqueueEmailTx`. End of night and the
+commitment handlers use it. Move another handler when you next change it.
+
 ## Data authority
 
 | Concept | Authority |

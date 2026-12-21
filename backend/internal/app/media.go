@@ -75,7 +75,7 @@ func (a *App) handleUploadEventImage(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(r.Context()) }()
 	locked, err := a.lockEvent(r.Context(), tx, event.ID)
 	if err != nil {
-		writeEventChangeError(w, err, "could not load event")
+		writeCommandError(w, err, "could not load event")
 		return
 	}
 	if _, _, ok := a.requireCoordinatorWith(r, tx, locked.WorkspaceID); !ok {
@@ -86,7 +86,7 @@ func (a *App) handleUploadEventImage(w http.ResponseWriter, r *http.Request) {
 		next.ImageURL = sql.NullString{String: imageURL, Valid: true}
 		return nil
 	}); err != nil {
-		writeEventChangeError(w, err, "could not attach image")
+		writeCommandError(w, err, "could not attach image")
 		return
 	}
 	if err := tx.Commit(r.Context()); err != nil {

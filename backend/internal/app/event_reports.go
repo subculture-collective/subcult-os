@@ -31,103 +31,65 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
-	tx, err := a.db.Begin(r.Context())
+	var event *lockedEvent
+	var report eventReportDTO
+	err := a.runOperatorCommand(r, permCloseEvents, func(tx pgx.Tx) (workspaceID string, err error) {
+		if event, err = a.lockEvent(r.Context(), tx, r.PathValue("eventID")); err != nil {
+			return "", err
+		}
+		return event.WorkspaceID, nil
+	}, func(tx pgx.Tx, actorID string) (err error) {
+		report, err = a.closeOutEvent(r.Context(), tx, event, actorID)
+		return err
+	})
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not start transaction")
+		writeCommandError(w, err, "could not close event")
 		return
 	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
-	if err != nil {
-		writeEventChangeError(w, err, "could not load event")
-		return
-	}
-	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
-	if !ok {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
+	writeJSON(w, http.StatusOK, report)
+}
+
+// closeOutEvent closes the event and stores its report, settlement and archive.
+// Repeating it returns the stored report.
+func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, actorID string) (eventReportDTO, error) {
+	var report eventReportDTO
 	wasPublished := event.lifecycle().IsPublished()
-	// Closing first is safe: nothing is saved unless the whole transaction is.
-	closed, err := event.close(r.Context())
+	closed, err := event.close(ctx)
 	if err != nil {
-		writeEventChangeError(w, err, "could not close event")
-		return
+		return report, err
 	}
 
-	var existingSnapshot []byte
-	var existingReportID string
-	var existingGeneratedAt time.Time
-	var existingGeneratedBy string
-	err = tx.QueryRow(r.Context(), `
-		select id, generated_at, snapshot
-		from event_reports
-		where event_id = $1
-	`, event.ID).Scan(&existingReportID, &existingGeneratedAt, &existingSnapshot)
-	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-		writeError(w, http.StatusInternalServerError, "could not load report")
-		return
-	}
+	var reportID string
+	var snapshot []byte
+	err = tx.QueryRow(ctx, `select id, snapshot from event_reports where event_id = $1`, event.ID).Scan(&reportID, &snapshot)
 	if err == nil {
 		if closed {
-			txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-			if err := a.audit(txCtx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
+			if err := auditTx(ctx, tx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
 				"workspaceId": event.WorkspaceID,
-				"reportId":    existingReportID,
+				"reportId":    reportID,
 			}); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not record audit")
-				return
+				return report, err
 			}
 		}
-		archiveID, created, err := a.ensureEventArchive(r.Context(), tx, event.ID, existingReportID, actorID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not create archive")
-			return
+		if err := a.archiveClosedEvent(ctx, tx, event.ID, reportID, actorID); err != nil {
+			return report, err
 		}
-		if created {
-			if err := a.snapshotArchiveParticipants(r.Context(), tx, event.ID, archiveID); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not create archive participants")
-				return
-			}
-			if err := a.snapshotArchiveStaffingItems(r.Context(), tx, event.ID, archiveID); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not create archive staffing")
-				return
-			}
-		}
-		if err := tx.Commit(r.Context()); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not save report")
-			return
-		}
-		var report eventReportDTO
-		if err := json.Unmarshal(existingSnapshot, &report); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not decode report")
-			return
-		}
-		_ = existingGeneratedAt
-		_ = existingGeneratedBy
-		writeJSON(w, http.StatusOK, report)
-		return
+		return report, json.Unmarshal(snapshot, &report)
 	}
-
+	if !errors.Is(err, pgx.ErrNoRows) {
+		return report, err
+	}
 	if !wasPublished {
-		writeError(w, http.StatusConflict, "event is not published")
-		return
+		return report, refuse(http.StatusConflict, "event is not published")
 	}
 
-	actorEmail, err := a.loadPersonEmail(r.Context(), actorID)
+	actorEmail, err := loadPersonEmail(ctx, tx, actorID)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load actor")
-		return
+		return report, err
 	}
 	generatedAt := time.Now().UTC()
-	var grossPaidRevenueCents int64
-	var paidTicketCount int64
-	var pendingTicketCount int64
-	var cancelledTicketCount int64
-	var freeTicketCount int64
-	var reservedCount int64
-	var checkedInCount int64
-	if err := tx.QueryRow(r.Context(), `
+	var counts settlementTicketCounts
+	if err := tx.QueryRow(ctx, `
 		select
 			coalesce(sum(case when payment_status = 'paid' then amount_cents else 0 end), 0),
 			count(*) filter (where payment_status = 'paid'),
@@ -138,54 +100,35 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 			count(*) filter (where status = 'checked_in' and payment_status <> 'cancelled')
 		from tickets
 		where event_id = $1
-	`, event.ID).Scan(&grossPaidRevenueCents, &paidTicketCount, &pendingTicketCount, &cancelledTicketCount, &freeTicketCount, &reservedCount, &checkedInCount); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load report summary")
-		return
+	`, event.ID).Scan(&counts.GrossPaidRevenueCents, &counts.PaidTicketCount, &counts.PendingTicketCount, &counts.CancelledTicketCount, &counts.FreeTicketCount, &counts.ReservedCount, &counts.CheckedInCount); err != nil {
+		return report, err
 	}
-	if pendingTicketCount > 0 {
-		writeError(w, http.StatusConflict, "pending paid tickets must settle or expire before end of night")
-		return
+	if counts.PendingTicketCount > 0 {
+		return report, refuse(http.StatusConflict, "pending paid tickets must settle or expire before end of night")
 	}
-	report := settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event.eventRow)), event.eventRow, settlementTicketCounts{
-		GrossPaidRevenueCents: grossPaidRevenueCents,
-		PaidTicketCount:       paidTicketCount,
-		PendingTicketCount:    pendingTicketCount,
-		CancelledTicketCount:  cancelledTicketCount,
-		FreeTicketCount:       freeTicketCount,
-		ReservedCount:         reservedCount,
-		CheckedInCount:        checkedInCount,
-	}, generatedAt, actorEmail)
-	report.DoorLinks, err = loadDoorLinkCheckIns(r.Context(), tx, event.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load door link counts")
-		return
+	report = settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event.eventRow)), event.eventRow, counts, generatedAt, actorEmail)
+	if report.DoorLinks, err = loadDoorLinkCheckIns(ctx, tx, event.ID); err != nil {
+		return report, err
 	}
 	payload, err := json.Marshal(report)
 	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not encode report")
-		return
+		return report, err
 	}
-	if err := tx.QueryRow(r.Context(), `
+	if err := tx.QueryRow(ctx, `
 		insert into event_reports (event_id, generated_by_person_id, snapshot)
 		values ($1, $2, $3)
 		returning id
 	`, event.ID, actorID, payload).Scan(&report.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not store report")
-		return
+		return report, err
 	}
+	// The stored report carries its own ID.
 	if payload, err = json.Marshal(report); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not encode report")
-		return
+		return report, err
 	}
-	if _, err := tx.Exec(r.Context(), `
-		update event_reports
-		set snapshot = $2
-		where id = $1
-	`, report.ID, payload); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not store report")
-		return
+	if _, err := tx.Exec(ctx, `update event_reports set snapshot = $2 where id = $1`, report.ID, payload); err != nil {
+		return report, err
 	}
-	if _, err := tx.Exec(r.Context(), `
+	if _, err := tx.Exec(ctx, `
 		insert into event_settlements (
 			event_id, currency, gross_paid_revenue_cents, paid_ticket_count, pending_ticket_count,
 			cancelled_ticket_count, free_ticket_count, reserved_count, status, generated_at, generated_by_person_id
@@ -193,41 +136,30 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		values ($1, $2, $3, $4, $5, $6, $7, $8, 'open', $9, $10)
 		on conflict (event_id) do nothing
 	`, event.ID, report.SettlementSummary.Currency, report.SettlementSummary.GrossPaidRevenueCents, report.SettlementSummary.PaidTicketCount, report.SettlementSummary.PendingTicketCount, report.SettlementSummary.CancelledTicketCount, report.SettlementSummary.FreeTicketCount, report.SettlementSummary.ReservedCount, generatedAt, actorID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not store settlement")
-		return
+		return report, err
 	}
-	archiveID, created, err := a.ensureEventArchive(r.Context(), tx, event.ID, report.ID, actorID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create archive")
-		return
+	if err := a.archiveClosedEvent(ctx, tx, event.ID, report.ID, actorID); err != nil {
+		return report, err
 	}
-	if created {
-		if err := a.snapshotArchiveParticipants(r.Context(), tx, event.ID, archiveID); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not create archive participants")
-			return
-		}
-		if err := a.snapshotArchiveStaffingItems(r.Context(), tx, event.ID, archiveID); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not create archive staffing")
-			return
-		}
-	}
-	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-	if err := a.audit(txCtx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
+	return report, auditTx(ctx, tx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
 		"workspaceId":      event.WorkspaceID,
 		"reportId":         report.ID,
-		"ticketsReserved":  reservedCount,
-		"ticketsCheckedIn": checkedInCount,
+		"ticketsReserved":  counts.ReservedCount,
+		"ticketsCheckedIn": counts.CheckedInCount,
 		"noShows":          report.NoShows,
-	}); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not record audit")
-		return
-	}
-	if err := tx.Commit(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not save report")
-		return
-	}
+	})
+}
 
-	writeJSON(w, http.StatusOK, report)
+// archiveClosedEvent creates the event's archive unless it already has one.
+func (a *App) archiveClosedEvent(ctx context.Context, tx pgx.Tx, eventID, reportID, actorID string) error {
+	archiveID, created, err := a.ensureEventArchive(ctx, tx, eventID, reportID, actorID)
+	if err != nil || !created {
+		return err
+	}
+	if err := a.snapshotArchiveParticipants(ctx, tx, eventID, archiveID); err != nil {
+		return err
+	}
+	return a.snapshotArchiveStaffingItems(ctx, tx, eventID, archiveID)
 }
 
 func (a *App) handleGetReport(w http.ResponseWriter, r *http.Request) {

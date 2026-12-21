@@ -264,7 +264,7 @@ func (a *App) finishAnnouncementDispatch(ctx context.Context, tx pgx.Tx, announc
 // checkSendPermission's send-time recheck in processEmailDeliveries has what it
 // needs.
 func (a *App) enqueueAnnouncementEmail(ctx context.Context, tx pgx.Tx, workspaceID, recipient, subject, body, announcementID string) (string, error) {
-	return a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), consentPurposeAnnouncement, outgoingEmail{
+	return a.enqueueEmailTx(ctx, tx, consentPurposeAnnouncement, outgoingEmail{
 		Recipient: recipient, Subject: subject, Body: body,
 		RelatedType: "announcement", RelatedID: announcementID, WorkspaceID: workspaceID,
 	})
