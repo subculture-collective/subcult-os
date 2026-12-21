@@ -30,13 +30,20 @@ export function nextFinanceLineRetry(
 }
 
 export function centsFromDecimal(value: string): number | null {
-  const match = value.trim().match(/^(\d+)(?:\.(\d{1,2}))?$/);
-  if (!match) return null;
+  const match = value.trim().match(/^(\d*)(?:\.(\d{0,2}))?$/);
+  if (!match || !(match[1] || match[2])) return null;
 
   const whole = Number(match[1]);
   const fraction = Number((match[2] ?? '').padEnd(2, '0'));
   const cents = whole * 100 + fraction;
   return Number.isSafeInteger(cents) && cents <= 1_000_000_000 ? cents : null;
+}
+
+export function signedCentsFromDecimal(value: string): number | null {
+  const text = value.trim();
+  if (!text.startsWith('-')) return centsFromDecimal(text);
+  const cents = centsFromDecimal(text.slice(1));
+  return cents === null ? null : 0 - cents;
 }
 
 export function decimalFromCents(cents: number) {

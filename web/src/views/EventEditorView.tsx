@@ -1,4 +1,5 @@
 import { TechSheetsPanel } from '../components/TechSheetsPanel';
+import { MoneyField } from '../components/MoneyField';
 import { AvailabilityPollsPanel } from '../components/AvailabilityPollsPanel';
 import type { PollOption } from '../modules/availabilityPolls/model';
 import { useEffect, useMemo, useRef, useState } from 'react';
@@ -14,6 +15,7 @@ import {
 	sortRunOfShowItems,
 } from '../modules/runOfShow/runOfShowModel';
 import {
+	adjustmentAmountError,
 	applicationReviewStatusOptions,
 	buildCommitmentCounts,
 	buildPayload,
@@ -35,14 +37,16 @@ import {
 	getWorkspaceId,
 	isNewEvent,
 	pricingSummary,
-	priceInCents,
 	reportEndOfNightCopy,
+	settlementAdjustmentPayload,
 	settlementAdjustmentsEmptyCopy,
 	settlementAdjustmentsLockedCopy,
 	settlementLockedCopy,
 	settlementStatusLabel,
 	sortCommitments,
 	sortTemplates,
+	ticketPriceError,
+	ticketPriceInCents,
 	toRfc3339DateTime,
 	type CommitmentFormState,
 	type FormState,
@@ -747,11 +751,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     setError(null);
 
     try {
-      const updatedSettlement = await postJSON<EventSettlementDTO>(`/api/events/${event.id}/settlement/adjustments`, {
-        amountCents: priceInCents(settlementForm.amountDollars),
-        label: settlementForm.label.trim(),
-        reason: settlementForm.reason.trim(),
-      });
+      const updatedSettlement = await postJSON<EventSettlementDTO>(`/api/events/${event.id}/settlement/adjustments`, settlementAdjustmentPayload(settlementForm));
 
       setSettlement(updatedSettlement);
       setSettlementForm(emptySettlementAdjustmentForm());
@@ -994,7 +994,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
         locationDisplay: form.locationDisplay.trim(),
         ticketAllocation: Number(form.ticketAllocation),
         pricingMode: form.pricingMode,
-        ticketPriceCents: form.pricingMode === 'fixed' ? priceInCents(form.ticketPriceDollars) : 0,
+        ticketPriceCents: ticketPriceInCents(form),
         ticketCurrency: 'usd',
         privateNotes: '',
       });
@@ -1314,21 +1314,15 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   </div>
 
                   {form.pricingMode === 'fixed' ? (
-                    <label className="mt-4 block space-y-2 text-sm">
-                      <span className="text-fg-secondary">Price in USD</span>
-                      <input
-                        className="field py-3"
-                        type="number"
-                        min="0.5"
-                        step="0.01"
-                        inputMode="decimal"
-                        value={form.ticketPriceDollars}
-                        onChange={(event) => setForm((current) => ({ ...current, ticketPriceDollars: event.target.value }))}
-                        required
-                        disabled={closed || pricingLocked || !canEditPricing}
-                      />
-                      <p className="text-xs leading-5 text-fg-muted">Enter dollars; we convert to cents for checkout. Minimum recommended price is $0.50.</p>
-                    </label>
+                    <MoneyField
+                      className="mt-4"
+                      label="Price in USD"
+                      value={form.ticketPriceDollars}
+                      onChange={(ticketPriceDollars) => setForm((current) => ({ ...current, ticketPriceDollars }))}
+                      error={ticketPriceError(form.ticketPriceDollars)}
+                      hint="Enter dollars; we convert to cents for checkout. The minimum price is $0.50."
+                      disabled={closed || pricingLocked || !canEditPricing}
+                    />
                   ) : (
                     <p className="mt-4 text-sm leading-6 text-fg-secondary">Free events never send guests to Stripe.</p>
                   )}
@@ -1679,20 +1673,14 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   {settlementOpen && canManageSettlement ? (
                     <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleSettlementAdjustmentSubmit}>
                       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add adjustment</p>
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Amount in USD</span>
-                        <input
-                          className="field py-3"
-                          type="number"
-                          step="0.01"
-                          inputMode="decimal"
-                          value={settlementForm.amountDollars}
-                          onChange={(event) => setSettlementForm((current) => ({ ...current, amountDollars: event.target.value }))}
-                          placeholder="-2.00"
-                          required
-                          disabled={settlementSubmitting}
-                        />
-                      </label>
+                      <MoneyField
+                        label="Amount in USD"
+                        value={settlementForm.amountDollars}
+                        onChange={(amountDollars) => setSettlementForm((current) => ({ ...current, amountDollars }))}
+                        error={adjustmentAmountError(settlementForm.amountDollars)}
+                        placeholder="-2.00"
+                        disabled={settlementSubmitting}
+                      />
                       <label className="block space-y-2 text-sm">
                         <span className="text-fg-secondary">Label</span>
                         <input

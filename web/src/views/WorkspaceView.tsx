@@ -4,6 +4,8 @@ import type { FormEvent } from 'react';
 import { api, deleteJSON, patchJSON, postJSON } from '../api';
 import { ATProtoIdentityPanel } from '../components/ATProtoIdentityPanel';
 import { WorkspaceInviteForm, type InviteRole } from '../components/WorkspaceInviteForm';
+import { MoneyField } from '../components/MoneyField';
+import { ticketPriceError, ticketPriceInCents } from '../modules/eventEditor/eventEditorModel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
 import { MembershipAccess } from '../components/MembershipAccess';
 import { roleLabel } from '../modules/workspace/memberAuthority';
@@ -801,11 +803,12 @@ export function WorkspaceView() {
       return;
     }
 
-    const ticketPriceCents = templateForm.pricingMode === 'fixed' ? Math.round(Number(templateForm.ticketPriceDollars) * 100) : 0;
-    if (templateForm.pricingMode === 'fixed' && ticketPriceCents < 50) {
-      setError('Fixed templates need a ticket price of at least $0.50.');
+    const priceError = templateForm.pricingMode === 'fixed' ? ticketPriceError(templateForm.ticketPriceDollars) : null;
+    if (priceError) {
+      setError(priceError);
       return;
     }
+    const ticketPriceCents = ticketPriceInCents(templateForm);
 
     setTemplateSubmitting(true);
     setError(null);
@@ -1383,19 +1386,13 @@ export function WorkspaceView() {
                           </div>
 
                           {templateForm.pricingMode === 'fixed' ? (
-                            <label className="mt-4 block space-y-2 text-sm">
-                              <span className="text-fg-secondary">Price in USD</span>
-                              <input
-                                className="field py-3"
-                                type="number"
-                                min="0.5"
-                                step="0.01"
-                                inputMode="decimal"
-                                value={templateForm.ticketPriceDollars}
-                                onChange={(event) => setTemplateForm((current) => ({ ...current, ticketPriceDollars: event.target.value }))}
-                                required
-                              />
-                            </label>
+                            <MoneyField
+                              className="mt-4"
+                              label="Price in USD"
+                              value={templateForm.ticketPriceDollars}
+                              onChange={(ticketPriceDollars) => setTemplateForm((current) => ({ ...current, ticketPriceDollars }))}
+                              error={ticketPriceError(templateForm.ticketPriceDollars)}
+                            />
                           ) : null}
                         </fieldset>
 
