@@ -35,6 +35,15 @@ describe('eventEditModel', () => {
 		expect(buildEventEditPayload(form)?.startsAt).toBe(new Date('2026-11-02T12:34').toISOString());
 	});
 
+	it.each([['12.50', 1250], ['12,50', 1250], ['12', 1200], ['12,5', 1250], ['.75', 75], ['19.99', 1999], [' 12.50 ', 1250]])('reads the price %s as %i cents', (ticketPriceDollars, cents) => {
+		expect(buildEventEditPayload({ ...createEmptyEventEditForm(), pricingMode: 'fixed', ticketPriceDollars })?.ticketPriceCents).toBe(cents);
+	});
+
+	it.each(['1,200', '1,200.50', '12.505', '12 USD', '-5', '.', 'free'])('refuses the price %s instead of guessing', ticketPriceDollars => {
+		const form = { ...createEmptyEventEditForm(), title: 'Show', publicDescription: 'Doors', locationDisplay: 'Room', pricingMode: 'fixed' as const, ticketPriceDollars };
+		expect(() => requireEventEditPayload(form)).toThrow('Check the date, capacity, and price fields.');
+	});
+
 	it('builds a normalized payload', () => {
 		const expectedStartsAt = new Date('2026-06-19 20:00').toISOString();
 		const payload = buildEventEditPayload({

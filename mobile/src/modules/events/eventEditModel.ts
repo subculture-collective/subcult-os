@@ -64,6 +64,15 @@ export function createEventEditFormFromEvent(event: EventDTO): EventEditFormStat
 	};
 }
 
+// Phone keypads type the decimal mark of the phone's region, so 12,50 is 12.50.
+// Anything else, such as 1,200, is refused instead of guessed.
+function centsFromPrice(value: string): number | null {
+	const match = value.trim().match(/^(\d*)(?:[.,](\d{0,2}))?$/);
+	if (!match || !(match[1] || match[2])) return null;
+	const cents = Number(match[1]) * 100 + Number((match[2] ?? '').padEnd(2, '0'));
+	return Number.isSafeInteger(cents) ? cents : null;
+}
+
 export function buildEventEditPayload(form: EventEditFormState): EventWritePayload | null {
 	const source = form.startsAtSource;
 	const hydratedInput = source ? toLocalInput(source) : '';
@@ -72,8 +81,8 @@ export function buildEventEditPayload(form: EventEditFormState): EventWritePaylo
 	const startsAt = source && hydratedInput && hydratedInput === form.startsAt ? source : parseEventEditStartsAt(form.startsAt);
 	const ticketAllocation = Number.parseInt(form.ticketAllocation, 10);
 	if (!startsAt || Number.isNaN(ticketAllocation)) return null;
-	const ticketPriceCents = form.pricingMode === 'free' ? 0 : Math.round(Number.parseFloat(form.ticketPriceDollars || '0') * 100);
-	if (Number.isNaN(ticketPriceCents)) return null;
+	const ticketPriceCents = form.pricingMode === 'free' ? 0 : centsFromPrice(form.ticketPriceDollars || '0');
+	if (ticketPriceCents === null) return null;
 	return {
 		title: form.title.trim(),
 		startsAt,
