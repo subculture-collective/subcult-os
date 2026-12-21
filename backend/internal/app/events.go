@@ -793,7 +793,15 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
-	event, err := a.loadEventDetails(r.Context(), r.PathValue("eventID"))
+	tx, err := a.db.Begin(r.Context())
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not start transaction")
+		return
+	}
+	defer func() { _ = tx.Rollback(r.Context()) }()
+	// The rules below must hold for the row being written, so lock it first: a
+	// close or another publish may have finished while this request waited.
+	event, err := a.loadEventDetailsForUpdate(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "event not found")
@@ -802,13 +810,16 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	actorID, role, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner")
+	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	_ = role
 	lifecycle := lifecycleFromEventRow(event)
+	if lifecycle.IsClosed() {
+		writeError(w, http.StatusConflict, "event is closed")
+		return
+	}
 	if !lifecycle.IsDraft() {
 		writeError(w, http.StatusConflict, "event is already published")
 		return
@@ -823,12 +834,6 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	slug := event.ID
-	tx, err := a.db.Begin(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not start transaction")
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
 	if err := tx.QueryRow(r.Context(), `
 		update events
 		set status = 'published',
