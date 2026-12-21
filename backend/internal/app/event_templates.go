@@ -483,14 +483,9 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	eventID := r.PathValue("eventID")
-	event, err := a.loadEventDetailsForUpdate(r.Context(), tx, eventID)
+	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
+		writeEventChangeError(w, err, "could not load event")
 		return
 	}
 	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
@@ -498,7 +493,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if !lifecycleFromEventRow(event).IsDraft() {
+	if !event.lifecycle().IsDraft() {
 		writeError(w, http.StatusConflict, "event must be draft")
 		return
 	}
@@ -520,41 +515,21 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if event.ReservedCount > 0 {
-		if template.PricingMode != event.PricingMode || template.TicketPriceCents != event.TicketPriceCents || template.TicketCurrency != event.TicketCurrency {
-			writeError(w, http.StatusConflict, "pricing cannot change after tickets exist")
-			return
-		}
-		if template.TicketAllocation < event.ReservedCount {
-			writeError(w, http.StatusConflict, "ticket allocation cannot go below reserved tickets")
-			return
-		}
+	changed, err := event.edit(r.Context(), func(next *eventRow) error {
+		next.Title = template.Title
+		next.PublicDescription = template.PublicDescription
+		next.LocationDisplay = template.LocationDisplay
+		next.TicketAllocation = template.TicketAllocation
+		next.PricingMode = template.PricingMode
+		next.TicketPriceCents = template.TicketPriceCents
+		next.TicketCurrency = template.TicketCurrency
+		return nil
+	})
+	if err != nil {
+		writeEventChangeError(w, err, "could not update event")
+		return
 	}
-
-	changed := template.Title != event.Title || template.PublicDescription != event.PublicDescription || template.LocationDisplay != event.LocationDisplay || template.TicketAllocation != event.TicketAllocation || template.PricingMode != event.PricingMode || template.TicketPriceCents != event.TicketPriceCents || template.TicketCurrency != event.TicketCurrency
 	if changed {
-		if _, err := tx.Exec(r.Context(), `
-			update events
-			set title = $2,
-			    public_description = $3,
-			    location_display = $4,
-			    ticket_allocation = $5,
-			    pricing_mode = $6,
-			    ticket_price_cents = $7,
-			    ticket_currency = $8,
-			    updated_at = now()
-			where id = $1
-		`, event.ID, template.Title, template.PublicDescription, template.LocationDisplay, template.TicketAllocation, template.PricingMode, template.TicketPriceCents, template.TicketCurrency); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not update event")
-			return
-		}
-		event.Title = template.Title
-		event.PublicDescription = template.PublicDescription
-		event.LocationDisplay = template.LocationDisplay
-		event.TicketAllocation = template.TicketAllocation
-		event.PricingMode = template.PricingMode
-		event.TicketPriceCents = template.TicketPriceCents
-		event.TicketCurrency = template.TicketCurrency
 		if err := a.audit(context.WithValue(r.Context(), txContextKey{}, tx), actorID, "event_template.applied", "event", event.ID, map[string]any{
 			"templateId":  template.ID,
 			"eventId":     event.ID,
@@ -570,7 +545,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event))
+	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event.eventRow))
 }
 
 func eventTemplateDTOFromRow(row eventTemplateRow) eventTemplateDTO {

@@ -14,6 +14,7 @@ Architecture direction after inspection: OS is the receiving repository. Subcult
 - backend/internal/app/app.go: current route registration.
 - backend/internal/app/events.go: Event DTO, creation/edit/publication, report/settlement/archive paths.
 - backend/internal/app/event_lifecycle.go and event_lifecycle_test.go: lifecycle rules and tests.
+- backend/internal/app/event_changes.go: the only writes to existing `events` rows; publish, edit and close apply the lifecycle rules to a locked row.
 - backend/internal/app/public_discovery.go and discovery_test.go: public discovery seam.
 - backend/internal/app/schema.sql, migrations/, and db.go: version-1 baseline plus the ordered checksum-ledger runner established by DB-01.
 - contracts/api.schema.json, scripts/check-contracts.mjs, web/src/domain.ts, mobile/src/api/types.ts: cross-client DTO checks.
