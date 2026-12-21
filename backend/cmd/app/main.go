@@ -3,7 +3,6 @@ package main
 import (
 	"context"
 	"log"
-	"net/http"
 
 	"git.subcult.tv/PatrickFanella/subcult-os/internal/app"
 )
@@ -27,5 +26,5 @@ func main() {
 
 	server := app.New(config, db)
 	log.Printf("subcult-os api listening on %s", config.Addr)
-	log.Fatal(http.ListenAndServe(config.Addr, server.Handler()))
+	log.Fatal(app.NewHTTPServer(config.Addr, server.Handler()).ListenAndServe())
 }
