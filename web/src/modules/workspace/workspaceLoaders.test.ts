@@ -42,14 +42,14 @@ describe('workspace selection', () => {
 });
 
 describe('workspace overview',()=>{
-  it.each(['events','archives','contacts','commitments'])('does not invent empty %s on outage',async(panel)=>{
+  it.each(['events','archives'])('does not invent empty %s on outage',async(panel)=>{
     const error=failure(503);
     vi.mocked(api).mockImplementation(async(path)=>{if(path.endsWith('/'+panel))throw error;return [] as never;});
     await expect(loadWorkspaceOverview('chosen','')).rejects.toBe(error);
     expect(vi.mocked(api).mock.calls.every(([path])=>path.startsWith('/api/workspaces/chosen/'))).toBe(true);
   });
-  it('preserves permitted empty data and explicit private-panel denial',async()=>{
-    vi.mocked(api).mockImplementation(async(path)=>{if(path.endsWith('/contacts')||path.endsWith('/commitments'))throw failure(403);return [] as never;});
-    expect(await loadWorkspaceOverview('chosen','')).toEqual({events:[],archives:[],contacts:{data:null,denied:true},commitments:{data:null,denied:true}});
+  it('preserves permitted empty data',async()=>{
+    vi.mocked(api).mockResolvedValue([] as never);
+    expect(await loadWorkspaceOverview('chosen','')).toEqual({events:[],archives:[]});
   });
 });

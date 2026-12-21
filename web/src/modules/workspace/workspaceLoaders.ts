@@ -64,13 +64,11 @@ export async function selectWorkspace(user: CurrentUserDTO, requestedID: string 
 }
 
 export async function loadWorkspaceOverview(workspaceID: string, query: string) {
-	const [events, archives, contacts, commitments] = await Promise.all([
+	const [events, archives] = await Promise.all([
 		api<EventDTO[]>(`/api/workspaces/${workspaceID}/events`),
 		loadWorkspaceArchives(workspaceID, query),
-		loadWorkspaceContacts(workspaceID),
-		loadWorkspaceCommitments(workspaceID),
 	]);
-	return { events, archives, contacts, commitments };
+	return { events, archives };
 }
 
 export async function loadWorkspaceArchives(workspaceID: string, query: string) {
@@ -84,37 +82,17 @@ export async function loadWorkspaceArchives(workspaceID: string, query: string) 
 	}
 }
 
-export async function loadWorkspaceContacts(workspaceID: string) {
-	try {
-		return { data: await api<ContactDTO[]>(`/api/workspaces/${workspaceID}/contacts`), denied: false };
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 403) {
-			return { data: null, denied: true };
-		}
-		throw caught;
-	}
+export function loadWorkspaceContacts(workspaceID: string) {
+	return api<ContactDTO[]>(`/api/workspaces/${workspaceID}/contacts`);
 }
 
-export async function loadWorkspaceCommitments(workspaceID: string) {
-	try {
-		return { data: await api<CommitmentDTO[]>(`/api/workspaces/${workspaceID}/commitments`), denied: false };
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 403) {
-			return { data: null, denied: true };
-		}
-		throw caught;
-	}
+/** Crew, door and finance get only the commitments they own. */
+export function loadWorkspaceCommitments(workspaceID: string) {
+	return api<CommitmentDTO[]>(`/api/workspaces/${workspaceID}/commitments`);
 }
 
-export async function loadWorkspaceTemplates(workspaceID: string) {
-	try {
-		return await api<EventTemplateDTO[]>(`/api/workspaces/${workspaceID}/event-templates`);
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 403) {
-			return null;
-		}
-		throw caught;
-	}
+export function loadWorkspaceTemplates(workspaceID: string) {
+	return api<EventTemplateDTO[]>(`/api/workspaces/${workspaceID}/event-templates`);
 }
 
 export async function loadWorkspaceReminders(workspaceID: string) {

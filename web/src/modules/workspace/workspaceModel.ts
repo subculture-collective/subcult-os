@@ -5,18 +5,15 @@ type CurrentWorkspaceResponse = Omit<CurrentWorkspaceDTO, 'members' | 'invitatio
 	invitations?: InvitationDTO[] | null;
 };
 
-export type TemplateDeletionState = {
-	templates: EventTemplateDTO[] | null;
-	editingTemplateId: string | null;
-	templateDeletingId: string | null;
-};
-
-export type TemplateDeletionResult = {
-	templates: EventTemplateDTO[] | null;
-	editingTemplateId: string | null;
-	templateDeletingId: string | null;
-	templateNotice: string;
-	resetTemplateEditor: boolean;
+export type TemplateFormState = {
+	name: string;
+	title: string;
+	publicDescription: string;
+	locationDisplay: string;
+	ticketAllocation: string;
+	pricingMode: 'free' | 'fixed';
+	ticketPriceDollars: string;
+	privateNotes: string;
 };
 
 export function normalizeCurrentWorkspace(workspace: CurrentWorkspaceResponse): CurrentWorkspaceDTO {
@@ -57,18 +54,28 @@ export function contactFormFrom(contact: ContactDTO) {
 	};
 }
 
+/** Splits comma-separated tags, dropping blanks and repeats whatever their case. */
+export function parseTagList(value: string) {
+	const tags = new Map<string, string>();
+	for (const tag of value.split(',')) {
+		const trimmed = tag.trim();
+		if (trimmed && !tags.has(trimmed.toLowerCase())) tags.set(trimmed.toLowerCase(), trimmed);
+	}
+	return [...tags.values()];
+}
+
 export function emptyCommitmentForm() {
 	return { title: '', description: '', dueAt: '', eventId: '' };
 }
 
-export function emptyTemplateForm() {
+export function emptyTemplateForm(): TemplateFormState {
 	return {
 		name: '',
 		title: '',
 		publicDescription: '',
 		locationDisplay: '',
 		ticketAllocation: '1',
-		pricingMode: 'free' as const,
+		pricingMode: 'free',
 		ticketPriceDollars: '0.00',
 		privateNotes: '',
 	};
@@ -222,14 +229,4 @@ export function archiveLearningLoopCopy(archives: WorkspaceArchiveSummaryDTO[]) 
 	}
 
 	return 'Review the seeded draft before publishing.';
-}
-
-export function deleteTemplateState(current: TemplateDeletionState, templateID: string): TemplateDeletionResult {
-	return {
-		templates: current.templates?.filter((template) => template.id !== templateID) ?? null,
-		editingTemplateId: current.editingTemplateId === templateID ? null : current.editingTemplateId,
-		templateDeletingId: current.templateDeletingId === templateID ? null : current.templateDeletingId,
-		templateNotice: 'Template deleted.',
-		resetTemplateEditor: current.editingTemplateId === templateID,
-	};
 }

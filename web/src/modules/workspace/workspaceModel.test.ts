@@ -3,7 +3,6 @@ import {
 	archiveLearningLoopCopy,
 	commitmentStatusLabel,
 	commitmentStatusTone,
-	deleteTemplateState,
 	eventCountLabel,
 	eventStatusLabel,
 	eventStatusSummary,
@@ -12,6 +11,7 @@ import {
 	getRequestedArchiveQuery,
 	getRequestedWorkspaceId,
 	normalizeCurrentWorkspace,
+	parseTagList,
 	sortCommitments,
 	sortContacts,
 	sortTemplates,
@@ -79,42 +79,7 @@ describe('workspace model helpers', () => {
 		expect(getRequestedArchiveQuery()).toBe('doors');
 	});
 
-	it('clears the active editor when deleting the active template', () => {
-		const next = deleteTemplateState(
-			{
-				templates: [
-					{ id: 'template-1', name: 'One', createdAt: '2026-06-13T20:00:00.000Z' } as never,
-					{ id: 'template-2', name: 'Two', createdAt: '2026-06-13T21:00:00.000Z' } as never,
-				],
-				editingTemplateId: 'template-1',
-				templateDeletingId: 'template-1',
-			},
-			'template-1',
-		);
-
-		expect(next.templates?.map((template) => template.id)).toEqual(['template-2']);
-		expect(next.editingTemplateId).toBeNull();
-		expect(next.templateDeletingId).toBeNull();
-		expect(next.templateNotice).toBe('Template deleted.');
-		expect(next.resetTemplateEditor).toBe(true);
-	});
-
-	it('keeps the editor open when deleting a different template', () => {
-		const next = deleteTemplateState(
-			{
-				templates: [
-					{ id: 'template-1', name: 'One', createdAt: '2026-06-13T20:00:00.000Z' } as never,
-					{ id: 'template-2', name: 'Two', createdAt: '2026-06-13T21:00:00.000Z' } as never,
-				],
-				editingTemplateId: 'template-2',
-				templateDeletingId: 'template-1',
-			},
-			'template-1',
-		);
-
-		expect(next.templates?.map((template) => template.id)).toEqual(['template-2']);
-		expect(next.editingTemplateId).toBe('template-2');
-		expect(next.templateDeletingId).toBeNull();
-		expect(next.resetTemplateEditor).toBe(false);
+	it('splits tags on commas and drops blanks and repeats', () => {
+		expect(parseTagList(' door, Trusted,, DOOR ,trusted')).toEqual(['door', 'Trusted']);
 	});
 });

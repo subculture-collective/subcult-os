@@ -22,6 +22,8 @@ describe('workspace', () => {
     await open('owner');
     await screen.findByText(reminder.subject);
     await screen.findByText(template.name);
+    await screen.findByText('Mira Door');
+    await screen.findByText(commitment.title);
     for (const shown of ['Operator home', 'Contacts', 'Mira Door', 'trusted', 'Private note:', 'Commitments', commitment.title, 'Event templates', template.privateNotes, 'Reminder activity', reminder.preview]) {
       expect(pageText()).toContain(shown);
     }
@@ -32,15 +34,20 @@ describe('workspace', () => {
     await open('organizer');
     await screen.findByText(reminder.subject);
     await screen.findByText(template.name);
+    await screen.findByText('Mira Door');
+    await screen.findByText(commitment.title);
     for (const shown of ['Mira Door', commitment.title, 'Workspace archive', 'Invitations']) expect(pageText()).toContain(shown);
     for (const control of [...ownerControls, 'Create invite']) expect(screen.queryByRole('button', { name: control })).toBeNull();
   });
 
   it('shows crew the events they work without member, invitation or archive panels', async () => {
-    await open('crew');
+    const server = await open('crew');
+    expect(await screen.findByText('No commitments yet.')).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Add commitment' })).toBeNull();
+    for (const refused of ['contacts', 'event-templates', 'reminders']) expect(server.sent(`GET /api/workspaces/workspace-1/${refused}`)).toHaveLength(0);
     expect(pageText()).toContain('Operator home');
     expect(pageText()).toContain('Night Market');
-    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage member roles', 'Invite member', 'Contacts', 'Commitments', 'Event templates', 'Reminder activity']) {
+    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage member roles', 'Invite member', 'Contacts', 'Event templates', 'Reminder activity']) {
       expect(pageText()).not.toContain(coordinatorOnly);
     }
     expect(screen.queryByRole('alert')).toBeNull();
@@ -62,9 +69,17 @@ describe('workspace', () => {
       'GET /api/workspaces/workspace-1/commitments': refuse(403, 'forbidden'),
     });
     expect(pageText()).toContain('Night Market');
-    expect(screen.queryByText('Contacts')).toBeNull();
-    expect(screen.queryByText('Commitments')).toBeNull();
+    await waitFor(() => expect(screen.queryByText('Contacts')).toBeNull());
+    await waitFor(() => expect(screen.queryByText('Commitments')).toBeNull());
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('keeps the rest of the page when one panel cannot load', async () => {
+    await open('owner', { 'GET /api/workspaces/workspace-1/contacts': refuse(503, 'contacts are down') });
+    expect((await screen.findByRole('alert')).textContent).toContain('contacts are down');
+    expect(screen.queryByText('Contacts')).toBeNull();
+    expect(await screen.findByText(commitment.title)).toBeTruthy();
+    expect(pageText()).toContain('Night Market');
   });
 });
 
@@ -124,6 +139,8 @@ describe('workspace selection', () => {
       'POST /api/workspaces': { id: 'workspace-3', name: 'New Room', role: 'owner' },
       'GET /api/workspaces/workspace-3/reminders': [],
       'GET /api/workspaces/workspace-3/event-templates': [],
+      'GET /api/workspaces/workspace-3/contacts': [],
+      'GET /api/workspaces/workspace-3/commitments': [],
     });
     renderAt('/workspace', <WorkspaceView />);
     await userEvent.type(await screen.findByLabelText('Workspace name'), ' New Room ');
