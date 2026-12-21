@@ -149,18 +149,11 @@ describe('event editor loaders', () => {
 				];
 			}
 			throw new Error(`unexpected request ${path}`);
-		}) as unknown as ApiClient, 'event-1')).resolves.toEqual({
-			commitments: [
-				commitment({ id: 'open-early', status: 'open', dueAt: '2026-06-18T09:00:00.000Z', createdAt: '2026-06-18T09:00:00.000Z' }),
-				commitment({ id: 'open-late', status: 'open', dueAt: '2026-06-18T11:00:00.000Z', createdAt: '2026-06-18T10:00:00.000Z' }),
-				commitment({ id: 'done', status: 'done', dueAt: '2026-06-18T10:00:00.000Z', createdAt: '2026-06-18T08:00:00.000Z' }),
-			],
-			denied: false,
-		});
-
-		await expect(loadEventEditorCommitments((async () => {
-			throw new ApiError(403, 'forbidden', {});
-		}) as unknown as ApiClient, 'event-1')).resolves.toEqual({ commitments: null, denied: true });
+		}) as unknown as ApiClient, 'event-1')).resolves.toEqual([
+			commitment({ id: 'open-early', status: 'open', dueAt: '2026-06-18T09:00:00.000Z', createdAt: '2026-06-18T09:00:00.000Z' }),
+			commitment({ id: 'open-late', status: 'open', dueAt: '2026-06-18T11:00:00.000Z', createdAt: '2026-06-18T10:00:00.000Z' }),
+			commitment({ id: 'done', status: 'done', dueAt: '2026-06-18T10:00:00.000Z', createdAt: '2026-06-18T08:00:00.000Z' }),
+		]);
 
 		await expect(loadEventEditorTemplates((async (path: string) => {
 			if (path === '/api/workspaces/workspace-1/event-templates') {

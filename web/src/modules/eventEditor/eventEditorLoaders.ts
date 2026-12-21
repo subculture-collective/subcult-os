@@ -19,11 +19,6 @@ import { sortRunOfShowItems } from '../runOfShow/runOfShowModel';
 
 export type ApiClient = typeof api;
 
-export type EventEditorCommitmentsLoadResult = {
-	commitments: CommitmentDTO[] | null;
-	denied: boolean;
-};
-
 export type EventEditorFinancePanelLoadResult<T> = {
 	data: T | null;
 	denied: boolean;
@@ -121,19 +116,8 @@ export async function loadEventEditorSettlement(apiClient: ApiClient, eventId: s
 	}
 }
 
-export async function loadEventEditorCommitments(apiClient: ApiClient, eventId: string): Promise<EventEditorCommitmentsLoadResult> {
-	try {
-		return {
-			commitments: sortCommitments(await apiClient<CommitmentDTO[]>(`/api/events/${eventId}/commitments`)),
-			denied: false,
-		};
-	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 403) {
-			return { commitments: null, denied: true };
-		}
-
-		throw caught;
-	}
+export async function loadEventEditorCommitments(apiClient: ApiClient, eventId: string) {
+	return sortCommitments(await apiClient<CommitmentDTO[]>(`/api/events/${eventId}/commitments`));
 }
 
 export async function loadEventEditorTemplates(apiClient: ApiClient, workspaceId: string) {
