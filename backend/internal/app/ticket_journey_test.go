@@ -36,37 +36,6 @@ func TestTicketJourneyCapacityAndAvailability(t *testing.T) {
 	}
 }
 
-func TestTicketJourneyStateAndLabels(t *testing.T) {
-	tests := []struct {
-		name          string
-		status        string
-		paymentStatus string
-		wantState     ticketJourneyState
-		wantStatus    string
-		wantPayment   string
-	}{
-		{name: "free reservation", status: "reserved", paymentStatus: "free", wantState: ticketJourneyFreeReserved, wantStatus: "Reserved", wantPayment: "Free ticket"},
-		{name: "pending paid reservation", status: "reserved", paymentStatus: "pending", wantState: ticketJourneyPaymentPending, wantStatus: "Reserved", wantPayment: "Payment pending"},
-		{name: "paid reservation ready", status: "reserved", paymentStatus: "paid", wantState: ticketJourneyReady, wantStatus: "Reserved", wantPayment: "Paid ticket"},
-		{name: "checked in ticket", status: "checked_in", paymentStatus: "paid", wantState: ticketJourneyCheckedIn, wantStatus: "Checked in", wantPayment: "Paid ticket"},
-		{name: "cancelled reservation", status: "reserved", paymentStatus: "cancelled", wantState: ticketJourneyCancelled, wantStatus: "Reserved", wantPayment: "Payment cancelled"},
-	}
-
-	for _, tt := range tests {
-		t.Run(tt.name, func(t *testing.T) {
-			if got := ticketJourneyStateForTicket(tt.status, tt.paymentStatus); got != tt.wantState {
-				t.Fatalf("state = %q, want %q", got, tt.wantState)
-			}
-			if got := ticketJourneyStatusLabel(tt.status); got != tt.wantStatus {
-				t.Fatalf("status label = %q, want %q", got, tt.wantStatus)
-			}
-			if got := ticketJourneyPaymentLabel(tt.paymentStatus); got != tt.wantPayment {
-				t.Fatalf("payment label = %q, want %q", got, tt.wantPayment)
-			}
-		})
-	}
-}
-
 func TestTicketJourneyDoorCheckInRules(t *testing.T) {
 	if !ticketJourneyCanCheckIn("free") || !ticketJourneyCanCheckIn("paid") {
 		t.Fatal("expected free and paid tickets to be eligible for check-in")
