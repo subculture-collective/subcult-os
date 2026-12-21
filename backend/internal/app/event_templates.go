@@ -485,7 +485,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 
 	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		writeEventChangeError(w, err, "could not load event")
+		writeCommandError(w, err, "could not load event")
 		return
 	}
 	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
@@ -526,7 +526,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		return nil
 	})
 	if err != nil {
-		writeEventChangeError(w, err, "could not update event")
+		writeCommandError(w, err, "could not update event")
 		return
 	}
 	if changed {

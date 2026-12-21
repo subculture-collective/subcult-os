@@ -65,6 +65,8 @@ const (
 	permManageImports       = "manage_imports"       // create review-only cultural import previews (IMPORT-01)
 	// connect or revoke an external announcement channel binding (#221)
 	permManageChannelBindings = "manage_channel_bindings"
+	permCloseEvents           = "close_events"       // run end of night
+	permManageCommitments     = "manage_commitments" // create and change workspace commitments
 )
 
 // rolePermissions is the least-privilege permission matrix. Every operator
@@ -84,6 +86,8 @@ var rolePermissions = map[string]map[string]bool{
 		permManageAnnouncements:   true,
 		permManageImports:         true,
 		permManageChannelBindings: true,
+		permCloseEvents:           true,
+		permManageCommitments:     true,
 	},
 	roleOrganizer: {
 		permOperate:               true,

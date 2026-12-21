@@ -187,12 +187,6 @@ func (a *App) handleCreateCommitment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceID := r.PathValue("workspaceID")
-	actorID, _, ok := a.requireWorkspaceRole(r, workspaceID, "owner")
-	if !ok {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-
 	var req createCommitmentRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -225,40 +219,29 @@ func (a *App) handleCreateCommitment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	tx, err := a.db.Begin(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not start transaction")
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
-
-	if err := ensureCommitmentWorkspaceEvent(r.Context(), tx, workspaceID, eventID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "eventId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate event")
-		return
-	}
-	if err := ensureCommitmentWorkspaceContact(r.Context(), tx, workspaceID, contactID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "contactId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate contact")
-		return
-	}
-	if err := ensureCommitmentWorkspaceOwner(r.Context(), tx, workspaceID, ownerPersonID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "ownerPersonId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate owner")
-		return
-	}
-
 	var row commitmentRow
-	if err := tx.QueryRow(r.Context(), `
+	ctx := r.Context()
+	if err := a.runOperatorCommand(r, permManageCommitments, inWorkspace(workspaceID), func(tx pgx.Tx, actorID string) error {
+		if err := ensureCommitmentWorkspaceEvent(ctx, tx, workspaceID, eventID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "eventId must belong to workspace")
+			}
+			return err
+		}
+		if err := ensureCommitmentWorkspaceContact(ctx, tx, workspaceID, contactID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "contactId must belong to workspace")
+			}
+			return err
+		}
+		if err := ensureCommitmentWorkspaceOwner(ctx, tx, workspaceID, ownerPersonID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "ownerPersonId must belong to workspace")
+			}
+			return err
+		}
+
+		if err := tx.QueryRow(ctx, `
 		insert into commitments (
 			workspace_id, event_id, contact_id, title, description, due_at, status, owner_person_id, created_by_person_id, completed_at, completed_by_person_id
 		)
@@ -266,27 +249,21 @@ func (a *App) handleCreateCommitment(w http.ResponseWriter, r *http.Request) {
 		returning id, workspace_id, event_id, contact_id, title, description, due_at, status,
 		          owner_person_id, created_by_person_id, completed_at, completed_by_person_id, created_at, updated_at
 	`, workspaceID, nullableStringArg(eventID), nullableStringArg(contactID), title, description, dueAt, nullableStringArg(ownerPersonID), actorID).Scan(
-		&row.ID, &row.WorkspaceID, &row.EventID, &row.ContactID, &row.Title, &row.Description, &row.DueAt, &row.Status,
-		&row.OwnerPersonID, &row.CreatedByPersonID, &row.CompletedAt, &row.CompletedByPersonID, &row.CreatedAt, &row.UpdatedAt,
-	); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create commitment")
-		return
-	}
+			&row.ID, &row.WorkspaceID, &row.EventID, &row.ContactID, &row.Title, &row.Description, &row.DueAt, &row.Status,
+			&row.OwnerPersonID, &row.CreatedByPersonID, &row.CompletedAt, &row.CompletedByPersonID, &row.CreatedAt, &row.UpdatedAt,
+		); err != nil {
+			return err
+		}
 
-	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-	if err := a.audit(txCtx, actorID, "commitment.created", "commitment", row.ID, map[string]any{
-		"commitmentId": row.ID,
-		"workspaceId":  workspaceID,
-		"status":       row.Status,
+		return auditTx(ctx, tx, actorID, "commitment.created", "commitment", row.ID, map[string]any{
+			"commitmentId": row.ID,
+			"workspaceId":  workspaceID,
+			"status":       row.Status,
+		})
 	}); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not record audit")
+		writeCommandError(w, err, "could not save commitment")
 		return
 	}
-	if err := tx.Commit(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not save commitment")
-		return
-	}
-
 	writeJSON(w, http.StatusOK, commitmentDTOFromRow(row))
 }
 
@@ -296,12 +273,6 @@ func (a *App) handleUpdateCommitment(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	workspaceID := r.PathValue("workspaceID")
-	actorID, _, ok := a.requireWorkspaceRole(r, workspaceID, "owner")
-	if !ok {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-
 	var req updateCommitmentRequest
 	if err := decodeJSON(r, &req); err != nil {
 		writeError(w, http.StatusBadRequest, "invalid json")
@@ -374,130 +345,118 @@ func (a *App) handleUpdateCommitment(w http.ResponseWriter, r *http.Request) {
 		}
 	}
 
-	tx, err := a.db.Begin(r.Context())
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not start transaction")
-		return
-	}
-	defer func() { _ = tx.Rollback(r.Context()) }()
+	var saved commitmentRow
+	ctx := r.Context()
+	if err := a.runOperatorCommand(r, permManageCommitments, inWorkspace(workspaceID), func(tx pgx.Tx, actorID string) error {
+		current, err := loadCommitmentRow(ctx, tx, workspaceID, r.PathValue("commitmentID"))
+		if err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusNotFound, "commitment not found")
+			}
+			return err
+		}
 
-	current, err := loadCommitmentRow(r.Context(), tx, workspaceID, r.PathValue("commitmentID"))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "commitment not found")
-			return
+		if err := ensureCommitmentWorkspaceEvent(ctx, tx, workspaceID, requestedEventID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "eventId must belong to workspace")
+			}
+			return err
 		}
-		writeError(w, http.StatusInternalServerError, "could not load commitment")
-		return
-	}
+		if err := ensureCommitmentWorkspaceContact(ctx, tx, workspaceID, requestedContactID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "contactId must belong to workspace")
+			}
+			return err
+		}
+		if err := ensureCommitmentWorkspaceOwner(ctx, tx, workspaceID, requestedOwnerPersonID); err != nil {
+			if errors.Is(err, pgx.ErrNoRows) {
+				return refuse(http.StatusBadRequest, "ownerPersonId must belong to workspace")
+			}
+			return err
+		}
 
-	if err := ensureCommitmentWorkspaceEvent(r.Context(), tx, workspaceID, requestedEventID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "eventId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate event")
-		return
-	}
-	if err := ensureCommitmentWorkspaceContact(r.Context(), tx, workspaceID, requestedContactID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "contactId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate contact")
-		return
-	}
-	if err := ensureCommitmentWorkspaceOwner(r.Context(), tx, workspaceID, requestedOwnerPersonID); err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusBadRequest, "ownerPersonId must belong to workspace")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not validate owner")
-		return
-	}
-
-	newRow := current
-	changed := false
-	if requestedTitle != nil && *requestedTitle != current.Title {
-		newRow.Title = *requestedTitle
-		changed = true
-	}
-	if requestedDescription != nil && *requestedDescription != current.Description {
-		newRow.Description = *requestedDescription
-		changed = true
-	}
-	if req.ClearDueAt {
-		if current.DueAt.Valid {
-			newRow.DueAt = sql.NullTime{}
+		newRow := current
+		changed := false
+		if requestedTitle != nil && *requestedTitle != current.Title {
+			newRow.Title = *requestedTitle
 			changed = true
 		}
-	} else if requestedDueAt != nil {
-		if !current.DueAt.Valid || !current.DueAt.Time.Equal(*requestedDueAt) {
-			newRow.DueAt = sql.NullTime{Time: *requestedDueAt, Valid: true}
+		if requestedDescription != nil && *requestedDescription != current.Description {
+			newRow.Description = *requestedDescription
 			changed = true
 		}
-	}
-	if req.ClearEvent {
-		if current.EventID.Valid {
-			newRow.EventID = sql.NullString{}
-			changed = true
-		}
-	} else if requestedEventID != nil {
-		if !current.EventID.Valid || current.EventID.String != *requestedEventID {
-			newRow.EventID = sql.NullString{String: *requestedEventID, Valid: true}
-			changed = true
-		}
-	}
-	if req.ClearContact {
-		if current.ContactID.Valid {
-			newRow.ContactID = sql.NullString{}
-			changed = true
-		}
-	} else if requestedContactID != nil {
-		if !current.ContactID.Valid || current.ContactID.String != *requestedContactID {
-			newRow.ContactID = sql.NullString{String: *requestedContactID, Valid: true}
-			changed = true
-		}
-	}
-	if req.ClearOwner {
-		if current.OwnerPersonID.Valid {
-			newRow.OwnerPersonID = sql.NullString{}
-			changed = true
-		}
-	} else if requestedOwnerPersonID != nil {
-		if !current.OwnerPersonID.Valid || current.OwnerPersonID.String != *requestedOwnerPersonID {
-			newRow.OwnerPersonID = sql.NullString{String: *requestedOwnerPersonID, Valid: true}
-			changed = true
-		}
-	}
-	if requestedStatus != nil {
-		switch *requestedStatus {
-		case "done":
-			if current.Status != "done" {
-				newRow.Status = "done"
-				newRow.CompletedAt = sql.NullTime{Time: time.Now().UTC(), Valid: true}
-				newRow.CompletedByPersonID = sql.NullString{String: actorID, Valid: true}
+		if req.ClearDueAt {
+			if current.DueAt.Valid {
+				newRow.DueAt = sql.NullTime{}
 				changed = true
 			}
-		case "open", "cancelled":
-			if current.Status != *requestedStatus {
-				newRow.Status = *requestedStatus
-				changed = true
-			}
-			if current.Status == "done" {
-				newRow.CompletedAt = sql.NullTime{}
-				newRow.CompletedByPersonID = sql.NullString{}
+		} else if requestedDueAt != nil {
+			if !current.DueAt.Valid || !current.DueAt.Time.Equal(*requestedDueAt) {
+				newRow.DueAt = sql.NullTime{Time: *requestedDueAt, Valid: true}
 				changed = true
 			}
 		}
-	}
+		if req.ClearEvent {
+			if current.EventID.Valid {
+				newRow.EventID = sql.NullString{}
+				changed = true
+			}
+		} else if requestedEventID != nil {
+			if !current.EventID.Valid || current.EventID.String != *requestedEventID {
+				newRow.EventID = sql.NullString{String: *requestedEventID, Valid: true}
+				changed = true
+			}
+		}
+		if req.ClearContact {
+			if current.ContactID.Valid {
+				newRow.ContactID = sql.NullString{}
+				changed = true
+			}
+		} else if requestedContactID != nil {
+			if !current.ContactID.Valid || current.ContactID.String != *requestedContactID {
+				newRow.ContactID = sql.NullString{String: *requestedContactID, Valid: true}
+				changed = true
+			}
+		}
+		if req.ClearOwner {
+			if current.OwnerPersonID.Valid {
+				newRow.OwnerPersonID = sql.NullString{}
+				changed = true
+			}
+		} else if requestedOwnerPersonID != nil {
+			if !current.OwnerPersonID.Valid || current.OwnerPersonID.String != *requestedOwnerPersonID {
+				newRow.OwnerPersonID = sql.NullString{String: *requestedOwnerPersonID, Valid: true}
+				changed = true
+			}
+		}
+		if requestedStatus != nil {
+			switch *requestedStatus {
+			case "done":
+				if current.Status != "done" {
+					newRow.Status = "done"
+					newRow.CompletedAt = sql.NullTime{Time: time.Now().UTC(), Valid: true}
+					newRow.CompletedByPersonID = sql.NullString{String: actorID, Valid: true}
+					changed = true
+				}
+			case "open", "cancelled":
+				if current.Status != *requestedStatus {
+					newRow.Status = *requestedStatus
+					changed = true
+				}
+				if current.Status == "done" {
+					newRow.CompletedAt = sql.NullTime{}
+					newRow.CompletedByPersonID = sql.NullString{}
+					changed = true
+				}
+			}
+		}
 
-	if !changed {
-		writeJSON(w, http.StatusOK, commitmentDTOFromRow(current))
-		return
-	}
+		if !changed {
+			saved = current
+			return nil
+		}
 
-	if err := tx.QueryRow(r.Context(), `
+		if err := tx.QueryRow(ctx, `
 		update commitments
 		set event_id = $3,
 		    contact_id = $4,
@@ -514,28 +473,23 @@ func (a *App) handleUpdateCommitment(w http.ResponseWriter, r *http.Request) {
 		returning id, workspace_id, event_id, contact_id, title, description, due_at, status,
 		          owner_person_id, created_by_person_id, completed_at, completed_by_person_id, created_at, updated_at
 	`, workspaceID, current.ID, newRow.EventID, newRow.ContactID, newRow.Title, newRow.Description, newRow.DueAt, newRow.Status, newRow.OwnerPersonID, newRow.CompletedAt, newRow.CompletedByPersonID).Scan(
-		&newRow.ID, &newRow.WorkspaceID, &newRow.EventID, &newRow.ContactID, &newRow.Title, &newRow.Description, &newRow.DueAt, &newRow.Status,
-		&newRow.OwnerPersonID, &newRow.CreatedByPersonID, &newRow.CompletedAt, &newRow.CompletedByPersonID, &newRow.CreatedAt, &newRow.UpdatedAt,
-	); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not update commitment")
-		return
-	}
+			&newRow.ID, &newRow.WorkspaceID, &newRow.EventID, &newRow.ContactID, &newRow.Title, &newRow.Description, &newRow.DueAt, &newRow.Status,
+			&newRow.OwnerPersonID, &newRow.CreatedByPersonID, &newRow.CompletedAt, &newRow.CompletedByPersonID, &newRow.CreatedAt, &newRow.UpdatedAt,
+		); err != nil {
+			return err
+		}
 
-	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-	if err := a.audit(txCtx, actorID, "commitment.updated", "commitment", newRow.ID, map[string]any{
-		"commitmentId": newRow.ID,
-		"workspaceId":  workspaceID,
-		"status":       newRow.Status,
+		saved = newRow
+		return auditTx(ctx, tx, actorID, "commitment.updated", "commitment", newRow.ID, map[string]any{
+			"commitmentId": newRow.ID,
+			"workspaceId":  workspaceID,
+			"status":       newRow.Status,
+		})
 	}); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not record audit")
+		writeCommandError(w, err, "could not save commitment")
 		return
 	}
-	if err := tx.Commit(r.Context()); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not save commitment")
-		return
-	}
-
-	writeJSON(w, http.StatusOK, commitmentDTOFromRow(newRow))
+	writeJSON(w, http.StatusOK, commitmentDTOFromRow(saved))
 }
 
 func loadCommitmentRow(ctx context.Context, q commitmentRowQuerier, workspaceID, commitmentID string) (commitmentRow, error) {

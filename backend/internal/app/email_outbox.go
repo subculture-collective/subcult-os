@@ -12,6 +12,9 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+// txContextKey carries a transaction to audit and enqueueEmail. New code passes
+// the transaction itself, to auditTx and enqueueEmailTx: forgetting this value
+// silently takes a second connection.
 type txContextKey struct{}
 
 // outgoingEmail is one message to queue. WorkspaceID is optional for
@@ -26,8 +29,21 @@ type outgoingEmail struct {
 // insert into email_outbox, so it is the one place that decides delivery status,
 // sender, reply-to, provider and expiry. The purpose decides whether the sender
 // checks consent, so every caller states it and an unknown one is an error. It
-// joins the transaction in ctx when there is one.
+// joins the transaction in ctx when there is one; with a transaction in hand,
+// use enqueueEmailTx.
 func (a *App) enqueueEmail(ctx context.Context, purpose string, email outgoingEmail) (string, error) {
+	if tx, ok := ctx.Value(txContextKey{}).(pgx.Tx); ok && tx != nil {
+		return a.enqueueEmailTx(ctx, tx, purpose, email)
+	}
+	return a.insertEmail(ctx, a.db, purpose, email)
+}
+
+// enqueueEmailTx queues one message in the caller's transaction.
+func (a *App) enqueueEmailTx(ctx context.Context, tx pgx.Tx, purpose string, email outgoingEmail) (string, error) {
+	return a.insertEmail(ctx, tx, purpose, email)
+}
+
+func (a *App) insertEmail(ctx context.Context, q queryRower, purpose string, email outgoingEmail) (string, error) {
 	switch purpose {
 	case consentPurposeTransactional:
 	case consentPurposeAnnouncement:
@@ -51,11 +67,7 @@ func (a *App) enqueueEmail(ctx context.Context, purpose string, email outgoingEm
 		a.config.MailFrom, a.config.MailReplyTo, a.config.mailProvider(), purpose, sql.NullString{String: email.WorkspaceID, Valid: email.WorkspaceID != ""},
 	}
 	var id string
-	if tx, ok := ctx.Value(txContextKey{}).(pgx.Tx); ok && tx != nil {
-		err := tx.QueryRow(ctx, insert, args...).Scan(&id)
-		return id, err
-	}
-	err := a.db.QueryRow(ctx, insert, args...).Scan(&id)
+	err := q.QueryRow(ctx, insert, args...).Scan(&id)
 	return id, err
 }
 

@@ -17,37 +17,10 @@ type lockedEvent struct {
 	tx pgx.Tx
 }
 
-// eventChangeError is a refusal the client should see.
-type eventChangeError struct {
-	status  int
-	message string
-}
-
-func (e eventChangeError) Error() string { return e.message }
-
-func badEventChange(message string) error {
-	return eventChangeError{http.StatusBadRequest, message}
-}
-
-func eventConflict(message string) error {
-	return eventChangeError{http.StatusConflict, message}
-}
-
-// writeEventChangeError answers with the refusal, or with fallback when err is
-// an internal failure.
-func writeEventChangeError(w http.ResponseWriter, err error, fallback string) {
-	var refusal eventChangeError
-	if errors.As(err, &refusal) {
-		writeError(w, refusal.status, refusal.message)
-		return
-	}
-	writeError(w, http.StatusInternalServerError, fallback)
-}
-
 func (a *App) lockEvent(ctx context.Context, tx pgx.Tx, eventID string) (*lockedEvent, error) {
 	row, err := a.loadEventDetailsForUpdate(ctx, tx, eventID)
 	if errors.Is(err, pgx.ErrNoRows) {
-		return nil, eventChangeError{http.StatusNotFound, "event not found"}
+		return nil, refuse(http.StatusNotFound, "event not found")
 	}
 	if err != nil {
 		return nil, err
@@ -62,13 +35,13 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 	if lifecycle := e.lifecycle(); !lifecycle.CanPublish() {
 		switch {
 		case lifecycle.IsClosed():
-			return eventConflict("event is closed")
+			return refuse(http.StatusConflict, "event is closed")
 		case !lifecycle.IsDraft():
-			return eventConflict("event is already published")
+			return refuse(http.StatusConflict, "event is already published")
 		case !lifecycle.ReadyToPublish():
-			return badEventChange("event is incomplete")
+			return refuse(http.StatusBadRequest, "event is incomplete")
 		default:
-			return badEventChange("ticketAllocation must be greater than zero")
+			return refuse(http.StatusBadRequest, "ticketAllocation must be greater than zero")
 		}
 	}
 	if err := e.tx.QueryRow(ctx, `
@@ -93,7 +66,7 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 func (e *lockedEvent) close(ctx context.Context) (bool, error) {
 	lifecycle := e.lifecycle()
 	if !lifecycle.CanEndOfNight() {
-		return false, eventConflict("event must be published first")
+		return false, refuse(http.StatusConflict, "event must be published first")
 	}
 	if lifecycle.IsClosed() {
 		return false, nil
@@ -115,7 +88,7 @@ func (e *lockedEvent) close(ctx context.Context) (bool, error) {
 func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) error) (bool, error) {
 	lifecycle := e.lifecycle()
 	if !lifecycle.CanEdit() {
-		return false, eventConflict("event is closed")
+		return false, refuse(http.StatusConflict, "event is closed")
 	}
 	next := e.eventRow
 	if err := change(&next); err != nil {
@@ -124,15 +97,15 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 	endsAtChanged := !sameNullTime(next.EndsAt, e.EndsAt)
 	switch {
 	case !lifecycle.CanChangeTitle(next.Title):
-		return false, eventConflict("title cannot change after publish")
+		return false, refuse(http.StatusConflict, "title cannot change after publish")
 	case !lifecycle.CanChangeStartsAt(next.StartsAt):
-		return false, eventConflict("cannot change startsAt after reservations exist")
+		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist")
 	case endsAtChanged && !lifecycle.IsDraft():
-		return false, eventConflict("use the lifecycle/reschedule flow for a published event")
+		return false, refuse(http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
 	case !lifecycle.CanChangeTicketAllocation(next.TicketAllocation):
-		return false, eventConflict("ticket allocation cannot go below reserved tickets")
+		return false, refuse(http.StatusConflict, "ticket allocation cannot go below reserved tickets")
 	case !lifecycle.CanChangePricing(next.PricingMode, next.TicketPriceCents, next.TicketCurrency):
-		return false, eventConflict("pricing cannot change after tickets exist")
+		return false, refuse(http.StatusConflict, "pricing cannot change after tickets exist")
 	}
 	if next.Title == e.Title && next.StartsAt.Equal(e.StartsAt) && !endsAtChanged &&
 		next.PublicDescription == e.PublicDescription && next.LocationDisplay == e.LocationDisplay &&

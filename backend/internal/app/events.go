@@ -289,7 +289,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(r.Context()) }()
 	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		writeEventChangeError(w, err, "could not load event")
+		writeCommandError(w, err, "could not load event")
 		return
 	}
 	actorID, role, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner", "member")
@@ -351,7 +351,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return applyEventUpdate(next, req)
 	})
 	if err != nil {
-		writeEventChangeError(w, err, "could not update event")
+		writeCommandError(w, err, "could not update event")
 		return
 	}
 	if !changed && chosenPoll == "" {
@@ -411,17 +411,17 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 	if req.Title != nil {
 		if next.Title = strings.TrimSpace(*req.Title); next.Title == "" {
-			return badEventChange("title is required")
+			return refuse(http.StatusBadRequest, "title is required")
 		}
 	}
 	if req.PublicDescription != nil {
 		if next.PublicDescription = strings.TrimSpace(*req.PublicDescription); next.PublicDescription == "" {
-			return badEventChange("publicDescription is required")
+			return refuse(http.StatusBadRequest, "publicDescription is required")
 		}
 	}
 	if req.LocationDisplay != nil {
 		if next.LocationDisplay = strings.TrimSpace(*req.LocationDisplay); next.LocationDisplay == "" {
-			return badEventChange("locationDisplay is required")
+			return refuse(http.StatusBadRequest, "locationDisplay is required")
 		}
 	}
 	if req.ImageURL != nil {
@@ -431,18 +431,18 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 	if req.StartsAt != nil {
 		value, err := parseRFC3339Time(*req.StartsAt)
 		if err != nil {
-			return badEventChange("invalid startsAt")
+			return refuse(http.StatusBadRequest, "invalid startsAt")
 		}
 		next.StartsAt = value
 	}
 	endsAt, err := parseEventEnd(req.EndsAt, next.EndsAt, next.StartsAt)
 	if err != nil {
-		return badEventChange(err.Error())
+		return refuse(http.StatusBadRequest, err.Error())
 	}
 	next.EndsAt = endsAt
 	if req.TicketAllocation != nil {
 		if *req.TicketAllocation < 0 {
-			return badEventChange("ticketAllocation must be non-negative")
+			return refuse(http.StatusBadRequest, "ticketAllocation must be non-negative")
 		}
 		next.TicketAllocation = *req.TicketAllocation
 	}
@@ -458,7 +458,7 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 			currency = *req.TicketCurrency
 		}
 		if next.PricingMode, next.TicketPriceCents, next.TicketCurrency, err = normalizeEventPricing(mode, priceCents, currency); err != nil {
-			return badEventChange(err.Error())
+			return refuse(http.StatusBadRequest, err.Error())
 		}
 	}
 	return nil
@@ -477,7 +477,7 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 	defer func() { _ = tx.Rollback(r.Context()) }()
 	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		writeEventChangeError(w, err, "could not load event")
+		writeCommandError(w, err, "could not load event")
 		return
 	}
 	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
@@ -486,7 +486,7 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err := event.publish(r.Context()); err != nil {
-		writeEventChangeError(w, err, "could not publish event")
+		writeCommandError(w, err, "could not publish event")
 		return
 	}
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
@@ -671,9 +671,9 @@ func normalizeEventPricing(pricingMode string, ticketPriceCents int, ticketCurre
 	}
 }
 
-func (a *App) loadPersonEmail(ctx context.Context, personID string) (string, error) {
+func loadPersonEmail(ctx context.Context, q queryRower, personID string) (string, error) {
 	var email string
-	if err := a.db.QueryRow(ctx, `select email from people where id = $1`, personID).Scan(&email); err != nil {
+	if err := q.QueryRow(ctx, `select email from people where id = $1`, personID).Scan(&email); err != nil {
 		return "", err
 	}
 	return email, nil
