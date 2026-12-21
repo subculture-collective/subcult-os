@@ -20,7 +20,7 @@ type commitmentDTO struct {
 	Title               string  `json:"title"`
 	Description         string  `json:"description"`
 	DueAt               *string `json:"dueAt,omitempty"`
-	Status              string  `json:"status"`
+	Status              string  `json:"status" enum:"open,done,cancelled"`
 	OwnerPersonID       *string `json:"ownerPersonId,omitempty"`
 	CreatedByPersonID   string  `json:"createdByPersonId"`
 	CompletedAt         *string `json:"completedAt,omitempty"`

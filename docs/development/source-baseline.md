@@ -17,12 +17,12 @@ Architecture direction after inspection: OS is the receiving repository. Subcult
 - backend/internal/app/event_changes.go: the only writes to existing `events` rows; publish, edit and close apply the lifecycle rules to a locked row.
 - backend/internal/app/public_discovery.go and discovery_test.go: public discovery seam.
 - backend/internal/app/schema.sql, migrations/, and db.go: version-1 baseline plus the ordered checksum-ledger runner established by DB-01.
-- contracts/api.schema.json, scripts/check-contracts.mjs, web/src/domain.ts, mobile/src/api/types.ts: cross-client DTO checks.
+- backend/internal/app/api_types_test.go, web/src/api-types.gen.ts: web response types generated from the Go structs and checked against real replies.
 - web/src/modules/eventEditor and mobile/src/modules/events: editor models.
 - README.md, CONTEXT.md, docs/adr/0004-event-discovery-ahead-of-first-cut.md: vocabulary and discovery scope.
 - docs/runbooks/database-migrations.md: ordered migrations required before consequential external-data evolution.
 
-BASE-01 confirmed that the anonymous event-detail handler embedded the operator Event DTO and exposed `workspaceId`, capacity, reservation/check-in counts and staffing-count keys. API-01 now uses an explicit public projection. The contract checker rejects named forbidden properties in the web/mobile public DTOs, and Go tests check the serialized response. It remains a lightweight source-contract checker, not general JSON Schema validation or exact cross-language type generation.
+BASE-01 confirmed that the anonymous event-detail handler embedded the operator Event DTO and exposed `workspaceId`, capacity, reservation/check-in counts and staffing-count keys. API-01 now uses an explicit public projection. `TestAPITypesOmitPrivateFields` rejects named private fields in the generated types, and Go tests check the serialized response.
 
 ## Subcults anchors
 - docs/adr/0007-scene-signals-touring-relationship-model.md: accepted domain and consent separation.

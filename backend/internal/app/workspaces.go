@@ -15,7 +15,7 @@ import (
 type workspaceDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Role string `json:"role"`
+	Role string `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 }
 
 type memberDTO struct {
@@ -23,8 +23,8 @@ type memberDTO struct {
 	ID          string  `json:"id"`
 	Email       string  `json:"email"`
 	DisplayName *string `json:"displayName"`
-	Role        string  `json:"role"`
-	AccessState string  `json:"accessState"`
+	Role        string  `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
+	AccessState string  `json:"accessState" enum:"active,expired,revoked"`
 	ExpiresAt   *string `json:"expiresAt,omitempty"`
 	RevokedAt   *string `json:"revokedAt,omitempty"`
 }
@@ -33,15 +33,23 @@ type invitationDTO struct {
 	ID          string  `json:"id"`
 	Email       string  `json:"email"`
 	DisplayName *string `json:"displayName,omitempty"`
-	Role        string  `json:"role"`
+	Role        string  `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 	Token       string  `json:"token,omitempty"`
 	AcceptedAt  *string `json:"acceptedAt"`
+}
+
+type invitationCreatedDTO struct {
+	ID          string `json:"id"`
+	WorkspaceID string `json:"workspaceId"`
+	Email       string `json:"email"`
+	Role        string `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
+	Token       string `json:"token"`
 }
 
 type currentWorkspaceDTO struct {
 	ID          string          `json:"id"`
 	Name        string          `json:"name"`
-	Role        string          `json:"role"`
+	Role        string          `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 	Members     []memberDTO     `json:"members"`
 	Invitations []invitationDTO `json:"invitations"`
 }
@@ -423,13 +431,7 @@ func (a *App) handleCreateInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, map[string]any{
-		"id":          invitationID,
-		"workspaceId": workspaceID,
-		"email":       email,
-		"role":        role,
-		"token":       token,
-	})
+	writeJSON(w, http.StatusOK, invitationCreatedDTO{ID: invitationID, WorkspaceID: workspaceID, Email: email, Role: role, Token: token})
 }
 
 func (a *App) handleAcceptInvitation(w http.ResponseWriter, r *http.Request) {

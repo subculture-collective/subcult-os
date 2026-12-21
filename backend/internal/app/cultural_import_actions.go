@@ -28,7 +28,7 @@ type culturalImportApplyRequest struct {
 type culturalImportActionDTO struct {
 	ID                  string  `json:"id"`
 	CandidateID         string  `json:"candidateId"`
-	Mode                string  `json:"mode"`
+	Mode                string  `json:"mode" enum:"create,correction"`
 	EventID             string  `json:"eventId"`
 	OccurrenceID        *string `json:"occurrenceId,omitempty"`
 	CreatedOccurrenceID *string `json:"createdOccurrenceId,omitempty"`

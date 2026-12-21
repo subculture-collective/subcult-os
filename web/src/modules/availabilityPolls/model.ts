@@ -1,12 +1,9 @@
-export type PollAnswer = 'yes' | 'if_need_be' | 'no';
-export interface PollOption { id: string; startsAt: string; endsAt: string | null; timezone: string }
-export interface PollResponse { displayName: string; privateNote?: string; answers: Record<string, PollAnswer> }
-export interface AvailabilityPoll {
-  id: string; prompt: string; status: 'open' | 'closed'; showNames: boolean;
-  closesAt: string | null; chosenOptionId: string | null; options: PollOption[];
-  responses?: PollResponse[]; ownResponse?: PollResponse;
-  totals: Record<string, Record<PollAnswer, number>>;
-}
+import type { AvailabilityOptionDTO, AvailabilityPollDTO, AvailabilityResponseDTO } from '../../domain';
+
+export type AvailabilityPoll = AvailabilityPollDTO;
+export type PollOption = AvailabilityOptionDTO;
+export type PollResponse = AvailabilityResponseDTO;
+export type PollAnswer = AvailabilityResponseDTO['answers'][string];
 
 export function formatPollTime(instant: string, timeZone?: string) {
   return new Intl.DateTimeFormat(undefined, { year: 'numeric', month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit', timeZoneName: 'short', ...(timeZone ? { timeZone } : {}) }).format(new Date(instant));

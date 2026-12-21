@@ -17,8 +17,8 @@ import (
 type financeLineDTO struct {
 	ID                string  `json:"id"`
 	EventID           string  `json:"eventId"`
-	EntryType         string  `json:"entryType"`
-	Direction         string  `json:"direction"`
+	EntryType         string  `json:"entryType" enum:"budget,payable,actual_payment"`
+	Direction         string  `json:"direction" enum:"income,expense"`
 	AmountCents       int64   `json:"amountCents"`
 	Currency          string  `json:"currency"`
 	Label             string  `json:"label"`

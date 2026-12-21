@@ -19,7 +19,7 @@ type updateWorkspaceMemberRequest struct {
 
 type memberAuthorityDTO struct {
 	ID        string  `json:"id"`
-	Role      string  `json:"role"`
+	Role      string  `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 	ExpiresAt *string `json:"expiresAt,omitempty"`
 	RevokedAt *string `json:"revokedAt,omitempty"`
 }

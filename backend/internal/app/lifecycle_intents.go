@@ -26,9 +26,9 @@ type lifecycleIntentRequest struct {
 
 type lifecycleIntentActionDTO struct {
 	ID               string  `json:"id"`
-	ActionKind       string  `json:"actionKind"`
+	ActionKind       string  `json:"actionKind" enum:"public_record,provider_ticket,operational_notice,refund"`
 	Destination      string  `json:"destination"`
-	Status           string  `json:"status"`
+	Status           string  `json:"status" enum:"pending,running,succeeded,retryable,unknown,failed,superseded"`
 	AttemptCount     int     `json:"attemptCount"`
 	DispatchApproved bool    `json:"dispatchApproved"`
 	NextAttemptAt    *string `json:"nextAttemptAt,omitempty"`
@@ -43,10 +43,10 @@ type lifecycleIntentDTO struct {
 	WorkspaceID        string                     `json:"workspaceId"`
 	EventID            string                     `json:"eventId"`
 	OccurrenceID       string                     `json:"occurrenceId"`
-	Kind               string                     `json:"kind"`
+	Kind               string                     `json:"kind" enum:"cancellation,reschedule"`
 	Reason             string                     `json:"reason"`
 	TargetRevision     string                     `json:"targetRevision"`
-	Status             string                     `json:"status"`
+	Status             string                     `json:"status" enum:"approved,superseded"`
 	ApprovedByPersonID string                     `json:"approvedByPersonId"`
 	ExpectedPublicCID  string                     `json:"expectedPublicCid"`
 	CreatedAt          string                     `json:"createdAt"`

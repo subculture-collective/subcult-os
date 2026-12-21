@@ -19,11 +19,11 @@ import (
 
 type channelBindingDTO struct {
 	ID            string  `json:"id"`
-	Channel       string  `json:"channel"`
+	Channel       string  `json:"channel" enum:"backline"`
 	Label         string  `json:"label"`
 	ServerID      string  `json:"serverId"`
 	ChannelID     string  `json:"channelId"`
-	MentionPolicy string  `json:"mentionPolicy"`
+	MentionPolicy string  `json:"mentionPolicy" enum:"none"`
 	Active        bool    `json:"active"`
 	CreatedAt     string  `json:"createdAt"`
 	RevokedAt     *string `json:"revokedAt,omitempty"`
@@ -35,8 +35,8 @@ type channelHandoffDTO struct {
 	BindingLabel      string  `json:"bindingLabel"`
 	OccurrenceKey     string  `json:"occurrenceKey"`
 	ContentRevision   string  `json:"contentRevision"`
-	Operation         string  `json:"operation"`
-	Status            string  `json:"status"`
+	Operation         string  `json:"operation" enum:"publish,cancel"`
+	Status            string  `json:"status" enum:"pending,sending,accepted,rejected,uncertain,failed,cancelled,expired"`
 	AttemptCount      int     `json:"attemptCount"`
 	LastError         *string `json:"lastError,omitempty"`
 	ReceiverStatus    *string `json:"receiverStatus,omitempty"`
@@ -45,7 +45,7 @@ type channelHandoffDTO struct {
 	ExpiresAt         string  `json:"expiresAt"`
 	AcknowledgedAt    *string `json:"acknowledgedAt,omitempty"`
 	CancelRequestedAt *string `json:"cancelRequestedAt,omitempty"`
-	DeliveryOutcome   *string `json:"deliveryOutcome,omitempty"`
+	DeliveryOutcome   *string `json:"deliveryOutcome,omitempty" enum:"delivered,failed,uncertain,cancelled"`
 	DeliveryOutcomeAt *string `json:"deliveryOutcomeAt,omitempty"`
 	CreatedAt         string  `json:"createdAt"`
 	UpdatedAt         string  `json:"updatedAt"`
@@ -53,20 +53,20 @@ type channelHandoffDTO struct {
 
 type backlinePreviewDTO struct {
 	AnnouncementID    string             `json:"announcementId"`
-	AnnouncementState string             `json:"announcementStatus"`
+	AnnouncementState string             `json:"announcementStatus" enum:"draft,scheduled,cancelled,dispatching,dispatched"`
 	Approved          bool               `json:"approved"`
 	Subject           string             `json:"subject"`
 	Body              string             `json:"body"`
 	ContentRevision   string             `json:"contentRevision"`
 	ContentLength     int                `json:"contentLength"`
 	ContentLimit      int                `json:"contentLimit"`
-	MentionPolicy     string             `json:"mentionPolicy"`
+	MentionPolicy     string             `json:"mentionPolicy" enum:"none"`
 	DeliverAt         string             `json:"deliverAt"`
 	ExpiresAt         string             `json:"expiresAt"`
 	AdapterConfigured bool               `json:"adapterConfigured"`
 	Binding           *channelBindingDTO `json:"binding"`
 	Handoff           *channelHandoffDTO `json:"handoff"`
-	Blockers          []string           `json:"blockers"`
+	Blockers          []string           `json:"blockers" enum:"announcement_not_approved,no_active_binding,content_too_long,adapter_not_configured,already_handed_off"`
 }
 
 const bindingColumns = `id::text, channel, label, external_server_id, external_channel_id, mention_policy, created_at, revoked_at`

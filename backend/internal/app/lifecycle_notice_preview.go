@@ -21,7 +21,7 @@ const lifecycleNoticeRecipientLimit = 500
 
 type lifecycleNoticeRecipientDTO struct {
 	Email      string `json:"email"`
-	SourceType string `json:"sourceType"`
+	SourceType string `json:"sourceType" enum:"ticket,crew_person,crew_application"`
 	Suppressed bool   `json:"suppressed"`
 }
 
@@ -30,7 +30,7 @@ type lifecycleNoticePreviewDTO struct {
 	OccurrenceID string                        `json:"occurrenceId"`
 	Revision     string                        `json:"revision"`
 	PublicCID    string                        `json:"publicCid"`
-	Audiences    []string                      `json:"audiences"`
+	Audiences    []string                      `json:"audiences" enum:"ticket_holders,assigned_crew"`
 	Subject      string                        `json:"subject"`
 	Body         string                        `json:"body"`
 	Recipients   []lifecycleNoticeRecipientDTO `json:"recipients"`

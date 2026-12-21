@@ -41,8 +41,8 @@ type ticketDTO struct {
 	DisplayName   *string `json:"displayName"`
 	Code          string  `json:"code"`
 	TicketURL     string  `json:"ticketUrl"`
-	Status        string  `json:"status"`
-	PaymentStatus string  `json:"paymentStatus"`
+	Status        string  `json:"status" enum:"reserved,checked_in"`
+	PaymentStatus string  `json:"paymentStatus" enum:"free,pending,paid,cancelled"`
 	AmountCents   int     `json:"amountCents"`
 	Currency      string  `json:"currency"`
 	CheckedInAt   *string `json:"checkedInAt"`
@@ -56,7 +56,7 @@ type doorTicketDTO struct {
 	Code              string  `json:"code"`
 	DisplayName       *string `json:"displayName"`
 	AdmissionEligible bool    `json:"admissionEligible"`
-	Status            string  `json:"status"`
+	Status            string  `json:"status" enum:"reserved,checked_in"`
 	CheckedInAt       *string `json:"checkedInAt"`
 }
 
@@ -95,7 +95,7 @@ type paidReservationResponse struct {
 	TicketURL         string `json:"ticketUrl"`
 	CheckoutSessionID string `json:"checkoutSessionId"`
 	CheckoutURL       string `json:"checkoutUrl"`
-	CheckoutStatus    string `json:"checkoutStatus"`
+	CheckoutStatus    string `json:"checkoutStatus" enum:"ready,paid,pending_reconciliation,expired,reconciliation_required"`
 }
 
 func (a *App) handlePublicEvent(w http.ResponseWriter, r *http.Request) {

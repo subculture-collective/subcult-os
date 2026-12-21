@@ -19,7 +19,7 @@ import (
 type actInputDTO struct {
 	ID           string `json:"id"`
 	Label        string `json:"label"`
-	SourceType   string `json:"sourceType"`
+	SourceType   string `json:"sourceType" enum:"mic,di,line"`
 	MicDI        string `json:"micDi"`
 	Stand        string `json:"stand"`
 	PhantomPower bool   `json:"phantomPower"`

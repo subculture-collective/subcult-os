@@ -46,7 +46,7 @@ type eventOccurrenceDTO struct {
 	EndsAt            *string               `json:"endsAt,omitempty"`
 	AllDay            bool                  `json:"allDay"`
 	Timezone          *string               `json:"timezone,omitempty"`
-	Status            string                `json:"status"`
+	Status            string                `json:"status" enum:"scheduled,rescheduled,postponed,cancelled"`
 	PublicURI         *string               `json:"publicUri,omitempty"`
 	PublicCID         *string               `json:"publicCid,omitempty"`
 	Credits           []occurrenceCreditDTO `json:"credits"`

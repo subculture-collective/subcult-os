@@ -1,14 +1,8 @@
 import { api, patchJSON } from '../../api';
-import type { CurrentWorkspaceDTO, WorkspaceRole } from '../../domain';
+import type { CurrentWorkspaceDTO, MemberAuthorityDTO, WorkspaceRole } from '../../domain';
 
 export const assignableMemberRoles = ['owner', 'organizer', 'finance', 'door', 'crew', 'participant'] as const;
 export type AssignableMemberRole = typeof assignableMemberRoles[number];
-export interface MemberRoleReceipt {
-  id: string;
-  role: AssignableMemberRole;
-  expiresAt?: string;
-  revokedAt?: string;
-}
 
 export function isAssignableMemberRole(role: string): role is AssignableMemberRole {
   return assignableMemberRoles.some(candidate => candidate === role);
@@ -29,7 +23,7 @@ export async function loadMemberRoleWorkspace(workspaceId: string) {
 export async function changeWorkspaceMemberRole(workspaceId: string, memberId: string, role: string) {
   if (!isAssignableMemberRole(role)) throw new Error('Select an assignable workspace role.');
   // Role-only: do not clear expiry or imply that revoked access is restored.
-  const receipt = await patchJSON<MemberRoleReceipt>(`/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}`, { role });
+  const receipt = await patchJSON<MemberAuthorityDTO>(`/api/workspaces/${encodeURIComponent(workspaceId)}/members/${encodeURIComponent(memberId)}`, { role });
   if (receipt.id !== memberId || receipt.role !== role) {
     throw new Error('Role response did not match this membership and requested role.');
   }

@@ -25,12 +25,12 @@ type availabilityOption struct {
 type availabilityResponse struct {
 	DisplayName string            `json:"displayName"`
 	PrivateNote string            `json:"privateNote,omitempty"`
-	Answers     map[string]string `json:"answers"`
+	Answers     map[string]string `json:"answers" enum:"yes,if_need_be,no"`
 }
 type availabilityPoll struct {
 	ID             string                    `json:"id"`
 	Prompt         string                    `json:"prompt"`
-	Status         string                    `json:"status"`
+	Status         string                    `json:"status" enum:"open,closed"`
 	ShowNames      bool                      `json:"showNames"`
 	ClosesAt       *string                   `json:"closesAt"`
 	ChosenOptionID *string                   `json:"chosenOptionId"`

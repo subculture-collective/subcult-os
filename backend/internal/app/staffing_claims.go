@@ -31,7 +31,7 @@ type staffingClaimDTO struct {
 	ID        string `json:"id"`
 	PersonID  string `json:"personId"`
 	Name      string `json:"name"`
-	Source    string `json:"source"`
+	Source    string `json:"source" enum:"self,organizer"`
 	CreatedAt string `json:"createdAt"`
 }
 

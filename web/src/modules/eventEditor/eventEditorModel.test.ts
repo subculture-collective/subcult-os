@@ -59,16 +59,9 @@ function staffingItem(overrides: Partial<EventStaffingItemDTO>): EventStaffingIt
 		kind: 'task',
 		notes: '',
 		participantRequirements: '',
-		startsAt: null,
-		endsAt: null,
-		assignedPersonId: null,
-		assignedApplicationId: null,
-		assigneeName: null,
 		status: 'open',
 		createdAt: '2026-06-18T09:00:00.000Z',
 		updatedAt: '2026-06-18T09:00:00.000Z',
-		completedAt: null,
-		completedByPersonId: null,
 		capacity: 1,
 		claimsOpen: false,
 		releaseCutoffHours: 24,
@@ -84,15 +77,10 @@ function commitment(overrides: Partial<CommitmentDTO>): CommitmentDTO {
 		id: 'commitment-1',
 		workspaceId: 'workspace-1',
 		eventId: 'event-1',
-		contactId: null,
 		title: 'Check cables',
 		description: 'Bring spares',
-		dueAt: null,
 		status: 'open',
-		ownerPersonId: null,
 		createdByPersonId: 'person-1',
-		completedAt: null,
-		completedByPersonId: null,
 		createdAt: '2026-06-18T09:00:00.000Z',
 		updatedAt: '2026-06-18T09:00:00.000Z',
 		...overrides,
@@ -224,10 +212,10 @@ describe('staffing member identity', () => {
 		expect(buildStaffingMemberOptions([member])).toEqual([{ value: 'member:person-a', label: 'Synthetic crew' }]);
 		expect(member.id).toBe('membership-a');
 	});
-	it.each(['expired', 'revoked', undefined] as const)('does not offer an assignee with %s access', accessState => {
+	it.each(['expired', 'revoked', undefined as never] as const)('does not offer an assignee with %s access', accessState => {
 		expect(buildStaffingMemberOptions([{ ...member, accessState }])).toEqual([]);
 	});
-	it.each([undefined, '', ' '] as const)('does not substitute a membership ID for missing person identity %s', personId => {
+	it.each([undefined as never, '', ' '] as const)('does not substitute a membership ID for missing person identity %s', personId => {
 		expect(buildStaffingMemberOptions([{ ...member, personId }])).toEqual([]);
 	});
 });

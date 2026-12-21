@@ -63,8 +63,7 @@ test-web: ## Run frontend tests
 test-mobile: ## Run mobile module tests
 	pnpm --dir mobile run test
 
-check-contracts: ## Check shared API contracts
-	node scripts/check-contracts.mjs
+check-contracts: ## Check design tokens and brand assets
 	node scripts/design-tokens.mjs --check
 	python3 scripts/brand-assets.py --check
 
