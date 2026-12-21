@@ -312,7 +312,8 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	}
 
 	ticketURL := a.publicTicketURL(ticket.Code)
-	if _, err := a.enqueueEmail(txCtx, ticket.Email, "Your ticket for "+ticket.EventTitle, fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL), "ticket", ticket.ID); err != nil {
+	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: ticket.Email, Subject: "Your ticket for " + ticket.EventTitle, Body: body, RelatedType: "ticket", RelatedID: ticket.ID}); err != nil {
 		return err
 	}
 

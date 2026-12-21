@@ -221,7 +221,7 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
 	}
-	if _, err := a.enqueueEmail(txCtx, email, "Your ticket for "+event.Title, body, "ticket", ticket.ID); err != nil {
+	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: email, Subject: "Your ticket for " + event.Title, Body: body, RelatedType: "ticket", RelatedID: ticket.ID}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not enqueue ticket email")
 		return
 	}

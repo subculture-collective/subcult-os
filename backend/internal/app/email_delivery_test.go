@@ -21,7 +21,7 @@ func emailFixture(t *testing.T) *App {
 
 func queueTestEmail(t *testing.T, a *App) string {
 	t.Helper()
-	if _, err := a.enqueueEmail(t.Context(), "guest@example.test", "Synthetic notice", "private token", "test", ""); err != nil {
+	if _, err := a.enqueueEmail(t.Context(), consentPurposeTransactional, outgoingEmail{Recipient: "guest@example.test", Subject: "Synthetic notice", Body: "private token", RelatedType: "test"}); err != nil {
 		t.Fatal(err)
 	}
 	var id string

@@ -84,7 +84,7 @@ func (a *App) enqueueNotification(ctx context.Context, tx pgx.Tx, params enqueue
 		return false, err
 	}
 
-	outboxID, err := a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), recipient, params.Subject, params.Body, params.RelatedType, params.RelatedID)
+	outboxID, err := a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), consentPurposeTransactional, outgoingEmail{Recipient: recipient, Subject: params.Subject, Body: params.Body, RelatedType: params.RelatedType, RelatedID: params.RelatedID})
 	if err != nil {
 		return false, err
 	}

@@ -260,24 +260,12 @@ func (a *App) finishAnnouncementDispatch(ctx context.Context, tx pgx.Tx, announc
 	return true, enqueued, withheld, nil
 }
 
-// enqueueAnnouncementEmail inserts one email_outbox row with
-// purpose='announcement' and workspace_id set, so checkSendPermission's
-// send-time recheck in processEmailDeliveries has what it needs. It
-// deliberately does not reuse enqueueEmail, whose insert defaults
-// purpose to 'transactional' and leaves workspace_id null for its four
-// existing (transactional) call sites.
+// enqueueAnnouncementEmail queues one announcement email with its workspace, so
+// checkSendPermission's send-time recheck in processEmailDeliveries has what it
+// needs.
 func (a *App) enqueueAnnouncementEmail(ctx context.Context, tx pgx.Tx, workspaceID, recipient, subject, body, announcementID string) (string, error) {
-	status := "held"
-	if a.config.MailDeliveryEnabled {
-		status = "pending"
-	}
-	var outboxID string
-	err := tx.QueryRow(ctx, `
-		insert into email_outbox
-			(recipient_email, subject, body, related_type, related_id, delivery_status,
-			 sender_address, reply_to_address, purpose, workspace_id, provider, expires_at)
-		values ($1, $2, $3, 'announcement', $4, $5, $6, $7, $8, $9, $10, now() + interval '23 hours')
-		returning id::text
-	`, recipient, subject, body, announcementID, status, a.config.MailFrom, a.config.MailReplyTo, consentPurposeAnnouncement, workspaceID, a.config.mailProvider()).Scan(&outboxID)
-	return outboxID, err
+	return a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), consentPurposeAnnouncement, outgoingEmail{
+		Recipient: recipient, Subject: subject, Body: body,
+		RelatedType: "announcement", RelatedID: announcementID, WorkspaceID: workspaceID,
+	})
 }

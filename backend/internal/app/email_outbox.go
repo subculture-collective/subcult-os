@@ -3,6 +3,8 @@ package app
 import (
 	"context"
 	"database/sql"
+	"errors"
+	"fmt"
 	"net/http"
 	"strings"
 	"time"
@@ -12,24 +14,42 @@ import (
 
 type txContextKey struct{}
 
-// enqueueEmail queues one transactional message and returns its outbox ID. It is
-// the one place that decides delivery status, sender, reply-to, provider and
-// expiry. It joins the transaction in ctx when there is one.
-func (a *App) enqueueEmail(ctx context.Context, recipient, subject, body, relatedType, relatedID string) (string, error) {
-	var related sql.NullString
-	if relatedID != "" {
-		related = sql.NullString{String: relatedID, Valid: true}
+// outgoingEmail is one message to queue. WorkspaceID is optional for
+// transactional mail and required for announcements.
+type outgoingEmail struct {
+	Recipient, Subject, Body string
+	RelatedType, RelatedID   string
+	WorkspaceID              string
+}
+
+// enqueueEmail queues one message and returns its outbox ID. It is the only
+// insert into email_outbox, so it is the one place that decides delivery status,
+// sender, reply-to, provider and expiry. The purpose decides whether the sender
+// checks consent, so every caller states it and an unknown one is an error. It
+// joins the transaction in ctx when there is one.
+func (a *App) enqueueEmail(ctx context.Context, purpose string, email outgoingEmail) (string, error) {
+	switch purpose {
+	case consentPurposeTransactional:
+	case consentPurposeAnnouncement:
+		if email.WorkspaceID == "" {
+			return "", errors.New("announcement email needs a workspace")
+		}
+	default:
+		return "", fmt.Errorf("unknown email purpose %q", purpose)
 	}
 	status := "held"
 	if a.config.MailDeliveryEnabled {
 		status = "pending"
 	}
 	const insert = `insert into email_outbox
-		(recipient_email, subject, body, related_type, related_id, delivery_status, sender_address, reply_to_address, provider, expires_at)
-		values ($1,$2,$3,$4,$5,$6,$7,$8,$9,
+		(recipient_email, subject, body, related_type, related_id, delivery_status, sender_address, reply_to_address, provider, purpose, workspace_id, expires_at)
+		values ($1,$2,$3,$4,$5,$6,$7,$8,$9,$10,$11,
 		 least(now()+interval '23 hours', coalesce((select expires_at from identity_challenges where id=$5),now()+interval '23 hours')))
 		returning id::text`
-	args := []any{recipient, subject, body, relatedType, related, status, a.config.MailFrom, a.config.MailReplyTo, a.config.mailProvider()}
+	args := []any{
+		email.Recipient, email.Subject, email.Body, email.RelatedType, sql.NullString{String: email.RelatedID, Valid: email.RelatedID != ""}, status,
+		a.config.MailFrom, a.config.MailReplyTo, a.config.mailProvider(), purpose, sql.NullString{String: email.WorkspaceID, Valid: email.WorkspaceID != ""},
+	}
 	var id string
 	if tx, ok := ctx.Value(txContextKey{}).(pgx.Tx); ok && tx != nil {
 		err := tx.QueryRow(ctx, insert, args...).Scan(&id)
