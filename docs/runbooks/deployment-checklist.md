@@ -40,6 +40,15 @@ Production must set:
   rotation/re-encryption procedure, including the optional
   `IDENTITY_PROTECTION_KEY_PREVIOUS` transition variable.
 
+To sell paid tickets, production must also set:
+
+- `STRIPE_SECRET_KEY`, preferably a restricted key with write access to Checkout Sessions only
+- `STRIPE_WEBHOOK_SECRET` for an endpoint at `<PUBLIC_WEB_URL>/api/stripe/webhook` with the events
+  `checkout.session.completed` and `checkout.session.expired`. Its API version must match the
+  Stripe library's (`2026-05-27.dahlia` for stripe-go v85.2), or the API refuses the events
+- `PAID_TICKET_WORKSPACE_IDS` with the workspaces that may sell. Every sale goes to the one
+  Stripe account, so while the list is empty no workspace can price, publish or sell a paid event
+
 When AT OAuth is enabled, production must also set:
 
 - `ATPROTO_OAUTH_ENABLED=true`

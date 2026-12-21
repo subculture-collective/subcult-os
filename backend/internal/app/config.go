@@ -9,6 +9,8 @@ import (
 	"strings"
 	"unicode"
 
+	"github.com/google/uuid"
+
 	atprotocol "git.subcult.tv/PatrickFanella/subcult-os/internal/atproto"
 	mailprovider "git.subcult.tv/PatrickFanella/subcult-os/internal/mail"
 )
@@ -32,26 +34,30 @@ type Config struct {
 	Addr                          string
 	StripeSecretKey               string
 	StripeWebhookSecret           string
-	MediaS3Endpoint               string
-	MediaS3AccessKey              string
-	MediaS3SecretKey              string
-	MediaS3Bucket                 string
-	MediaS3PrivateBucket          string
-	MediaS3Region                 string
-	MediaPublicBaseURL            string
-	MailDeliveryEnabled           bool
-	mailDeliveryEnabledRaw        string
-	MailProvider                  string
-	BrevoAPIKey                   string
-	BrevoWebhookToken             string
-	ResendAPIKey                  string
-	ResendWebhookSecret           string
-	MailFrom                      string
-	MailReplyTo                   string
-	LexiconContractDir            string
-	ATProjectionEnabled           bool
-	atProjectionEnabledRaw        string
-	ATProjectionSourceURL         string
+	// PaidTicketWorkspaceIDs lists the workspaces that may sell paid tickets.
+	// Every sale is paid into the one Stripe account above, so in production an
+	// empty list means no workspace may sell. See paid_tickets.go.
+	PaidTicketWorkspaceIDs []string
+	MediaS3Endpoint        string
+	MediaS3AccessKey       string
+	MediaS3SecretKey       string
+	MediaS3Bucket          string
+	MediaS3PrivateBucket   string
+	MediaS3Region          string
+	MediaPublicBaseURL     string
+	MailDeliveryEnabled    bool
+	mailDeliveryEnabledRaw string
+	MailProvider           string
+	BrevoAPIKey            string
+	BrevoWebhookToken      string
+	ResendAPIKey           string
+	ResendWebhookSecret    string
+	MailFrom               string
+	MailReplyTo            string
+	LexiconContractDir     string
+	ATProjectionEnabled    bool
+	atProjectionEnabledRaw string
+	ATProjectionSourceURL  string
 	// ExternalTicketAllowedHosts is an explicit hostname allowlist for the
 	// operator-configured external purchase-link handoff. An empty list denies
 	// every handoff; it never selects or contacts a ticket provider.
@@ -145,6 +151,7 @@ func LoadConfig() Config {
 		Addr:                          env("API_ADDR", ":8080"),
 		StripeSecretKey:               env("STRIPE_SECRET_KEY", ""),
 		StripeWebhookSecret:           env("STRIPE_WEBHOOK_SECRET", ""),
+		PaidTicketWorkspaceIDs:        parseCommaList(env("PAID_TICKET_WORKSPACE_IDS", ""), strings.ToLower),
 		MediaS3Endpoint:               env("MEDIA_S3_ENDPOINT", ""),
 		MediaS3AccessKey:              env("MEDIA_S3_ACCESS_KEY", ""),
 		MediaS3SecretKey:              env("MEDIA_S3_SECRET_KEY", ""),
@@ -182,6 +189,12 @@ func (c Config) Validate() error {
 		parsed, err := url.Parse("https://" + strings.TrimSpace(host))
 		if err != nil || parsed.Hostname() == "" || parsed.Hostname() != strings.TrimSpace(host) || parsed.User != nil || parsed.Path != "" {
 			problems = append(problems, "EXTERNAL_TICKET_ALLOWED_HOSTS must contain hostnames only")
+			break
+		}
+	}
+	for _, id := range c.PaidTicketWorkspaceIDs {
+		if parsed, err := uuid.Parse(id); err != nil || parsed.String() != id {
+			problems = append(problems, "PAID_TICKET_WORKSPACE_IDS must contain workspace IDs only")
 			break
 		}
 	}
