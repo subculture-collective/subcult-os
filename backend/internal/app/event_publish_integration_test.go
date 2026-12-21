@@ -4,7 +4,31 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
+
+// waitForEventLockers waits until want requests are blocked on an event
+// row. It matches the start of the query because pg_stat_activity keeps only
+// the first 1,024 bytes.
+func waitForEventLockers(t *testing.T, fx lifecycleFixture, want int) {
+	t.Helper()
+	deadline := time.Now().Add(10 * time.Second)
+	for time.Now().Before(deadline) {
+		var waiting int
+		if err := fx.app.db.QueryRow(t.Context(), `
+			select count(*) from pg_stat_activity
+			where datname = current_database() and wait_event_type = 'Lock'
+			  and (query like '%select e.id, e.workspace_id, e.title%' or query like '%update events%')
+		`).Scan(&waiting); err != nil {
+			t.Fatal(err)
+		}
+		if waiting >= want {
+			return
+		}
+		time.Sleep(10 * time.Millisecond)
+	}
+	t.Fatalf("timed out waiting for %d requests to block on the event row", want)
+}
 
 func publishAsync(fx lifecycleFixture, eventID string) <-chan ticketCapacityResponse {
 	done := make(chan ticketCapacityResponse, 1)
@@ -26,7 +50,7 @@ func TestPublishWaitingOnTheRowDoesNotReopenAClosedEvent(t *testing.T) {
 		t.Fatal(err)
 	}
 	done := publishAsync(fx, eventID)
-	waitForTicketReservationLockers(t, fx, 1)
+	waitForEventLockers(t, fx, 1)
 	// What another device's publish and end of night leave behind.
 	if _, err := tx.Exec(t.Context(), `update events set status = 'end_of_night', public_slug = id::text, published_at = now(), ended_at = now() where id = $1`, eventID); err != nil {
 		t.Fatal(err)
@@ -55,7 +79,7 @@ func TestConcurrentPublishesLeaveOnePublication(t *testing.T) {
 		t.Fatal(err)
 	}
 	first, second := publishAsync(fx, eventID), publishAsync(fx, eventID)
-	waitForTicketReservationLockers(t, fx, 2)
+	waitForEventLockers(t, fx, 2)
 	if err := tx.Commit(t.Context()); err != nil {
 		t.Fatal(err)
 	}
