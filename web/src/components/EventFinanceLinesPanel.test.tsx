@@ -1,42 +1,69 @@
-import * as React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import { EventFinanceLinesPanel } from './EventFinanceLinesPanel';
+// @vitest-environment jsdom
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
 import type { EventFinanceLineDTO } from '../domain';
+import { fakeApi, heldReply, pageText, refuse, renderAt } from '../test/dom';
+import { EventFinanceLinesPanel } from './EventFinanceLinesPanel';
 
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof React>('react');
-  return { ...actual, useState: vi.fn((initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, vi.fn()]) };
-});
-afterEach(() => vi.mocked(React.useState).mockReset());
-const line: EventFinanceLineDTO = { id: 'line-a', eventId: 'event-a', entryType: 'payable', direction: 'expense', amountCents: 8000, currency: 'usd', label: 'Private venue obligation', reason: 'Private agreement', createdByPersonId: 'owner-a', createdAt: '2026-09-30T00:00:00Z' };
-function render(access: string, lines: EventFinanceLineDTO[] = [], notice: string | null = null) {
-  const values = [access, lines, { entryType: 'budget', direction: 'expense', amount: '', currency: 'usd', label: '', reason: '', dueAt: '', dueAtSource: '', occurredAt: '', occurredAtSource: '', payableLineId: '', correctsLineId: '' }, false, notice];
-  vi.mocked(React.useState).mockImplementation((() => [values.shift(), vi.fn()]) as unknown as typeof React.useState);
-  return renderToStaticMarkup(<EventFinanceLinesPanel eventId="event-a" allowed />);
+const read = 'GET /api/events/event-a/finance-lines';
+const save = 'POST /api/events/event-a/finance-lines';
+const line: EventFinanceLineDTO = {
+  id: 'line-a', eventId: 'event-a', entryType: 'payable', direction: 'expense', amountCents: 8000, currency: 'usd', label: 'Private venue obligation',
+  reason: 'Private agreement', createdByPersonId: 'owner-a', createdAt: '2026-09-30T00:00:00Z',
+};
+
+function open(replies: Record<string, unknown>) {
+  const server = fakeApi(replies);
+  renderAt('/events/event-a', <EventFinanceLinesPanel eventId="event-a" allowed />);
+  return server;
 }
-describe('finance access rendering', () => {
-  it('renders nothing without the parent finance permission', () => {
-    expect(renderToStaticMarkup(<EventFinanceLinesPanel eventId="event-a" allowed={false} />)).toBe('');
+
+describe('finance ledger', () => {
+  it('shows and requests nothing without finance permission', () => {
+    const server = fakeApi({});
+    const { container } = renderAt('/events/event-a', <EventFinanceLinesPanel eventId="event-a" allowed={false} />);
+    expect(container.textContent).toBe('');
+    expect(server.sent(read)).toHaveLength(0);
   });
-  it('withholds the form and empty-ledger claims while loading', () => {
-    const html = render('loading');
-    expect(html).toContain('Loading private ledger'); expect(html).not.toContain('<form');
-    expect(html).not.toContain('No current finance lines'); expect(html).not.toContain('No finance history');
+
+  it('makes no claim about the ledger while loading', async () => {
+    const held = heldReply<EventFinanceLineDTO[]>();
+    open({ [read]: held.reply });
+    expect(pageText()).toContain('Loading private ledger');
+    expect(document.querySelector('form')).toBeNull();
+    expect(pageText()).not.toContain('No current finance lines');
+    expect(pageText()).not.toContain('No finance history');
+    held.send([]);
+    await screen.findByRole('button', { name: 'Record line' });
+    expect(pageText()).toContain('No current finance lines');
+    expect(pageText()).toContain('No finance history');
+    expect(pageText()).toContain('do not send, execute, or confirm a provider payment');
   });
-  it('offers refresh instead of a form after unavailable access', () => {
-    const html = render('unavailable', [], 'Finance access is unavailable.');
-    expect(html).toContain('Refresh ledger');expect(html).not.toContain('<form');
-    expect(html).toContain('role="status" aria-atomic="true"');
+
+  it('offers a refresh instead of a form when the ledger is refused', async () => {
+    const server = open({ [read]: refuse(403, 'Finance access is unavailable.') });
+    const refresh = await screen.findByRole('button', { name: 'Refresh ledger' });
+    expect(screen.getByRole('status').textContent).toBe('Finance access is unavailable.');
+    expect(document.querySelector('form')).toBeNull();
+    server.routes[read] = [line];
+    await userEvent.click(refresh);
+    expect(await screen.findByRole('button', { name: 'Record line' })).toBeTruthy();
   });
-  it('shows the editor and truthful empty claims after a successful empty read', () => {
-    const html = render('ready');expect(html).toContain('<form');expect(html).toContain('Record line');
-    expect(html).toContain('No current finance lines');expect(html).toContain('No finance history');
-    expect(html).toContain('do not send, execute, or confirm a provider payment');
-  });
-  it('keeps payable totals separate and preserves retained history after a successful read', () => {
-    const html = render('ready', [line]);expect(html).toContain('USD 80.00');expect(html).toContain('Private venue obligation');
-    expect(html).toContain('Private agreement');expect(html).toContain('Retained history');
-    expect(html).not.toContain('No finance history');
+
+  it('adds a recorded line to the totals and the history', async () => {
+    const created: EventFinanceLineDTO = { ...line, id: 'line-b', entryType: 'budget', amountCents: 1250, label: 'Posters', reason: 'Print run' };
+    const server = open({ [read]: [line], [save]: created });
+    await screen.findByRole('button', { name: 'Record line' });
+    expect(pageText()).toContain('USD 80.00');
+    expect(pageText()).toContain('Private agreement');
+    expect(pageText()).not.toContain('No finance history');
+    await userEvent.type(screen.getByLabelText('Amount'), '12.50');
+    await userEvent.type(screen.getByLabelText('Label'), 'Posters');
+    await userEvent.type(screen.getByLabelText('Reason'), 'Print run');
+    await userEvent.click(screen.getByRole('button', { name: 'Record line' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Recorded manually. This does not execute or confirm a provider payment.'));
+    expect(pageText()).toContain('USD 12.50');
+    expect(server.sent(save)).toEqual([expect.objectContaining({ entryType: 'budget', amountCents: 1250, currency: 'usd', label: 'Posters', requestKey: expect.any(String) })]);
   });
 });

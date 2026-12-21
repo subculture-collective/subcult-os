@@ -1,55 +1,69 @@
-import * as React from 'react';
-import { renderToStaticMarkup } from 'react-dom/server';
-import { afterEach, describe, expect, it, vi } from 'vitest';
-import type { CurrentWorkspaceDTO, MemberDTO, WorkspaceRole } from '../domain';
+// @vitest-environment jsdom
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { MemberDTO, WorkspaceRole } from '../domain';
+import { fakeApi, pageText, refuse, renderAt } from '../test/dom';
 import { MemberRolesView } from './MemberRolesView';
 
-vi.mock('react', async () => {
-  const actual = await vi.importActual<typeof import('react')>('react');
-  return { ...actual, useState: vi.fn((initial: unknown) => [typeof initial === 'function' ? (initial as () => unknown)() : initial, vi.fn()]) };
-});
-const useState = vi.mocked(React.useState);
-afterEach(() => vi.clearAllMocks());
+const read = 'GET /api/workspaces/workspace-a';
 const member: MemberDTO = { id: 'membership-a', personId: 'person-a', email: 'synthetic@example.test', displayName: 'Synthetic member', role: 'crew', accessState: 'active' };
-function render(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}, remaining: unknown[] = []) {
-  const workspace: CurrentWorkspaceDTO = { id: 'workspace-a', name: 'Synthetic workspace', role, members: [{ ...member, ...overrides }], invitations: [] };
-  const values: unknown[] = [workspace, false, null, {}, null, false, '', ...remaining];
-  useState.mockImplementation(((initial: unknown) => [values.length ? values.shift() : typeof initial === 'function' ? (initial as () => unknown)() : initial, vi.fn()]) as unknown as typeof React.useState);
-  return renderToStaticMarkup(<MemberRolesView workspaceId="workspace-a" />);
+
+function workspace(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}) {
+  return { id: 'workspace-a', name: 'Synthetic workspace', role, members: [{ ...member, ...overrides }], invitations: [] };
 }
+
+async function open(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}, replies: Record<string, unknown> = {}) {
+  const server = fakeApi({ [read]: workspace(role, overrides), ...replies });
+  renderAt('/workspace/workspace-a/members', <MemberRolesView workspaceId="workspace-a" />);
+  await screen.findByRole('heading', { name: 'Synthetic member' });
+  return server;
+}
+
 describe('member role page authority', () => {
-  it.each<WorkspaceRole>(['member', 'crew', 'door', 'finance', 'organizer'])('keeps %s access read-only', role => {
-    const html = render(role);
-    expect(html).toContain('Synthetic member');
-    expect(html).toContain('read-only');
-    expect(html).not.toContain('<form');
+  it.each<WorkspaceRole>(['member', 'crew', 'door', 'finance', 'organizer'])('keeps %s access read-only', async (role) => {
+    await open(role);
+    expect(pageText()).toContain('read-only');
+    expect(document.querySelector('form')).toBeNull();
   });
-  it('offers all five assignable roles to owners with capability review and an explicit role action', () => {
-    const html = render('owner');
-    expect(html).toContain('Role to assign');
-    for (const role of ['owner', 'organizer', 'finance', 'door', 'crew']) expect(html).toContain(`value="${role}"`);
-    expect(html).not.toContain('value="member"');
-    expect(html).toContain('Assign Crew role');
-    expect(html).toContain('no door or finance permissions');
-    expect(html).toContain('Keep at least one active owner');
+
+  it('lets an owner review and assign each role but the old member role', async () => {
+    const server = await open('owner', {}, { 'PATCH /api/workspaces/workspace-a/members/membership-a': { id: 'membership-a', role: 'door' } });
+    const select = screen.getByLabelText('Role to assign');
+    expect([...select.querySelectorAll('option')].map((option) => option.value)).toEqual(['owner', 'organizer', 'finance', 'door', 'crew', 'participant']);
+    expect(pageText()).toContain('no door or finance permissions');
+    expect(pageText()).toContain('Keep at least one active owner');
+    expect(screen.getByRole('button', { name: 'Assign Crew role' })).toHaveProperty('disabled', true);
+    await userEvent.selectOptions(select, 'door');
+    server.routes[read] = workspace('owner', { role: 'door' });
+    await userEvent.click(screen.getByRole('button', { name: 'Assign Door role' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Role saved. Current workspace access is shown below.'));
+    expect(pageText()).toContain('Configured role: Door');
+    expect(server.sent('PATCH /api/workspaces/workspace-a/members/membership-a')).toEqual([{ role: 'door' }]);
   });
-  it.each<MemberDTO['accessState']>(['expired', 'revoked', undefined as never])('does not offer role changes as restoration of %s membership', accessState => {
-    const html = render('owner', { accessState });
-    expect(html).toContain('Synthetic member');
-    expect(html).not.toContain('<form');
+
+  it.each<[string, Partial<MemberDTO>]>([
+    ['expired', { accessState: 'expired' }],
+    ['revoked', { accessState: 'revoked' }],
+    ['unstated', { accessState: undefined }],
+  ])('does not offer a role change as a way to restore %s access', async (_state, overrides) => {
+    await open('owner', overrides);
+    expect(document.querySelector('form')).toBeNull();
   });
-  it('keeps an unrecognized configured role unqualified', () => {
-    const html = render('owner', { role: 'future-role' as WorkspaceRole });
-    expect(html).toContain('Unknown role');
-    expect(html).not.toContain('<form');
+
+  it('does not offer changes to a role it does not know', async () => {
+    await open('owner', { role: 'future-role' as WorkspaceRole });
+    expect(pageText()).toContain('Unknown role');
+    expect(document.querySelector('form')).toBeNull();
   });
-  it('removes private roster content when no workspace is available', () => {
-    const values: unknown[] = [null, false, 'Access unavailable', {}, null, true, ''];
-    useState.mockImplementation(((initial: unknown) => [values.length ? values.shift() : initial, vi.fn()]) as unknown as typeof React.useState);
-    const html = renderToStaticMarkup(<MemberRolesView workspaceId="workspace-a" />);
-    expect(html).toContain('Access unavailable');
-    expect(html).not.toContain(member.email);
-    expect(html).not.toContain('<form');
-    expect(html).toContain('Refresh workspace');
+
+  it('drops the roster when a refresh is refused', async () => {
+    const server = await open('owner');
+    server.routes[read] = refuse(403, 'forbidden');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh workspace' }));
+    await waitFor(() => expect(pageText()).toContain('Workspace role access is unavailable.'));
+    expect(pageText()).not.toContain(member.email);
+    expect(document.querySelector('form')).toBeNull();
+    expect(screen.getByRole('button', { name: 'Refresh workspace' })).toHaveProperty('disabled', false);
   });
 });

@@ -11,6 +11,7 @@ import {
 	eventStatusTone,
 	getRequestedArchiveQuery,
 	getRequestedWorkspaceId,
+	normalizeCurrentWorkspace,
 	sortCommitments,
 	sortContacts,
 	sortTemplates,
@@ -22,6 +23,12 @@ afterEach(() => {
 });
 
 describe('workspace model helpers', () => {
+	it('treats missing collections as empty', () => {
+		const workspace = normalizeCurrentWorkspace({ id: 'workspace-1', name: 'Signal Collective', role: 'owner', members: null, invitations: null });
+		expect(workspace.members).toEqual([]);
+		expect(workspace.invitations).toEqual([]);
+	});
+
 	it('sorts templates, contacts, and commitments consistently', () => {
 		expect(
 			sortTemplates([
