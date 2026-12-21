@@ -15,14 +15,6 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
-func Greeting(name string) string {
-	name = strings.TrimSpace(name)
-	if name == "" {
-		name = "world"
-	}
-	return "Hello, " + name + "!"
-}
-
 type App struct {
 	config         Config
 	db             *pgxpool.Pool

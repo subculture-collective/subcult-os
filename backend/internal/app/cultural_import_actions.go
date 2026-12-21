@@ -203,13 +203,6 @@ func importSelectedFields(values []string) (map[string]bool, error) {
 func importSnapshot(o eventOccurrenceRow) map[string]any {
 	return map[string]any{"name": o.Name, "description": o.Description, "startsAt": o.StartsAt.UTC().Format(time.RFC3339Nano), "endsAt": nullableTimeString(o.EndsAt), "timezone": nullableString(o.Timezone), "status": o.Status, "updatedAt": o.UpdatedAt.UTC().Format(time.RFC3339Nano), "publicCid": nullableString(o.PublicCID)}
 }
-func nullableAny(s sql.NullString) any {
-	if s.Valid {
-		return s.String
-	}
-	return nil
-}
-
 func (a *App) handleApplyCulturalImport(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Cache-Control", "private, no-store")
 	w.Header().Set("X-Content-Type-Options", "nosniff")

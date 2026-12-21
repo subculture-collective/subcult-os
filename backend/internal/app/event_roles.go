@@ -878,16 +878,6 @@ func eventParticipantDTOsFromRows(rows []eventParticipantRow) []eventParticipant
 	return participants
 }
 
-func isCapacityConsumingApplicationStatus(status string) bool {
-	_, ok := capacityConsumingApplicationStatuses[status]
-	return ok
-}
-
-func isValidReviewApplicationStatus(status string) bool {
-	_, ok := validReviewApplicationStatuses[status]
-	return ok
-}
-
 func isRoleApplicationOutcomeStatus(status string) bool {
 	switch status {
 	case "accepted", "waitlisted", "rejected":
