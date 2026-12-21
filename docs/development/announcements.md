@@ -125,10 +125,10 @@ inside its own transaction:
    nothing for that recipient.
 4. For each allowed recipient: build the withdraw link (see above),
    append it to the announcement body, enqueue one `email_outbox` row
-   with `purpose = 'announcement'` and `workspace_id` set (via a
-   dedicated insert, `enqueueAnnouncementEmail` — it does not reuse
-   `enqueueEmail`, whose insert defaults `purpose` to `'transactional'`
-   and leaves `workspace_id` null), and record one
+   with `purpose = 'announcement'` and `workspace_id` set (through
+   `enqueueEmail`, the only insert into `email_outbox`, which makes every
+   caller state the purpose and refuses an announcement without a
+   workspace), and record one
    `announcement_deliveries` row linking it to the announcement.
 5. Set `recipient_count` (enqueued), `withheld_count`,
    `estimated_cost_cents` (`recipient_count * ANNOUNCEMENT_UNIT_COST_CENTS`),

@@ -137,10 +137,9 @@ retry/expiry logic (they are already terminal, exactly like `failed` and
 
 - **`purpose`** — `'transactional'` by default, so every existing and
   legacy-binary row keeps its meaning and keeps sending unchanged.
-- **`workspace_id`** — nullable, unset by every existing enqueue call site
-  (`enqueueEmail`'s four callers are all transactional and never set it).
-  It exists so a future `announcement`-purpose row carries the workspace
-  `checkSendPermission` needs; nothing in this slice enqueues such a row.
+- **`workspace_id`** — nullable. `enqueueEmail` requires it for an
+  `announcement` row, because `checkSendPermission` needs the workspace;
+  most transactional mail leaves it null.
 
 Tests cover: an announcement with a valid, verified grant sends
 (`TestProcessEmailDeliveriesSendsVerifiedAnnouncementGrant`); withdrawing

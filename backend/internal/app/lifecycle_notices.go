@@ -161,12 +161,10 @@ func (a *App) handleApproveLifecycleNotice(w http.ResponseWriter, r *http.Reques
 			reason := "recipient_suppressed"
 			withheld = &reason
 		} else {
-			status := "held"
-			if a.config.MailDeliveryEnabled {
-				status = "pending"
-			}
-			var id string
-			err = tx.QueryRow(ctx, `insert into email_outbox(recipient_email,subject,body,related_type,related_id,delivery_status,sender_address,reply_to_address,purpose,workspace_id,provider,expires_at) values($1,$2,$3,'lifecycle_notice',$4,$5,$6,$7,'transactional',$8,$9,now()+interval '23 hours') returning id::text`, recipient.Email, preview.Subject, preview.Body, recipientID, status, a.config.MailFrom, a.config.MailReplyTo, event.WorkspaceID, a.config.mailProvider()).Scan(&id)
+			id, err := a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), consentPurposeTransactional, outgoingEmail{
+				Recipient: recipient.Email, Subject: preview.Subject, Body: preview.Body,
+				RelatedType: "lifecycle_notice", RelatedID: recipientID, WorkspaceID: event.WorkspaceID,
+			})
 			if err != nil {
 				writeNoticeError(w, err)
 				return

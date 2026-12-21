@@ -579,7 +579,7 @@ func (a *App) createIdentityChallenge(ctx context.Context, tx pgx.Tx, personID, 
 	}
 	body := subject + "\n\n" + strings.TrimRight(a.config.PublicWebURL, "/") + path
 	txCtx := context.WithValue(ctx, txContextKey{}, tx)
-	if _, err := a.enqueueEmail(txCtx, email, subject, body, relatedType, challengeID); err != nil {
+	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: email, Subject: subject, Body: body, RelatedType: relatedType, RelatedID: challengeID}); err != nil {
 		return fmt.Errorf("enqueue identity email: %w", err)
 	}
 	return nil
