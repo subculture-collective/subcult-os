@@ -323,7 +323,10 @@ export function DiscoverView() {
 	return (
 		<main className={publicPageShellClass}>
 			<section className={`${publicPageInnerClass} min-w-0 max-w-6xl [overflow-wrap:anywhere]`}>
-				<Brand />
+				<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
+					<Brand />
+					<a className={publicSecondaryButtonClass} href="/login">Sign in</a>
+				</div>
 
 				<header className="grid min-w-0 gap-10 pt-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-center md:gap-12 md:pt-6">
 					<TicketStub kicker={`Subcult OS / ${discoveryBrowseLabel}`} tilt className="mx-2 md:mx-0">

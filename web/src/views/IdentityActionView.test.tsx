@@ -22,7 +22,7 @@ describe('email verification', () => {
     await waitFor(() => expect(server.sent(verify)).toEqual([{ token: 'test-one-use' }]));
     expect(replace).not.toHaveBeenCalled();
     held.send({});
-    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/'));
+    await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/workspace'));
     expect(server.sent(verify)).toHaveLength(1);
   });
 

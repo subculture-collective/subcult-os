@@ -89,7 +89,8 @@ export function AuthView() {
         return;
       }
       await postJSON<CurrentUserDTO>('/api/auth/login', body);
-      goToNext(nextPath);
+      // The site root redirects to public discovery, so a plain sign-in goes to the workspace.
+      goToNext(nextPath === '/' ? '/workspace' : nextPath);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to continue');
     } finally {
@@ -102,7 +103,7 @@ export function AuthView() {
       <section className="mx-auto flex min-h-[calc(100vh-3rem)] w-full max-w-md flex-col justify-center">
         <div className="mb-4 flex flex-wrap items-center justify-between gap-x-4 gap-y-2 text-xs uppercase tracking-[0.2em] text-fg-secondary">
           <Brand />
-          <a className="text-fg-primary underline underline-offset-4" href="/">
+          <a className="text-fg-primary underline underline-offset-4" href="/workspace">
             Workspace
           </a>
         </div>
