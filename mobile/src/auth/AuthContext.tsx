@@ -2,6 +2,7 @@ import type { PropsWithChildren } from 'react';
 import { createContext, useContext, useEffect, useMemo, useState } from 'react';
 
 import * as authAPI from '@/api/auth';
+import { ApiError } from '@/api/client';
 import type { CurrentUserDTO, SignupResultDTO } from '@/api/types';
 
 type AuthContextValue = {
@@ -30,10 +31,9 @@ export function AuthProvider({ children }: PropsWithChildren) {
       const current = await authAPI.getMe();
       setUser(current);
     } catch (caught) {
-      setUser(null);
-      if (caught instanceof Error && !caught.message.toLowerCase().includes('unauthorized')) {
-        setError(caught.message);
-      }
+      // Only a refused session signs the user out; an outage does not.
+      if (caught instanceof ApiError && caught.status === 401) setUser(null);
+      else setError(caught instanceof Error ? caught.message : 'Unable to load your account');
     } finally {
       setLoading(false);
     }

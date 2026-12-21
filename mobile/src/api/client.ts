@@ -29,12 +29,22 @@ async function request(path: string, options: RequestInit, refresh = false) {
   return response;
 }
 
+function errorFrom(response: Response, data: { error?: unknown } | null) {
+  const message = typeof data?.error === 'string' ? data.error : `Request failed: ${response.status}`;
+  return new ApiError(response.status, message, data);
+}
+
+// refreshSession returns false once the server says the refresh token is no
+// longer valid. Any other failure is temporary: it throws and keeps the stored
+// session, so the next request can try again.
 async function refreshSession() {
   if (!refreshPromise) {
     refreshPromise = (async () => {
       const response = await request('/api/mobile/auth/refresh', { method: 'POST', body: '{}' }, true);
-      if (!response.ok) await clearSession();
-      return response.ok;
+      if (response.ok) return true;
+      if (response.status !== 401) throw errorFrom(response, await response.json().catch(() => null));
+      await clearSession();
+      return false;
     })().finally(() => {
       refreshPromise = null;
     });
@@ -47,10 +57,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
   if (response.status === 401 && !path.startsWith('/api/mobile/auth/') && await refreshSession()) response = await request(path, options);
 
   const data = await response.json().catch(() => ({}));
-  if (!response.ok) {
-    const message = typeof data?.error === 'string' ? data.error : `Request failed: ${response.status}`;
-    throw new ApiError(response.status, message, data);
-  }
+  if (!response.ok) throw errorFrom(response, data);
   return data as T;
 }
 

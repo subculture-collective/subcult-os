@@ -356,6 +356,11 @@ func (a *App) handleRefreshSession(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	tokens, err := a.rotateSession(r.Context(), refreshToken)
+	if err != nil && !errors.Is(err, errInvalidSession) {
+		// The token may still be good, so leave the client's session alone.
+		writeError(w, http.StatusServiceUnavailable, "could not refresh session")
+		return
+	}
 	if err != nil {
 		a.clearSession(w)
 		writeError(w, http.StatusUnauthorized, "unauthorized")
@@ -652,6 +657,9 @@ func (a *App) rotateSession(ctx context.Context, refreshToken string) (sessionTo
 		where refresh_token_hash = $1
 		for update
 	`, tokenHash(refreshToken)).Scan(&sessionID, &personID, &familyID, &generation, &refreshExpiresAt, &rotatedAt, &revokedAt)
+	if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		return sessionTokens{}, err
+	}
 	if err != nil || revokedAt.Valid || time.Now().UTC().After(refreshExpiresAt) {
 		return sessionTokens{}, errInvalidSession
 	}

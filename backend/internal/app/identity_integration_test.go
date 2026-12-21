@@ -11,6 +11,7 @@ import (
 	"time"
 
 	atprotocol "git.subcult.tv/PatrickFanella/subcult-os/internal/atproto"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 type authTestResult struct {
@@ -57,6 +58,33 @@ func TestIdentityVerificationAndProtectedLookup(t *testing.T) {
 	}
 	if strings.Contains(string(ciphertext), normalizeEmail(email)) || strings.Contains(lookupHash, "person") {
 		t.Fatal("protected identity storage contains recognizable email")
+	}
+}
+
+// A database outage says nothing about the token, so clients must be able to
+// tell it from a refused session.
+func TestRefreshDuringAnOutageKeepsTheSession(t *testing.T) {
+	app := newIdentityTestApp(t)
+	first := signupAndVerifyIdentity(t, app, "outage@example.test")
+	refresh := func(app *App) *httptest.ResponseRecorder {
+		request := httptest.NewRequest(http.MethodPost, "/api/auth/refresh", strings.NewReader(`{}`))
+		request.Header.Set("Content-Type", "application/json")
+		request.Header.Set(refreshTokenHeader, first.RefreshToken)
+		response := httptest.NewRecorder()
+		app.Handler().ServeHTTP(response, request)
+		return response
+	}
+
+	closed, err := pgxpool.NewWithConfig(t.Context(), app.db.Config())
+	if err != nil {
+		t.Fatal(err)
+	}
+	closed.Close()
+	if response := refresh(New(app.config, closed)); response.Code != http.StatusServiceUnavailable || len(response.Result().Cookies()) != 0 {
+		t.Fatalf("outage refresh = %d, cookies = %v", response.Code, response.Result().Cookies())
+	}
+	if response := refresh(app); response.Code != http.StatusOK {
+		t.Fatalf("refresh after the outage = %d %s", response.Code, response.Body)
 	}
 }
 
