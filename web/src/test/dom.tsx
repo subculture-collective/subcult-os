@@ -1,12 +1,22 @@
 import { cleanup, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
-import { afterEach, vi } from 'vitest';
+import { afterEach, beforeEach, vi } from 'vitest';
 
 // Helpers for tests that run a view in a DOM with a fake server. Such a test
 // file starts with the comment: @vitest-environment jsdom
 
+// React only logs that two siblings share a key, and then mixes up their state.
+beforeEach(() => {
+  const log = console.error;
+  vi.spyOn(console, 'error').mockImplementation((...words: unknown[]) => {
+    if (String(words[0]).includes('two children with the same key')) throw new Error(`Two siblings share the key ${String(words[1])}`);
+    log(...words);
+  });
+});
+
 afterEach(() => {
   cleanup();
+  vi.restoreAllMocks();
   vi.unstubAllGlobals();
 });
 

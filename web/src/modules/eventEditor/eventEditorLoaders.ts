@@ -111,12 +111,11 @@ export async function loadEventEditorStaffing(apiClient: ApiClient, eventId: str
 	return sortRunOfShowItems(await apiClient<EventStaffingItemDTO[]>(`/api/events/${eventId}/staffing`));
 }
 
-export async function loadEventEditorSettlement(apiClient: ApiClient, eventId: string): Promise<EventEditorFinancePanelLoadResult<EventSettlementDTO>> {
+export async function loadEventEditorSettlement(apiClient: ApiClient, eventId: string) {
 	try {
-		return { data: await apiClient<EventSettlementDTO>(`/api/events/${eventId}/settlement`), denied: false };
+		return await apiClient<EventSettlementDTO>(`/api/events/${eventId}/settlement`);
 	} catch (caught) {
-		if (caught instanceof ApiError && caught.status === 404) return { data: null, denied: false };
-		if (caught instanceof ApiError && caught.status === 403) return { data: null, denied: true };
+		if (caught instanceof ApiError && caught.status === 404) return null;
 
 		throw caught;
 	}

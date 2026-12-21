@@ -15,7 +15,6 @@ import {
 	sortRunOfShowItems,
 } from '../modules/runOfShow/runOfShowModel';
 import {
-	adjustmentAmountError,
 	applicationReviewStatusOptions,
 	buildCommitmentCounts,
 	buildPayload,
@@ -27,10 +26,8 @@ import {
 	commitmentStatusTone,
 	emptyCommitmentForm,
 	emptyForm,
-	emptySettlementAdjustmentForm,
 	formatDateTime,
 	formatMoney,
-	formatSignedMoney,
 	formFromEvent,
 	formsMatch,
 	fromInputValue,
@@ -38,11 +35,6 @@ import {
 	isNewEvent,
 	pricingSummary,
 	reportEndOfNightCopy,
-	settlementAdjustmentPayload,
-	settlementAdjustmentsEmptyCopy,
-	settlementAdjustmentsLockedCopy,
-	settlementLockedCopy,
-	settlementStatusLabel,
 	sortCommitments,
 	sortTemplates,
 	ticketPriceError,
@@ -50,7 +42,6 @@ import {
 	toRfc3339DateTime,
 	type CommitmentFormState,
 	type FormState,
-	type SettlementAdjustmentFormState,
 } from '../modules/eventEditor/eventEditorModel';
 import {
 	loadEventEditorArchive,
@@ -61,14 +52,14 @@ import {
 	loadEventEditorReport,
 	loadEventEditorReminders,
 	loadEventEditorRoleApplications,
-	loadEventEditorSettlement,
 	loadEventEditorStaffing,
 	loadEventEditorTemplates,
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
-import { canDownloadSettlementExport, downloadSettlementExport, downloadSettlementReport } from '../modules/eventEditor/settlementExport';
+import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
+import { SettlementPanel } from '../components/SettlementPanel';
 import { StaffingShiftClaimsPanel } from '../components/StaffingShiftClaimsPanel';
 import type {
   CommitmentDTO,
@@ -80,7 +71,6 @@ import type {
   EventReportDTO,
   EventRoleApplicationDTO,
   EventRoleDTO,
-  EventSettlementDTO,
   EventStaffingItemDTO,
   ReminderEventDTO,
   NotificationEventDTO,
@@ -125,10 +115,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const [actioning, setActioning] = useState(false);
   const [message, setMessage] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
-  const [settlement, setSettlement] = useState<EventSettlementDTO | null>(null);
-  const [settlementForm, setSettlementForm] = useState<SettlementAdjustmentFormState>(emptySettlementAdjustmentForm);
-  const [settlementSubmitting, setSettlementSubmitting] = useState(false);
-  const [settlementFinalizing, setSettlementFinalizing] = useState(false);
   const [currentWorkspace, setCurrentWorkspace] = useState<CurrentWorkspaceDTO | null>(null);
   const [roles, setRoles] = useState<EventRoleDTO[] | null>(null);
   const [applications, setApplications] = useState<EventRoleApplicationDTO[] | null>(null);
@@ -155,20 +141,16 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const [reportRefreshTick, setReportRefreshTick] = useState(0);
   const [workspaceError, setWorkspaceError] = useState<string | null>(null);
   const [workspaceRefreshTick, setWorkspaceRefreshTick] = useState(0);
-  const [settlementExporting, setSettlementExporting] = useState(false);
   const [reportAccessDenied, setReportAccessDenied] = useState(false);
   const [settlementAccessDenied, setSettlementAccessDenied] = useState(false);
   const commitmentsRevisionRef = useRef(0);
 
+  const notices = { setError, setMessage };
   const hasWorkspace = workspaceId !== '';
   const closed = isClosedEvent(event?.status);
   const pricingLocked = (event?.reservedCount ?? 0) > 0 || closed;
-  const settlementFinalized = settlement?.status === 'finalized';
-  const settlementOpen = settlement?.status === 'open';
   const financeWorkspaceID = event?.workspaceId ?? (creating ? workspaceId : undefined);
   const canManageFinance = canDownloadSettlementExport(currentWorkspace?.id, financeWorkspaceID, currentWorkspace?.role);
-  const canExportSettlement = Boolean(event) && canManageFinance;
-  const canManageSettlement = canExportSettlement;
   const canEditPricing = canManageFinance;
   const canSelectFreePricing = creating || canEditPricing;
   const financeAccessDenied = reportAccessDenied || settlementAccessDenied;
@@ -208,14 +190,11 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     async function load() {
       if (creating) {
         setLoading(false);
-        setSettlement(null);
-        setSettlementForm(emptySettlementAdjustmentForm());
         return;
       }
 
       setLoading(true);
       setError(null);
-      setSettlement(null);
 
       try {
         const loadedEvent = await loadEventEditorEvent(api, eventId);
@@ -311,14 +290,12 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       const blank = emptyForm();
       setEvent(null);
       setReport(null);
-      setSettlement(null);
       setStaffingItems(null);
       setStaffingLoading(false);
       setStaffingForm(emptyRunOfShowForm());
       setStaffingActioningId(null);
       setForm(blank);
       setInitialForm(blank);
-      setSettlementForm(emptySettlementAdjustmentForm());
     }
   }, [creating]);
 
@@ -531,37 +508,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   useEffect(() => {
     let cancelled = false;
 
-    async function loadSettlement() {
-      if (creating || !event || !isClosedEvent(event.status)) {
-        setSettlement(null);
-        setSettlementAccessDenied(false);
-        return;
-      }
-      setSettlementAccessDenied(false);
-
-      try {
-        const loadedSettlement = await loadEventEditorSettlement(api, event.id);
-        if (!cancelled) {
-          setSettlement(loadedSettlement.data);
-          setSettlementAccessDenied(loadedSettlement.denied);
-        }
-      } catch (caught) {
-        if (cancelled) return;
-
-        setError(caught instanceof Error ? caught.message : 'Unable to load settlement');
-      }
-    }
-
-    void loadSettlement();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [creating, event?.id, event?.status]);
-
-  useEffect(() => {
-    let cancelled = false;
-
     async function loadCommitments() {
       const requestRevision = ++commitmentsRevisionRef.current;
 
@@ -732,33 +678,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setError(caught instanceof Error ? caught.message : 'Unable to end event');
     } finally {
       setActioning(false);
-    }
-  }
-
-  async function handleSettlementAdjustmentSubmit(formEvent: FormEvent<HTMLFormElement>) {
-    formEvent.preventDefault();
-    if (!canManageSettlement) {
-      setError('Finance access is required to change a settlement');
-      return;
-    }
-    if (!event || !settlement || settlement.status !== 'open') {
-      setError('Settlement is locked');
-      return;
-    }
-
-    setSettlementSubmitting(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const updatedSettlement = await postJSON<EventSettlementDTO>(`/api/events/${event.id}/settlement/adjustments`, settlementAdjustmentPayload(settlementForm));
-
-      setSettlement(updatedSettlement);
-      setSettlementForm(emptySettlementAdjustmentForm());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to add adjustment');
-    } finally {
-      setSettlementSubmitting(false);
     }
   }
 
@@ -1025,57 +944,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setError(caught instanceof Error ? caught.message : 'Unable to seed next draft');
     } finally {
       setActioning(false);
-    }
-  }
-
-  async function handleFinalizeSettlement() {
-    if (!event || !settlement || settlement.status !== 'open' || !canManageSettlement) return;
-
-    setSettlementFinalizing(true);
-    setMessage(null);
-    setError(null);
-
-    try {
-      const finalizedSettlement = await postJSON<EventSettlementDTO>(`/api/events/${event.id}/settlement/finalize`, {});
-      setSettlement(finalizedSettlement);
-      setMessage('Settlement finalized');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to finalize settlement');
-    } finally {
-      setSettlementFinalizing(false);
-    }
-  }
-
-  async function handleSettlementExport() {
-    if (!event || !settlement || !canExportSettlement) return;
-    setSettlementExporting(true);
-    setMessage(null);
-    setError(null);
-    try {
-      await downloadSettlementExport(event.id);
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 403) { setSettlement(null); setSettlementAccessDenied(true); }
-      setError(caught instanceof Error ? caught.message : 'Unable to download settlement CSV');
-    } finally {
-      setSettlementExporting(false);
-    }
-  }
-
-  async function handleSettlementReportExport(kind: 'markdown' | 'print') {
-    if (!event || !settlement || !canExportSettlement || settlementExporting) return;
-    setSettlementExporting(true);
-    setMessage(null);
-    setError(null);
-    try {
-      await downloadSettlementReport(event.id, kind);
-    } catch (caught) {
-      if (caught instanceof ApiError && caught.status === 403) {
-        setSettlement(null);
-        setSettlementAccessDenied(true);
-      }
-      setError(caught instanceof Error ? caught.message : 'Unable to download settlement report');
-    } finally {
-      setSettlementExporting(false);
     }
   }
 
@@ -1579,136 +1447,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}
 
-              {settlement ? (
-                <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Settlement closeout</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Review adjustments</h2>
-                  <p className="mt-2 text-sm text-fg-secondary">Status: {settlementStatusLabel(settlementFinalized ? 'finalized' : 'open')}</p>
-
-                  {canExportSettlement ? (
-                    <div className="mt-4 flex flex-wrap gap-3">
-                      <button
-                        className="btn-primary px-4"
-                        type="button"
-                        onClick={handleSettlementExport}
-                        disabled={settlementExporting}
-                      >
-                        {settlementExporting ? 'Preparing export…' : 'Download settlement CSV'}
-                      </button>
-                      <button
-                        className="btn-secondary px-4 text-sm"
-                        type="button"
-                        disabled={settlementExporting}
-                        onClick={() => void handleSettlementReportExport('markdown')}
-                      >
-                        Download Markdown report
-                      </button>
-                      <button
-                        className="btn-secondary px-4 text-sm"
-                        type="button"
-                        disabled={settlementExporting}
-                        onClick={() => void handleSettlementReportExport('print')}
-                      >
-                        Download printable HTML
-                      </button>
-                    </div>
-                  ) : null}
-
-                  {settlementFinalized ? (
-                    <div className="mt-4 rounded-2xl border border-status-success/20 bg-status-surface-success p-4 text-sm text-status-success">
-                      <p className="font-medium">Settlement locked</p>
-                      <p className="mt-2 leading-6">{settlementLockedCopy(settlement.finalizedAt, settlement.finalizedByPersonId)}</p>
-                    </div>
-                  ) : null}
-
-                  <div className="mt-4 grid gap-3 sm:grid-cols-3">
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Gross revenue</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.grossPaidRevenueCents, settlement.currency)}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustment total</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{formatSignedMoney(settlement.adjustmentTotalCents, settlement.currency)}</p>
-                    </div>
-                    <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Net total</p>
-                      <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.netTotalCents, settlement.currency)}</p>
-                    </div>
-                  </div>
-
-                  <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                    <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustments</p>
-                    {settlement.adjustments.length > 0 ? (
-                      <div className="mt-3 space-y-3">
-                        {settlement.adjustments.map((adjustment) => (
-                          <div key={adjustment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-sm font-semibold text-fg-primary">{adjustment.label}</p>
-                                <p className="mt-1 text-sm leading-6 text-fg-secondary">{adjustment.reason}</p>
-                              </div>
-                              <p className="text-sm font-semibold text-fg-primary">{formatSignedMoney(adjustment.amountCents, settlement.currency)}</p>
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    ) : (
-                      <p className="mt-3 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsEmptyCopy()}</p>
-                    )}
-                  </div>
-
-                  <div className="mt-4 flex flex-wrap gap-3 text-sm">
-                    {settlementOpen && canManageSettlement ? (
-                      <button
-                        className="btn-primary px-4"
-                        type="button"
-                        onClick={handleFinalizeSettlement}
-                        disabled={settlementFinalizing}
-                      >
-                        {settlementFinalizing ? 'Finalizing…' : 'Finalize settlement'}
-                      </button>
-                    ) : null}
-                  </div>
-
-                  {settlementOpen && canManageSettlement ? (
-                    <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleSettlementAdjustmentSubmit}>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add adjustment</p>
-                      <MoneyField
-                        label="Amount in USD"
-                        value={settlementForm.amountDollars}
-                        onChange={(amountDollars) => setSettlementForm((current) => ({ ...current, amountDollars }))}
-                        error={adjustmentAmountError(settlementForm.amountDollars)}
-                        placeholder="-2.00"
-                        disabled={settlementSubmitting}
-                      />
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Label</span>
-                        <input
-                          className="field py-3"
-                          value={settlementForm.label}
-                          onChange={(event) => setSettlementForm((current) => ({ ...current, label: event.target.value }))}
-                          required
-                          disabled={settlementSubmitting}
-                        />
-                      </label>
-                      <label className="block space-y-2 text-sm">
-                        <span className="text-fg-secondary">Reason</span>
-                        <textarea
-                          className="field min-h-28 py-3"
-                          value={settlementForm.reason}
-                          onChange={(event) => setSettlementForm((current) => ({ ...current, reason: event.target.value }))}
-                          required
-                          disabled={settlementSubmitting}
-                        />
-                      </label>
-                      <button className="btn-primary px-4" type="submit" disabled={settlementSubmitting}>
-                        {settlementSubmitting ? 'Saving…' : 'Add adjustment'}
-                      </button>
-                    </form>
-                  ) : !settlementOpen ? (
-                    <p className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsLockedCopy()}</p>
-                  ) : null}
-                </section>
+              {event && closed ? (
+                <SettlementPanel key={`settlement:${event.id}`} eventId={event.id} canManage={canManageFinance} notices={notices} onDenied={setSettlementAccessDenied} />
               ) : null}
 
               {roles !== null && event ? (
