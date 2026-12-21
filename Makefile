@@ -5,7 +5,7 @@ PROJECT_NAME := subcult-os
 COMPOSE_PROJECT_NAME ?= $(PROJECT_NAME)
 BACKEND_BIN ?= bin/$(PROJECT_NAME)
 
-.PHONY: help deps deps-web deps-mobile verify quick fmt lint lint-mobile test test-backend test-db test-web test-mobile build build-backend build-web run-backend generate-atproto-key dev dev-mobile up up-build down reset-db restart logs ps urls smoke alpha-qa alpha-qa-paid fake-event-qa finance-closeout-qa compose-config db-shell migrate migrate-status migrate-reset clean open-pilot-check check-contracts identity-rekey-status identity-rekey
+.PHONY: help deps deps-web deps-mobile verify quick fmt lint lint-mobile test test-backend test-db test-web test-mobile build build-backend build-web run-backend generate-atproto-key dev dev-mobile up up-build down reset-db restart logs ps urls smoke alpha-qa alpha-qa-paid fake-event-qa finance-closeout-qa compose-config db-shell migrate migrate-status migrate-reset clean open-pilot-check check-contracts api-types identity-rekey-status identity-rekey
 
 help:
 	@awk 'BEGIN {FS = ":.*##"; printf "$(PROJECT_NAME) commands:\n"} /^[a-zA-Z0-9_-]+:.*##/ {printf "  %-18s %s\n", $$1, $$2}' $(MAKEFILE_LIST)
@@ -46,6 +46,9 @@ test-qa-scripts: ## Check rehearsal helpers without a database or network
 
 test-backend: ## Run non-DB Go tests
 	cd backend && TEST_DATABASE_URL= go test ./...
+
+api-types: ## Generate the web's response types from Go
+	cd backend && UPDATE_API_TYPES=1 go test ./internal/app -run '^TestAPITypesAreCurrent$$' -count=1
 
 test-db: ## Run DB-backed Go integration tests when TEST_DATABASE_URL is set
 	@if [ -z "$${TEST_DATABASE_URL}" ]; then \

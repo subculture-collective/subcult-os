@@ -19,6 +19,11 @@ Change the mark in Studio, then re-export with `python3 scripts/brand-assets.py
 --studio-root <subcult-tv checkout>`; do not edit the exported files or
 `docs/brand-provenance.json` by hand.
 
+The web's event response types in `web/src/api-types.gen.ts` are generated from
+the Go structs listed in `backend/internal/app/api_types_test.go`. After changing
+one, run `make api-types`; `make verify` fails while the file is out of date. Put
+the values a string field can have in its `enum:"a,b"` tag.
+
 Private stage plots use a separate `MEDIA_S3_PRIVATE_BUCKET` whose policy denies
 anonymous reads and public ACLs. Never reuse the public artwork bucket or return
 object-store URLs. Keep tech sheets out of public DTOs, publication and projection;

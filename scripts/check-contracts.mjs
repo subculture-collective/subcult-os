@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 const root = resolve(fileURLToPath(new URL('..', import.meta.url)));
 const schemaPath = resolve(root, 'contracts/api.schema.json');
 const webPath = resolve(root, 'web/src/domain.ts');
+const webGeneratedPath = resolve(root, 'web/src/api-types.gen.ts');
 const mobilePath = resolve(root, 'mobile/src/api/types.ts');
 
 function readText(filePath) {
@@ -74,7 +75,7 @@ function fail(message) {
 }
 
 const schema = parseSchema(schemaPath);
-const webInterfaces = parseInterfaces(readText(webPath));
+const webInterfaces = new Map([...parseInterfaces(readText(webPath)), ...parseInterfaces(readText(webGeneratedPath))]);
 const mobileInterfaces = parseInterfaces(readText(mobilePath));
 
 for (const [dtoName, spec] of Object.entries(schema)) {

@@ -20,6 +20,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		id: 'event-1',
 		workspaceId: 'workspace-1',
 		title: 'Night Market',
+		endsAt: null,
 		startsAt: '2026-06-18T10:15:00.000Z',
 		publicDescription: 'A late set.',
 		locationDisplay: 'The Hall',

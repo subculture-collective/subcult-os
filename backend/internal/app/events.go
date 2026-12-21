@@ -24,7 +24,7 @@ type eventDTO struct {
 	LocationDisplay        string  `json:"locationDisplay"`
 	ImageURL               *string `json:"imageUrl"`
 	TicketAllocation       int     `json:"ticketAllocation"`
-	PricingMode            string  `json:"pricingMode"`
+	PricingMode            string  `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents       int     `json:"ticketPriceCents"`
 	TicketCurrency         string  `json:"ticketCurrency"`
 	ReservedCount          int     `json:"reservedCount"`
@@ -33,7 +33,7 @@ type eventDTO struct {
 	StaffingAssignedCount  int     `json:"staffingAssignedCount"`
 	StaffingCompletedCount int     `json:"staffingCompletedCount"`
 	StaffingCancelledCount int     `json:"staffingCancelledCount"`
-	Status                 string  `json:"status"`
+	Status                 string  `json:"status" enum:"draft,published,end_of_night"`
 	PublicSlug             *string `json:"publicSlug"`
 	PublicURL              *string `json:"publicUrl"`
 }

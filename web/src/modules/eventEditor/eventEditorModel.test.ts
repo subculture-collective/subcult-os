@@ -29,6 +29,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		id: 'event-1',
 		workspaceId: 'workspace-1',
 		title: 'Night Market',
+		endsAt: null,
 		startsAt: '2026-06-18T10:15:00.000Z',
 		publicDescription: 'A late set.',
 		locationDisplay: 'The Hall',
@@ -144,6 +145,7 @@ describe('event editor model helpers', () => {
 		expect(buildPayload({ ...form, title: '  Updated title  ', publicDescription: '  Updated copy  ', locationDisplay: '  Upstairs ', ticketAllocation: ' 12 ', pricingMode: 'fixed', ticketPriceDollars: '12.34' })).toEqual({
 			title: 'Updated title',
 			startsAt: source.startsAt,
+			endsAt: '',
 			publicDescription: 'Updated copy',
 			locationDisplay: 'Upstairs',
 			ticketAllocation: 12,
