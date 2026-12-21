@@ -84,12 +84,8 @@ func (a *App) enqueueNotification(ctx context.Context, tx pgx.Tx, params enqueue
 		return false, err
 	}
 
-	var outboxID string
-	if err := tx.QueryRow(ctx, `
-		insert into email_outbox (recipient_email, subject, body, related_type, related_id)
-		values ($1, $2, $3, $4, $5)
-		returning id
-	`, recipient, params.Subject, params.Body, params.RelatedType, relatedID).Scan(&outboxID); err != nil {
+	outboxID, err := a.enqueueEmail(context.WithValue(ctx, txContextKey{}, tx), recipient, params.Subject, params.Body, params.RelatedType, params.RelatedID)
+	if err != nil {
 		return false, err
 	}
 
