@@ -8,7 +8,10 @@ import {
 	ticketJourneyDisplayName,
 	ticketJourneyDoorBadge,
 	ticketJourneySavedTicketStatus,
+	ticketJourneyShowsCode,
+	ticketJourneyTicketBadge,
 	ticketLookupInput,
+	ticketState,
 	ticketWalletEmptyCopy,
 } from './ticketJourney';
 
@@ -29,10 +32,34 @@ describe('ticketJourney', () => {
 		});
 	});
 
-	it('describes pending and ready arrival states', () => {
-		expect(ticketJourneyArrivalNotes('pending')).toContain('Payment is still pending');
-		expect(ticketJourneyDoorBadge('checked_in')).toBe('Checked in');
+	it.each([
+		['reserved', 'free', 'ready', 'Admit one'],
+		['reserved', 'paid', 'ready', 'Admit one'],
+		['checked_in', 'paid', 'checked_in', 'Checked in'],
+		['reserved', 'pending', 'pending', 'Payment pending'],
+		['reserved', 'cancelled', 'cancelled', 'Cancelled or expired'],
+		['checked_in', 'cancelled', 'cancelled', 'Cancelled or expired'],
+		['reserved', 'refunded', 'unknown', 'Not confirmed'],
+		['transferred', 'paid', 'unknown', 'Not confirmed'],
+	])('names a %s ticket with %s payment as %s', (status, paymentStatus, state, badge) => {
+		const ticket = { status, paymentStatus };
+		expect(ticketState(ticket)).toBe(state);
+		expect(ticketJourneyTicketBadge(ticket)).toBe(badge);
+		expect(ticketJourneyArrivalNotes(ticket).includes('Show this QR code')).toBe(state === 'ready');
+		expect(ticketJourneyShowsCode(ticket)).toBe(state === 'ready' || state === 'checked_in');
+	});
+
+	it('labels saved tickets by their real state', () => {
 		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'pending' })).toBe('payment pending');
+		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'cancelled' })).toBe('cancelled or expired');
+		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'free' })).toBe('reserved');
+	});
+
+	it('says ready at the door only for a ticket the server would admit', () => {
+		expect(ticketJourneyDoorBadge({ status: 'reserved', admissionEligible: true })).toBe('Ready');
+		expect(ticketJourneyDoorBadge({ status: 'reserved', admissionEligible: false })).toBe('Not eligible');
+		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: true })).toBe('Checked in');
+		expect(ticketJourneyDoorBadge({ status: 'transferred', admissionEligible: true })).toBe('Not eligible');
 	});
 
 	it('normalizes lookup input without changing internal spaces', () => {

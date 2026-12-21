@@ -31,30 +31,64 @@ export function formatTicketCode(code: string) {
 	return chunks.join(' ');
 }
 
-export function ticketJourneyStatusLabel(status: string) {
-	return status === 'checked_in' ? 'Checked in' : 'Reserved';
+type TicketStatus = Pick<TicketWalletSnapshotInput, 'status' | 'paymentStatus'>;
+
+export type TicketState = 'ready' | 'checked_in' | 'pending' | 'cancelled' | 'unknown';
+
+// ticketState mirrors the server's admission rule: only free and paid tickets
+// are admitted. A checkout that expires is also stored as cancelled. Anything
+// this version does not know is never shown as ready.
+export function ticketState({ status, paymentStatus }: TicketStatus): TicketState {
+	if (paymentStatus === 'cancelled') return 'cancelled';
+	if (status === 'checked_in') return 'checked_in';
+	if (paymentStatus === 'pending') return 'pending';
+	return status === 'reserved' && (paymentStatus === 'free' || paymentStatus === 'paid') ? 'ready' : 'unknown';
 }
 
-export function ticketJourneyTicketBadge(status: string) {
-	return status === 'checked_in' ? 'Checked in' : 'Admit one';
+const badges: Record<TicketState, string> = {
+	ready: 'Admit one',
+	checked_in: 'Checked in',
+	pending: 'Payment pending',
+	cancelled: 'Cancelled or expired',
+	unknown: 'Not confirmed',
+};
+
+const tones = { ready: 'success', checked_in: 'success', pending: 'warning', cancelled: 'danger', unknown: 'warning' } as const;
+
+export function ticketJourneyTicketBadge(ticket: TicketStatus) {
+	return badges[ticketState(ticket)];
 }
 
-export function ticketJourneyDoorBadge(status: string) {
-	return status === 'checked_in' ? 'Checked in' : 'Ready';
+export function ticketJourneyTone(ticket: TicketStatus) {
+	return tones[ticketState(ticket)];
 }
 
-export function ticketJourneyDoorResultLabel(status: string) {
-	return status === 'checked_in' ? 'Checked in' : 'Ready';
+export function ticketJourneyShowsCode(ticket: TicketStatus) {
+	const state = ticketState(ticket);
+	return state === 'ready' || state === 'checked_in';
 }
 
-export function ticketJourneyArrivalNotes(paymentStatus: string) {
-	return paymentStatus === 'pending'
-		? 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.'
-		: 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.';
+const arrivalNotes: Record<TicketState, string> = {
+	ready: 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.',
+	checked_in: 'This ticket has already been used to enter.',
+	pending: 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.',
+	cancelled: 'This ticket was cancelled or its checkout expired, so it does not give entry. Reserve again, or ask the organizer.',
+	unknown: 'This app cannot confirm that the ticket gives entry. Refresh it, or ask the organizer.',
+};
+
+export function ticketJourneyArrivalNotes(ticket: TicketStatus) {
+	return arrivalNotes[ticketState(ticket)];
 }
 
-export function ticketJourneySavedTicketStatus(ticket: Pick<TicketWalletSnapshotInput, 'status' | 'paymentStatus'>) {
-	return ticket.paymentStatus === 'pending' ? 'payment pending' : ticket.status;
+export function ticketJourneySavedTicketStatus(ticket: TicketStatus) {
+	const state = ticketState(ticket);
+	return state === 'ready' ? 'reserved' : badges[state].toLowerCase();
+}
+
+// The door list gets the server's own decision instead of a payment status.
+export function ticketJourneyDoorBadge(ticket: { status: string; admissionEligible: boolean }) {
+	if (ticket.status === 'checked_in') return 'Checked in';
+	return ticket.status === 'reserved' && ticket.admissionEligible === true ? 'Ready' : 'Not eligible';
 }
 
 export function ticketLookupInput(value: string) {
