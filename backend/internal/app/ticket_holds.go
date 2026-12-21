@@ -54,7 +54,7 @@ func writeTicketRefusal(w http.ResponseWriter, err error) {
 // lockEventForTickets locks the event until tx ends, so tickets are taken one at
 // a time. It does not count tickets: see countHeldTickets.
 func lockEventForTickets(ctx context.Context, tx pgx.Tx, kind ticketKind, slugOrID string) (eventRow, error) {
-	condition := `e.public_slug = $1 and e.status = 'published'`
+	condition := publicEventMatch + ` and e.status = 'published'`
 	if kind == testTicket {
 		condition = `e.id = $1`
 	}

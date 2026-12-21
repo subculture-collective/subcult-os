@@ -266,6 +266,7 @@ export function DiscoveryOccurrencesSection() {
 }
 
 export function DiscoverView() {
+	const [signedIn, setSignedIn] = useState(false);
 	const [events, setEvents] = useState<PublicEventSummaryDTO[] | null>(null);
 	const [loading, setLoading] = useState(true);
 	const [error, setError] = useState<string | null>(null);
@@ -308,6 +309,11 @@ export function DiscoverView() {
 		void loadEvents(searchQuery);
 	}, []);
 
+	useEffect(() => {
+		// Most visitors have no session. Any failure keeps the sign-in link.
+		api('/api/me').then(() => setSignedIn(true), () => undefined);
+	}, []);
+
 	function handleSubmit(event: FormEvent<HTMLFormElement>) {
 		event.preventDefault();
 		const nextQuery = searchQuery.trim();
@@ -325,7 +331,9 @@ export function DiscoverView() {
 			<section className={`${publicPageInnerClass} min-w-0 max-w-6xl [overflow-wrap:anywhere]`}>
 				<div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-3">
 					<Brand />
-					<a className={publicSecondaryButtonClass} href="/login">Sign in</a>
+					{signedIn
+						? <a className={publicSecondaryButtonClass} href="/workspace">Workspace</a>
+						: <a className={publicSecondaryButtonClass} href="/login">Sign in</a>}
 				</div>
 
 				<header className="grid min-w-0 gap-10 pt-4 md:grid-cols-[minmax(0,1.3fr)_minmax(0,1fr)] md:items-center md:gap-12 md:pt-6">

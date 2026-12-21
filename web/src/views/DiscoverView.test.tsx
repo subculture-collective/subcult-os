@@ -43,6 +43,12 @@ describe('published events', () => {
     await waitFor(() => expect(pageText()).toContain('Nothing on the board.'));
   });
 
+  it('links to the workspace instead when signed in', async () => {
+    open({ 'GET /api/public/events': [], 'GET /api/me': { id: 'person-1', workspaces: [] } });
+    expect((await screen.findByRole('link', { name: 'Workspace' })).getAttribute('href')).toBe('/workspace');
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
   it('says when nothing is published', async () => {
     open({ 'GET /api/public/events': [] });
     await waitFor(() => expect(pageText()).toContain('Nothing on the board. Events run on Subcult OS are listed here.'));

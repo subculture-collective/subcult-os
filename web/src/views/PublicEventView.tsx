@@ -71,6 +71,11 @@ function countRunes(value: string) {
   return Array.from(value).length;
 }
 
+// A public link names an event by its readable address or by its ID.
+function isEventAt(slug: string, event: PublicEventDTO | null | undefined) {
+  return event != null && (event.publicSlug === slug || event.id === slug.toLowerCase());
+}
+
 export function PublicEventView({ slug }: { slug: string }) {
   return <PublicEventPage key={slug} slug={slug} />;
 }
@@ -88,7 +93,7 @@ function PublicEventPage({ slug }: { slug: string }) {
   const [availabilityKnown, setAvailabilityKnown] = useState(true);
   const [pendingTicketURL, setPendingTicketURL] = useState<string | null>(null);
   const paidIntent = useRef<{ email: string; displayName: string; key: string } | null>(null);
-  const event = !loading && loadedEvent?.publicSlug === slug ? loadedEvent : null;
+  const event = !loading && isEventAt(slug, loadedEvent) ? loadedEvent : null;
   const active = useRef(true);
   const ticketSubmitting = useRef(false);
   const roleSubmissions = useRef(new Set<string>());
@@ -118,7 +123,7 @@ function PublicEventPage({ slug }: { slug: string }) {
 
       try {
         const loaded = await api<PublicEventDTO>(`/api/public/events/${slug}`);
-        if (loaded.publicSlug !== slug) throw new Error('Event details do not match this page. Return to Discover and try again.');
+        if (!isEventAt(slug, loaded)) throw new Error('Event details do not match this page. Return to Discover and try again.');
         if (!cancelled) {
           setEvent(loaded);
           eventMetadata(loaded);
@@ -143,7 +148,7 @@ function PublicEventPage({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
-    if (!event || event.publicSlug !== slug) {
+    if (!event) {
       return;
     }
 
@@ -281,8 +286,9 @@ function PublicEventPage({ slug }: { slug: string }) {
 
       if (!active.current) return;
       setReservation(result.ticket);
-      setAvailabilityKnown(result.event?.publicSlug === slug);
-      if (result.event?.publicSlug === slug) setEvent(result.event);
+      const refreshed = isEventAt(slug, result.event);
+      setAvailabilityKnown(refreshed);
+      if (refreshed) setEvent(result.event);
     } catch (caught) {
       if (!active.current) return;
       if (caught instanceof ApiError && caught.status === 409) {

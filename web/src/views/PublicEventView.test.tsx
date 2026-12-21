@@ -29,6 +29,13 @@ describe('public event', () => {
     expect(pageText()).not.toContain('Stripe Checkout');
   });
 
+  it('opens an event by its ID and gives its readable address as the canonical one', async () => {
+    fakeApi({ 'GET /api/public/events/event-1': { ...paid, id: 'event-1' }, 'GET /api/public/events/event-1/roles': [] });
+    renderAt('/e/event-1', <PublicEventView slug="event-1" />);
+    expect(await screen.findByRole('button', { name: 'Buy ticket' })).toBeTruthy();
+    expect(document.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://os.subcult.tv/e/night-market');
+  });
+
   it('shows no form or availability for an event under another address', async () => {
     fakeApi({ 'GET /api/public/events/night-market': { ...paid, title: 'Previous event details', publicSlug: 'previous-event' } });
     renderAt('/e/night-market', <PublicEventView slug="night-market" />);
