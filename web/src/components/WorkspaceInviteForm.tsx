@@ -55,7 +55,7 @@ export function WorkspaceInviteForm({ workspaceId, role, onInvited, setError }: 
         </label>
         <label className="flex items-start gap-3">
           <input type="radio" name="invite-role" value="crew" checked={inviteRole === 'crew'} onChange={() => setInviteRole('crew')} />
-          <span><span className="text-fg-primary">Crew</span><span className="block text-fg-muted">Events, staffing, contacts and notes.</span></span>
+          <span><span className="text-fg-primary">Crew</span><span className="block text-fg-muted">Events, run of show, roles and their own shifts. No contacts or operator notes.</span></span>
         </label>
       </fieldset>
       <label className="mt-4 block space-y-2 text-sm">
