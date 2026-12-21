@@ -14,14 +14,6 @@ func ticketJourneyIsFull(ticketAllocation, reservedCount int) bool {
 	return ticketJourneyCapacity(ticketAllocation, reservedCount) == 0
 }
 
-func ticketJourneyCanReservePublic(pricingMode string, ticketAllocation, reservedCount int) bool {
-	return strings.EqualFold(strings.TrimSpace(pricingMode), "free") && !ticketJourneyIsFull(ticketAllocation, reservedCount)
-}
-
-func ticketJourneyCanCreatePaidReservation(pricingMode string, ticketAllocation, reservedCount int) bool {
-	return strings.EqualFold(strings.TrimSpace(pricingMode), "fixed") && !ticketJourneyIsFull(ticketAllocation, reservedCount)
-}
-
 func ticketJourneyCanCheckIn(paymentStatus string) bool {
 	switch strings.ToLower(strings.TrimSpace(paymentStatus)) {
 	case "free", "paid":
