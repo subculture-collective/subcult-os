@@ -498,13 +498,9 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
-	event, err := a.loadEventDetailsForUpdate(r.Context(), tx, r.PathValue("eventID"))
+	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
+		writeEventChangeError(w, err, "could not load event")
 		return
 	}
 	actorID, role, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner", "member")
@@ -520,20 +516,13 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	event.ReservedCount, err = loadReservedTicketCount(r.Context(), tx, event.ID)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load ticket capacity")
-		return
-	}
-	lifecycle := lifecycleFromEventRow(event)
-
 	var chosenPoll string
 	if req.PollOptionID != nil {
 		if !coordinator {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if event.Status != eventStatusDraft {
+		if !event.lifecycle().IsDraft() {
 			writeError(w, http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
 			return
 		}
@@ -568,165 +557,16 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if !lifecycle.CanEdit() {
-		writeError(w, http.StatusConflict, "event is closed")
+	before := event.eventRow
+	changed, err := event.edit(r.Context(), func(next *eventRow) error {
+		return applyEventUpdate(next, req)
+	})
+	if err != nil {
+		writeEventChangeError(w, err, "could not update event")
 		return
 	}
-
-	newTitle := event.Title
-	newStartsAt := event.StartsAt
-	newPublicDescription := event.PublicDescription
-	newLocationDisplay := event.LocationDisplay
-	newImageURL := event.ImageURL
-	newTicketAllocation := event.TicketAllocation
-	newPricingMode := event.PricingMode
-	newTicketPriceCents := event.TicketPriceCents
-	newTicketCurrency := event.TicketCurrency
-	changed := chosenPoll != ""
-	pricingChanged := false
-
-	if req.Title != nil {
-		title := strings.TrimSpace(*req.Title)
-		if title == "" {
-			writeError(w, http.StatusBadRequest, "title is required")
-			return
-		}
-		if !lifecycle.CanChangeTitle(title) {
-			writeError(w, http.StatusConflict, "title cannot change after publish")
-			return
-		}
-		if title != event.Title {
-			newTitle = title
-			changed = true
-		}
-	}
-	if req.PublicDescription != nil {
-		value := strings.TrimSpace(*req.PublicDescription)
-		if value == "" {
-			writeError(w, http.StatusBadRequest, "publicDescription is required")
-			return
-		}
-		if value != event.PublicDescription {
-			newPublicDescription = value
-			changed = true
-		}
-	}
-	if req.LocationDisplay != nil {
-		value := strings.TrimSpace(*req.LocationDisplay)
-		if value == "" {
-			writeError(w, http.StatusBadRequest, "locationDisplay is required")
-			return
-		}
-		if value != event.LocationDisplay {
-			newLocationDisplay = value
-			changed = true
-		}
-	}
-	if req.ImageURL != nil {
-		value := strings.TrimSpace(*req.ImageURL)
-		if value != event.ImageURL.String || (value == "") == event.ImageURL.Valid {
-			newImageURL = sql.NullString{String: value, Valid: value != ""}
-			changed = true
-		}
-	}
-	if req.StartsAt != nil {
-		value, parseErr := parseRFC3339Time(*req.StartsAt)
-		if parseErr != nil {
-			writeError(w, http.StatusBadRequest, "invalid startsAt")
-			return
-		}
-		if !lifecycle.CanChangeStartsAt(value) {
-			writeError(w, http.StatusConflict, "cannot change startsAt after reservations exist")
-			return
-		}
-		if !value.Equal(event.StartsAt) {
-			newStartsAt = value
-			changed = true
-		}
-	}
-	newEndsAt, endErr := parseEventEnd(req.EndsAt, event.EndsAt, newStartsAt)
-	if endErr != nil {
-		writeError(w, http.StatusBadRequest, endErr.Error())
-		return
-	}
-	if newEndsAt.Valid != event.EndsAt.Valid || !newEndsAt.Time.Equal(event.EndsAt.Time) {
-		if event.Status != eventStatusDraft {
-			writeError(w, http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
-			return
-		}
-		changed = true
-	}
-	if req.TicketAllocation != nil {
-		if *req.TicketAllocation < 0 {
-			writeError(w, http.StatusBadRequest, "ticketAllocation must be non-negative")
-			return
-		}
-		if !lifecycle.CanChangeTicketAllocation(*req.TicketAllocation) {
-			writeError(w, http.StatusConflict, "ticket allocation cannot go below reserved tickets")
-			return
-		}
-		if *req.TicketAllocation != event.TicketAllocation {
-			newTicketAllocation = *req.TicketAllocation
-			changed = true
-		}
-	}
-	if req.PricingMode != nil || req.TicketPriceCents != nil || req.TicketCurrency != nil {
-		candidateMode := event.PricingMode
-		candidatePriceCents := event.TicketPriceCents
-		candidateCurrency := event.TicketCurrency
-		if req.PricingMode != nil {
-			candidateMode = *req.PricingMode
-		}
-		if req.TicketPriceCents != nil {
-			candidatePriceCents = *req.TicketPriceCents
-		}
-		if req.TicketCurrency != nil {
-			candidateCurrency = *req.TicketCurrency
-		}
-		normalizedMode, normalizedPriceCents, normalizedCurrency, pricingErr := normalizeEventPricing(candidateMode, candidatePriceCents, candidateCurrency)
-		if pricingErr != nil {
-			writeError(w, http.StatusBadRequest, pricingErr.Error())
-			return
-		}
-		if normalizedMode != event.PricingMode || normalizedPriceCents != event.TicketPriceCents || normalizedCurrency != event.TicketCurrency {
-			if !lifecycle.CanChangePricing(normalizedMode, normalizedPriceCents, normalizedCurrency) {
-				writeError(w, http.StatusConflict, "pricing cannot change after tickets exist")
-				return
-			}
-			newPricingMode = normalizedMode
-			newTicketPriceCents = normalizedPriceCents
-			newTicketCurrency = normalizedCurrency
-			pricingChanged = true
-			changed = true
-		}
-	}
-	if !changed {
+	if !changed && chosenPoll == "" {
 		writeError(w, http.StatusBadRequest, "no changes provided")
-		return
-	}
-	if pricingChanged {
-		if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
-			writeError(w, http.StatusForbidden, "forbidden")
-			return
-		}
-	}
-	if err := tx.QueryRow(r.Context(), `
-		update events
-		set title = $2,
-		    starts_at = $3,
-		    ends_at = $12,
-		    public_description = $4,
-		    location_display = $5,
-		    image_url = $6,
-		    ticket_allocation = $7,
-		    pricing_mode = case when $11 then $8 else pricing_mode end,
-		    ticket_price_cents = case when $11 then $9 else ticket_price_cents end,
-		    ticket_currency = case when $11 then $10 else ticket_currency end,
-		    updated_at = now()
-		where id = $1
-		returning pricing_mode, ticket_price_cents, ticket_currency
-	`, event.ID, newTitle, newStartsAt, newPublicDescription, newLocationDisplay, newImageURL, newTicketAllocation, newPricingMode, newTicketPriceCents, newTicketCurrency, pricingChanged, newEndsAt).Scan(&newPricingMode, &newTicketPriceCents, &newTicketCurrency); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not update event")
 		return
 	}
 	if chosenPoll != "" {
@@ -744,8 +584,8 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An owner demoted to organizer still coordinates, but can no longer
-	// commit a pricing change. Recheck that permission after the UPDATE.
-	if pricingChanged {
+	// commit a pricing change.
+	if !samePricing(before, event.eventRow) {
 		if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
@@ -755,17 +595,17 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 	if err := a.audit(txCtx, actorID, "event.updated", "event", event.ID, map[string]any{
 		"workspaceId":       event.WorkspaceID,
-		"title":             newTitle,
-		"startsAt":          newStartsAt.UTC().Format(time.RFC3339Nano),
-		"endsAt":            nullableTimeString(newEndsAt),
+		"title":             event.Title,
+		"startsAt":          event.StartsAt.UTC().Format(time.RFC3339Nano),
+		"endsAt":            nullableTimeString(event.EndsAt),
 		"pollOptionId":      req.PollOptionID,
-		"publicDescription": newPublicDescription,
-		"locationDisplay":   newLocationDisplay,
-		"imageUrl":          nullableString(newImageURL),
-		"ticketAllocation":  newTicketAllocation,
-		"pricingMode":       newPricingMode,
-		"ticketPriceCents":  newTicketPriceCents,
-		"ticketCurrency":    newTicketCurrency,
+		"publicDescription": event.PublicDescription,
+		"locationDisplay":   event.LocationDisplay,
+		"imageUrl":          nullableString(event.ImageURL),
+		"ticketAllocation":  event.TicketAllocation,
+		"pricingMode":       event.PricingMode,
+		"ticketPriceCents":  event.TicketPriceCents,
+		"ticketCurrency":    event.TicketCurrency,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
@@ -774,18 +614,65 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not save event")
 		return
 	}
+	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event.eventRow))
+}
 
-	event.Title = newTitle
-	event.StartsAt = newStartsAt
-	event.EndsAt = newEndsAt
-	event.PublicDescription = newPublicDescription
-	event.LocationDisplay = newLocationDisplay
-	event.ImageURL = newImageURL
-	event.TicketAllocation = newTicketAllocation
-	event.PricingMode = newPricingMode
-	event.TicketPriceCents = newTicketPriceCents
-	event.TicketCurrency = newTicketCurrency
-	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event))
+// applyEventUpdate copies the requested fields into next. It checks that each
+// value is usable; the lifecycle rules are applied by lockedEvent.edit.
+func applyEventUpdate(next *eventRow, req updateEventRequest) error {
+	if req.Title != nil {
+		if next.Title = strings.TrimSpace(*req.Title); next.Title == "" {
+			return badEventChange("title is required")
+		}
+	}
+	if req.PublicDescription != nil {
+		if next.PublicDescription = strings.TrimSpace(*req.PublicDescription); next.PublicDescription == "" {
+			return badEventChange("publicDescription is required")
+		}
+	}
+	if req.LocationDisplay != nil {
+		if next.LocationDisplay = strings.TrimSpace(*req.LocationDisplay); next.LocationDisplay == "" {
+			return badEventChange("locationDisplay is required")
+		}
+	}
+	if req.ImageURL != nil {
+		value := strings.TrimSpace(*req.ImageURL)
+		next.ImageURL = sql.NullString{String: value, Valid: value != ""}
+	}
+	if req.StartsAt != nil {
+		value, err := parseRFC3339Time(*req.StartsAt)
+		if err != nil {
+			return badEventChange("invalid startsAt")
+		}
+		next.StartsAt = value
+	}
+	endsAt, err := parseEventEnd(req.EndsAt, next.EndsAt, next.StartsAt)
+	if err != nil {
+		return badEventChange(err.Error())
+	}
+	next.EndsAt = endsAt
+	if req.TicketAllocation != nil {
+		if *req.TicketAllocation < 0 {
+			return badEventChange("ticketAllocation must be non-negative")
+		}
+		next.TicketAllocation = *req.TicketAllocation
+	}
+	if req.PricingMode != nil || req.TicketPriceCents != nil || req.TicketCurrency != nil {
+		mode, priceCents, currency := next.PricingMode, next.TicketPriceCents, next.TicketCurrency
+		if req.PricingMode != nil {
+			mode = *req.PricingMode
+		}
+		if req.TicketPriceCents != nil {
+			priceCents = *req.TicketPriceCents
+		}
+		if req.TicketCurrency != nil {
+			currency = *req.TicketCurrency
+		}
+		if next.PricingMode, next.TicketPriceCents, next.TicketCurrency, err = normalizeEventPricing(mode, priceCents, currency); err != nil {
+			return badEventChange(err.Error())
+		}
+	}
+	return nil
 }
 
 func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
@@ -799,15 +686,9 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
-	// The rules below must hold for the row being written, so lock it first: a
-	// close or another publish may have finished while this request waited.
-	event, err := a.loadEventDetailsForUpdate(r.Context(), tx, r.PathValue("eventID"))
+	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
 	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
+		writeEventChangeError(w, err, "could not load event")
 		return
 	}
 	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
@@ -815,45 +696,14 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	lifecycle := lifecycleFromEventRow(event)
-	if lifecycle.IsClosed() {
-		writeError(w, http.StatusConflict, "event is closed")
-		return
-	}
-	if !lifecycle.IsDraft() {
-		writeError(w, http.StatusConflict, "event is already published")
-		return
-	}
-	if !lifecycle.ReadyToPublish() {
-		writeError(w, http.StatusBadRequest, "event is incomplete")
-		return
-	}
-	if !lifecycle.HasPublishableTicketAllocation() {
-		writeError(w, http.StatusBadRequest, "ticketAllocation must be greater than zero")
-		return
-	}
-
-	slug := event.ID
-	if err := tx.QueryRow(r.Context(), `
-		update events
-		set status = 'published',
-		    public_slug = coalesce(public_slug, $2),
-		    published_at = coalesce(published_at, now()),
-		    updated_at = now()
-		where id = $1
-		returning public_slug
-	`, event.ID, slug).Scan(&slug); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not publish event")
-		return
-	}
-	if _, err := tx.Exec(r.Context(), `update event_availability_polls set status='closed' where event_id=$1 and status='open'`, event.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not close event polls")
+	if err := event.publish(r.Context()); err != nil {
+		writeEventChangeError(w, err, "could not publish event")
 		return
 	}
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 	if err := a.audit(txCtx, actorID, "event.published", "event", event.ID, map[string]any{
 		"workspaceId": event.WorkspaceID,
-		"publicSlug":  slug,
+		"publicSlug":  event.PublicSlug.String,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
@@ -863,9 +713,7 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	event.Status = eventStatusPublished
-	event.PublicSlug = sql.NullString{String: slug, Valid: true}
-	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event))
+	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event.eventRow))
 }
 
 func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
@@ -873,40 +721,27 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
-	event, err := a.loadEventDetails(r.Context(), r.PathValue("eventID"))
-	if err != nil {
-		if errors.Is(err, pgx.ErrNoRows) {
-			writeError(w, http.StatusNotFound, "event not found")
-			return
-		}
-		writeError(w, http.StatusInternalServerError, "could not load event")
-		return
-	}
-	actorID, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner")
-	if !ok {
-		writeError(w, http.StatusForbidden, "forbidden")
-		return
-	}
-	lifecycle := lifecycleFromEventRow(event)
-	if !lifecycle.CanEndOfNight() {
-		writeError(w, http.StatusConflict, "event must be published first")
-		return
-	}
-
 	tx, err := a.db.Begin(r.Context())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not start transaction")
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
-
-	if err := tx.QueryRow(r.Context(), `
-		select status
-		from events
-		where id = $1
-		for update
-	`, event.ID).Scan(&event.Status); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not lock event")
+	event, err := a.lockEvent(r.Context(), tx, r.PathValue("eventID"))
+	if err != nil {
+		writeEventChangeError(w, err, "could not load event")
+		return
+	}
+	actorID, _, ok := a.requireWorkspaceRoleWith(r, tx, event.WorkspaceID, "owner")
+	if !ok {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	wasPublished := event.lifecycle().IsPublished()
+	// Closing first is safe: nothing is saved unless the whole transaction is.
+	closed, err := event.close(r.Context())
+	if err != nil {
+		writeEventChangeError(w, err, "could not close event")
 		return
 	}
 
@@ -924,15 +759,7 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if err == nil {
-		if !eventStatusIsClosed(event.Status) {
-			if _, err := tx.Exec(r.Context(), `
-				update events
-				set status = 'end_of_night', ended_at = coalesce(ended_at, now()), updated_at = now()
-				where id = $1
-			`, event.ID); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not close event")
-				return
-			}
+		if closed {
 			txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 			if err := a.audit(txCtx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
 				"workspaceId": event.WorkspaceID,
@@ -972,7 +799,7 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if !eventStatusIsPublished(event.Status) {
+	if !wasPublished {
 		writeError(w, http.StatusConflict, "event is not published")
 		return
 	}
@@ -1009,7 +836,7 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusConflict, "pending paid tickets must settle or expire before end of night")
 		return
 	}
-	report := settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event)), event, settlementTicketCounts{
+	report := settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event.eventRow)), event.eventRow, settlementTicketCounts{
 		GrossPaidRevenueCents: grossPaidRevenueCents,
 		PaidTicketCount:       paidTicketCount,
 		PendingTicketCount:    pendingTicketCount,
@@ -1074,20 +901,12 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 	}
-	if _, err := tx.Exec(r.Context(), `
-		update events
-		set status = 'end_of_night', ended_at = coalesce(ended_at, now()), updated_at = now()
-		where id = $1
-	`, event.ID); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not close event")
-		return
-	}
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 	if err := a.audit(txCtx, actorID, "event.end_of_night", "event", event.ID, map[string]any{
 		"workspaceId":      event.WorkspaceID,
 		"reportId":         report.ID,
-		"ticketsReserved":  event.ReservedCount,
-		"ticketsCheckedIn": event.CheckedInCount,
+		"ticketsReserved":  reservedCount,
+		"ticketsCheckedIn": checkedInCount,
 		"noShows":          report.NoShows,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
@@ -1850,6 +1669,11 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 	if eventID == "" || id.Scan(eventID) != nil {
 		return row, pgx.ErrNoRows
 	}
+	// The row is locked first and read in a second statement. In a single
+	// statement the counts would be from before the wait for the lock.
+	if err := tx.QueryRow(ctx, `select e.id from events e where e.id = $1 for update`, eventID).Scan(&row.ID); err != nil {
+		return eventRow{}, err
+	}
 	if err := tx.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
@@ -1861,7 +1685,6 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'cancelled') as staffing_cancelled_count
 		from events e
 		where e.id = $1
-		for update
 	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 		return eventRow{}, err
 	}

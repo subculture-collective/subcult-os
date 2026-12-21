@@ -83,7 +83,7 @@ func (l eventLifecycle) CanChangeStartsAt(nextStartsAt time.Time) bool {
 }
 
 func (l eventLifecycle) CanChangeTicketAllocation(nextAllocation int) bool {
-	return l.IsDraft() || nextAllocation >= l.ReservedCount
+	return nextAllocation == l.TicketAllocation || nextAllocation >= l.ReservedCount
 }
 
 func (l eventLifecycle) CanChangePricing(nextMode string, nextTicketPriceCents int, nextTicketCurrency string) bool {
