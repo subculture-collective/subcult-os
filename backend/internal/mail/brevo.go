@@ -93,8 +93,26 @@ func (c *Brevo) Send(ctx context.Context, message Message) (string, error) {
 	if result.Code == "duplicate_parameter" {
 		return "", &Failure{Code: "acceptance_unconfirmed"}
 	}
+	if brevoAccountRefused(response.StatusCode, result.Code) {
+		return "", &Failure{Code: AccountRefused}
+	}
 	temporary := response.StatusCode == 408 || response.StatusCode == 429 || response.StatusCode >= 500
 	return "", &Failure{Code: "provider_rejected", Temporary: temporary, RetryAfter: retryAfter(response.Header.Get("Retry-After"), time.Now())}
+}
+
+// brevoAccountRefused reports a refusal of our key or account. Brevo documents
+// 401, 402 and 403 for these, and lists the same codes for 400 responses.
+func brevoAccountRefused(status int, code string) bool {
+	switch status {
+	case http.StatusUnauthorized, http.StatusPaymentRequired, http.StatusForbidden:
+		return true
+	case http.StatusBadRequest:
+		switch code {
+		case "unauthorized", "permission_denied", "not_enough_credits", "account_under_validation":
+			return true
+		}
+	}
+	return false
 }
 
 // brevoContact omits an empty display name: Brevo rejects "name": "" with

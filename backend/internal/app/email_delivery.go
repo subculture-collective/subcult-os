@@ -22,6 +22,9 @@ type EmailDeliveryReport struct {
 	Withheld    int `json:"withheld"`
 }
 
+// errEmailAccountRefused ends the batch so a watching worker backs off.
+var errEmailAccountRefused = errors.New("mail provider refused our key, account or sender; queued mail is kept")
+
 func RunEmailDeliveries(ctx context.Context, config Config, db *pgxpool.Pool, limit int, statusOnly bool) (any, error) {
 	if db == nil {
 		return nil, errors.New("email worker requires a database")
@@ -197,6 +200,18 @@ func (a *App) processEmailDeliveries(ctx context.Context, send func(context.Cont
 		callCtx, cancel := context.WithTimeout(ctx, 15*time.Second)
 		providerID, callErr := send(callCtx, message)
 		cancel()
+		var refused *mailprovider.Failure
+		if errors.As(callErr, &refused) && refused.Code == mailprovider.AccountRefused {
+			// The provider accepted nothing, so this does not count as an
+			// attempt. The minute's delay lets another row go first next batch.
+			if _, err := a.db.Exec(ctx, `update email_outbox set delivery_status='pending',last_error_code=$3,
+			 attempts=attempts-1,first_attempt_at=case when attempts=1 then null else first_attempt_at end,
+			 next_attempt_at=now()+interval '1 minute',lease_token=null,lease_until=null
+			 where id=$1 and lease_token=$2 and delivery_status='leased'`, message.ID, lease, refused.Code); err != nil {
+				return report, errors.New("email acknowledgement failed")
+			}
+			return report, errEmailAccountRefused
+		}
 		status, code := "accepted", ""
 		delay := time.Minute * time.Duration(1<<(attempts-1))
 		if callErr != nil {

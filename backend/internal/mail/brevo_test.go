@@ -17,7 +17,11 @@ func TestBrevoNativeContractAndFailurePrivacy(t *testing.T) {
 	}{
 		{201, `{"messageIds":["<123@relay.test>"]}`, "", false},
 		{201, `{"messageId":"bad identifier"}`, "invalid_response", true},
-		{403, `{"message":"secret"}`, "provider_rejected", false},
+		{401, `{"code":"unauthorized","message":"secret"}`, AccountRefused, false},
+		{402, `{"code":"not_enough_credits"}`, AccountRefused, false},
+		{403, `{"message":"secret"}`, AccountRefused, false},
+		{400, `{"code":"permission_denied"}`, AccountRefused, false},
+		{400, `{"code":"invalid_parameter"}`, "provider_rejected", false},
 		{429, `{}`, "provider_rejected", true},
 		{400, `{"code":"duplicate_parameter"}`, "acceptance_unconfirmed", false},
 	} {
