@@ -164,14 +164,12 @@ mobile, all-day records or the remaining dialog accessibility behavior.
 ### Contracts
 
 `PublicDiscoveryOccurrenceDTO` (and its nested `PublicDiscoverySourceDTO`/
-`PublicDiscoveryLocationDTO`/`PublicDiscoveryHandoffDTO`) is declared in
-`contracts/api.schema.json` with a `forbidden` list covering the private
-field classes from `data-boundaries.md` (ticket/contact email, street
-address, access notes, staff assignment, settlement detail, invitation
-token, OAuth token, member role), and matching TypeScript interfaces exist
-in both `web/src/domain.ts` and `mobile/src/api/types.ts` so
-`scripts/check-contracts.mjs` enforces the same shape on both clients even
-though only the web client renders it in this slice.
+`PublicDiscoveryLocationDTO`/`PublicDiscoveryHandoffDTO`) is generated for
+the web from its Go struct. `privateFields` in
+`backend/internal/app/api_types_test.go` names the private field classes from
+`data-boundaries.md` it must never carry (ticket/contact email, street address,
+access notes, staff assignment, settlement detail, invitation token, OAuth
+token, member role).
 
 ## Testing
 

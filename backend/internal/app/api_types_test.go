@@ -14,9 +14,94 @@ import (
 // name. A nested struct must be listed too. After changing one of them, run
 // make api-types.
 var apiTypes = map[string]any{
-	"EventDTO":              eventDTO{},
-	"PublicEventDTO":        publicEventDTO{},
-	"PublicEventSummaryDTO": publicEventSummaryDTO{},
+	"ATProtoLinkDTO":                atprotoLinkDTO{},
+	"ATProtoLinksDTO":               atprotoLinksResponse{},
+	"ATProtoStartDTO":               atprotoStartResponse{},
+	"AccessComparisonOccurrenceDTO": accessComparisonOccurrenceDTO{},
+	"AccessInformationRevisionDTO":  eventAccessRevisionDTO{},
+	"AccessWorksheetDTO":            eventAccessWorksheetDTO{},
+	"ActInputDTO":                   actInputDTO{},
+	"ActTechSheetDTO":               actTechSheetDTO{},
+	"AnnouncementDTO":               announcementDTO{},
+	"AnnouncementPreviewDTO":        announcementPreviewDTO{},
+	"AvailabilityOptionDTO":         availabilityOption{},
+	"AvailabilityPollDTO":           availabilityPoll{},
+	"AvailabilityResponseDTO":       availabilityResponse{},
+	"BacklinePreviewDTO":            backlinePreviewDTO{},
+	"ChannelBindingDTO":             channelBindingDTO{},
+	"ChannelHandoffDTO":             channelHandoffDTO{},
+	"CommitmentDTO":                 commitmentDTO{},
+	"ContactDTO":                    contactDTO{},
+	"CulturalImportActionDTO":       culturalImportActionDTO{},
+	"CulturalImportCandidateDTO":    culturalImportCandidateDTO{},
+	"CulturalImportMatchDTO":        culturalImportMatchDTO{},
+	"CulturalImportPreviewDTO":      culturalImportPreviewDTO{},
+	"CulturalImportPreviewErrorDTO": culturalImportPreviewErrorDTO{},
+	"CulturalProfileDTO":            culturalProfileDTO{},
+	"CurrentUserDTO":                CurrentUserDTO{},
+	"CurrentWorkspaceDTO":           currentWorkspaceDTO{},
+	"DevEmailOutboxMessageDTO":      emailOutboxDTO{},
+	"DoorLinkCheckInsDTO":           doorLinkCheckIns{},
+	"DoorLinkDTO":                   doorLinkDTO{},
+	"DoorTicketDTO":                 doorTicketDTO{},
+	"EventAccessHistoryDTO":         eventAccessHistoryDTO{},
+	"EventArchiveDTO":               eventArchiveDTO{},
+	"EventArchiveNoteDTO":           eventArchiveNoteDTO{},
+	"EventArchiveParticipantDTO":    eventArchiveParticipantDTO{},
+	"EventArchiveStaffingItemDTO":   eventArchiveStaffingItemDTO{},
+	"EventDTO":                      eventDTO{},
+	"EventFinanceLineDTO":           financeLineDTO{},
+	"EventInputListDTO":             eventInputListDTO{},
+	"EventOccurrenceDTO":            eventOccurrenceDTO{},
+	"EventParticipantDTO":           eventParticipantDTO{},
+	"EventReportDTO":                eventReportDTO{},
+	"EventRoleApplicationDTO":       eventRoleApplicationDTO{},
+	"EventRoleDTO":                  eventRoleDTO{},
+	"EventSettlementAdjustmentDTO":  eventSettlementAdjustmentDTO{},
+	"EventSettlementDTO":            eventSettlementDTO{},
+	"EventSettlementSummaryDTO":     eventSettlementSummaryDTO{},
+	"EventStaffingClaimDTO":         staffingClaimDTO{},
+	"EventStaffingItemDTO":          eventStaffingItemDTO{},
+	"EventTemplateDTO":              eventTemplateDTO{},
+	"InputChannelDTO":               inputChannelDTO{},
+	"InputUseDTO":                   inputUseDTO{},
+	"InvitationCreatedDTO":          invitationCreatedDTO{},
+	"InvitationDTO":                 invitationDTO{},
+	"KorkReceiverPolicy":            korkPolicyBody{},
+	"LifecycleIntentActionDTO":      lifecycleIntentActionDTO{},
+	"LifecycleIntentDTO":            lifecycleIntentDTO{},
+	"LifecycleNoticeDTO":            lifecycleNoticeDTO{},
+	"LifecycleNoticeDeliveryDTO":    lifecycleNoticeDeliveryDTO{},
+	"LifecycleNoticePreviewDTO":     lifecycleNoticePreviewDTO{},
+	"LifecycleNoticeRecipientDTO":   lifecycleNoticeRecipientDTO{},
+	"LifecycleNoticeReviewDTO":      lifecycleNoticeReviewDTO{},
+	"ListmonkBindingDTO":            listmonkBindingDTO{},
+	"MemberAuthorityDTO":            memberAuthorityDTO{},
+	"MemberDTO":                     memberDTO{},
+	"NotificationEventDTO":          notificationEventDTO{},
+	"OccurrenceAccessComparisonDTO": occurrenceAccessComparisonDTO{},
+	"OccurrenceCreditDTO":           occurrenceCreditDTO{},
+	"PaidReservationDTO":            paidReservationResponse{},
+	"ParticipantAssignmentDTO":      participantAssignmentDTO{},
+	"ParticipantCommitmentDTO":      participantCommitmentDTO{},
+	"ParticipantOpenShiftDTO":       participantOpenShiftDTO{},
+	"ParticipantPortalDTO":          participantPortalDTO{},
+	"PublicArchiveItemDTO":          publicArchiveItemDTO{},
+	"PublicDiscoveryHandoffDTO":     discoveryHandoffDTO{},
+	"PublicDiscoveryLocationDTO":    discoveryLocationDTO{},
+	"PublicDiscoveryOccurrenceDTO":  discoveryOccurrenceDTO{},
+	"PublicDiscoverySourceDTO":      discoverySourceDTO{},
+	"PublicEventDTO":                publicEventDTO{},
+	"PublicEventSummaryDTO":         publicEventSummaryDTO{},
+	"ReminderEventDTO":              reminderEventDTO{},
+	"SignupResultDTO":               signupResultDTO{},
+	"TicketDTO":                     ticketDTO{},
+	"TicketReservationDTO":          reservedTicketResponse{},
+	"VenueAccessPlaceDTO":           venueAccessPlaceDTO{},
+	"VenueAccessPlaceIndexDTO":      venueAccessPlaceIndexDTO{},
+	"WorkspaceArchiveSummaryDTO":    workspaceArchiveSummaryDTO{},
+	"WorkspaceDTO":                  workspaceDTO{},
+	"WorkspaceSummaryDTO":           WorkspaceSummaryDTO{},
 }
 
 const apiTypesPath = "../../../web/src/api-types.gen.ts"
@@ -69,6 +154,45 @@ func TestAPITypeRules(t *testing.T) {
 	}
 }
 
+// privateFields must never appear in these responses, whoever adds them.
+var privateFields = map[string][]string{
+	"ActTechSheetDTO":               {"plotObjectKey", "workspaceId", "updatedByPersonId"},
+	"EventInputListDTO":             {"plotObjectKey", "updatedByPersonId"},
+	"EventStaffingItemDTO":          {"ticket", "paymentStatus", "amountCents", "currency", "settlement", "contact"},
+	"ParticipantAssignmentDTO":      {"notes", "assignedApplicationId", "applicantEmail", "message", "ticket", "paymentStatus", "amountCents", "currency", "settlement", "contact"},
+	"ParticipantOpenShiftDTO":       {"notes", "claims", "capacity", "assigneeName", "assignedPersonId", "assignedApplicationId", "personId", "name", "email", "applicantEmail", "applicantName", "message", "ticket", "paymentStatus", "amountCents", "currency", "settlement", "contact"},
+	"EventDTO":                      {"accessInfo", "accessRevisions", "accommodationRequests", "techSheets", "inputList", "monitorNotes", "stagePlotUrl"},
+	"AccessInformationRevisionDTO":  {"requestKey", "requestFingerprint", "recordedByPersonId", "workspaceId"},
+	"AccessWorksheetDTO":            {"streetAddress", "accessNotes", "createdByPersonId"},
+	"VenueAccessPlaceDTO":           {"streetAddress", "accessNotes", "createdByPersonId", "requestKey"},
+	"AccessComparisonOccurrenceDTO": {"createdByPersonId", "publicCid", "publicUri", "description"},
+	"OccurrenceAccessComparisonDTO": {"requestKey", "recordedByPersonId", "accommodationRequests", "streetAddress", "accessNotes"},
+	"LifecycleIntentActionDTO":      {"payload", "idempotencyKey", "leaseToken", "providerReference"},
+	"LifecycleNoticeDTO":            {"providerReference", "providerCredentials", "requestKey", "leaseToken", "idempotencyKey", "ticketCode", "reason", "refundAmount"},
+	"LifecycleNoticePreviewDTO":     {"decisionSnapshot", "reason", "providerReference", "providerCredentials", "requestKey", "ticketCode", "refundAmount"},
+	"LifecycleIntentDTO":            {"decisionSnapshot", "requestKey", "providerCredentials", "recipient", "noticeContent", "refundAmount"},
+	"EventFinanceLineDTO":           {"providerReference", "recipient", "contact", "person", "paymentCredentials"},
+	"PublicEventDTO":                {"workspaceId", "ticketAllocation", "reservedCount", "checkedInCount", "staffingOpenCount", "staffingAssignedCount", "staffingCompletedCount", "staffingCancelledCount", "accessInfo", "accessRevisions", "accommodationRequests"},
+	"PublicArchiveItemDTO":          {"reportId", "settlementId", "ticket", "email", "amountCents", "currency", "participants", "staffingItems", "notes", "incident", "contact", "commitment"},
+	"DoorTicketDTO":                 {"email", "amountCents", "currency", "paymentStatus", "eventId", "ticketUrl"},
+	"PublicDiscoveryOccurrenceDTO":  {"ticketEmail", "contactEmail", "streetAddress", "accessNotes", "staffAssignment", "settlementDetails", "invitationToken", "oauthToken", "memberRole"},
+}
+
+func TestAPITypesOmitPrivateFields(t *testing.T) {
+	for name, private := range privateFields {
+		dto, ok := apiTypes[name]
+		if !ok {
+			t.Errorf("%s is not in apiTypes", name)
+			continue
+		}
+		for _, field := range tsFields(t, reflect.TypeOf(dto)) {
+			if slices.Contains(private, field.name) {
+				t.Errorf("%s exposes private field %s", name, field.name)
+			}
+		}
+	}
+}
+
 func renderAPITypes(t *testing.T) string {
 	t.Helper()
 	names := make([]string, 0, len(apiTypes))
@@ -109,7 +233,7 @@ func (f tsField) String() string {
 
 func tsFields(t *testing.T, structType reflect.Type) []tsField {
 	t.Helper()
-	var fields []tsField
+	var fields, embedded []tsField
 	for i := range structType.NumField() {
 		field := structType.Field(i)
 		tag, tagged := field.Tag.Lookup("json")
@@ -117,7 +241,7 @@ func tsFields(t *testing.T, structType reflect.Type) []tsField {
 			continue
 		}
 		if field.Anonymous && !tagged {
-			fields = append(fields, tsFields(t, field.Type)...)
+			embedded = append(embedded, tsFields(t, field.Type)...)
 			continue
 		}
 		if !field.IsExported() {
@@ -135,6 +259,12 @@ func tsFields(t *testing.T, structType reflect.Type) []tsField {
 		}
 		out.tsType = tsTypeOf(t, fieldType, field.Tag.Get("enum"))
 		fields = append(fields, out)
+	}
+	// The struct's own field replaces an embedded one with the same name.
+	for _, field := range embedded {
+		if !slices.ContainsFunc(fields, func(own tsField) bool { return own.name == field.name }) {
+			fields = append(fields, field)
+		}
 	}
 	return fields
 }

@@ -4008,6 +4008,7 @@ func doJSON(t *testing.T, method string, app *App, cookie *http.Cookie, path str
 	}
 	rec := httptest.NewRecorder()
 	app.Handler().ServeHTTP(rec, req)
+	checkResponseType(t, app, req, rec)
 	if rec.Code != wantStatus {
 		t.Fatalf("%s %s got %d, want %d: %s", method, path, rec.Code, wantStatus, rec.Body.String())
 	}

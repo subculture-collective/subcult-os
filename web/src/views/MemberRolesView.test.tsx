@@ -10,7 +10,7 @@ vi.mock('react', async () => {
 });
 const useState = vi.mocked(React.useState);
 afterEach(() => vi.clearAllMocks());
-const member: MemberDTO = { id: 'membership-a', email: 'synthetic@example.test', displayName: 'Synthetic member', role: 'crew', accessState: 'active' };
+const member: MemberDTO = { id: 'membership-a', personId: 'person-a', email: 'synthetic@example.test', displayName: 'Synthetic member', role: 'crew', accessState: 'active' };
 function render(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}, remaining: unknown[] = []) {
   const workspace: CurrentWorkspaceDTO = { id: 'workspace-a', name: 'Synthetic workspace', role, members: [{ ...member, ...overrides }], invitations: [] };
   const values: unknown[] = [workspace, false, null, {}, null, false, '', ...remaining];
@@ -33,7 +33,7 @@ describe('member role page authority', () => {
     expect(html).toContain('no door or finance permissions');
     expect(html).toContain('Keep at least one active owner');
   });
-  it.each<MemberDTO['accessState']>(['expired', 'revoked', undefined])('does not offer role changes as restoration of %s membership', accessState => {
+  it.each<MemberDTO['accessState']>(['expired', 'revoked', undefined as never])('does not offer role changes as restoration of %s membership', accessState => {
     const html = render('owner', { accessState });
     expect(html).toContain('Synthetic member');
     expect(html).not.toContain('<form');

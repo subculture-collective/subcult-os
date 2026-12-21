@@ -31,7 +31,7 @@ type announcementDTO struct {
 	ID                   string         `json:"id"`
 	Subject              string         `json:"subject"`
 	Body                 string         `json:"body"`
-	Status               string         `json:"status"`
+	Status               string         `json:"status" enum:"draft,scheduled,cancelled,dispatching,dispatched"`
 	ScheduledFor         *string        `json:"scheduledFor,omitempty"`
 	CancelledAt          *string        `json:"cancelledAt,omitempty"`
 	DispatchedAt         *string        `json:"dispatchedAt,omitempty"`
@@ -45,7 +45,7 @@ type announcementDTO struct {
 	ChannelHandoffs []channelHandoffDTO `json:"channelHandoffs"`
 	// DeliveryPath is set at dispatch; ListmonkStatusCounts is the listmonk
 	// half of the ledger (#220): counts only, never an address.
-	DeliveryPath         *string        `json:"deliveryPath,omitempty"`
+	DeliveryPath         *string        `json:"deliveryPath,omitempty" enum:"native,listmonk"`
 	ListmonkStatusCounts map[string]int `json:"listmonkStatusCounts"`
 }
 
@@ -58,7 +58,7 @@ type announcementPreviewDTO struct {
 	// listmonk binding is active (#220), otherwise "native". WithheldCount
 	// counts verified, unwithdrawn grants that path would not use
 	// (suppressed, or not accepted by the binding's consent policy).
-	DeliveryPath       string `json:"deliveryPath"`
+	DeliveryPath       string `json:"deliveryPath" enum:"native,listmonk"`
 	WithheldCount      int    `json:"withheldCount"`
 	ListmonkConfigured bool   `json:"listmonkConfigured"`
 }

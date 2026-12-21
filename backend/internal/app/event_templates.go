@@ -20,7 +20,7 @@ type eventTemplateDTO struct {
 	PublicDescription string `json:"publicDescription"`
 	LocationDisplay   string `json:"locationDisplay"`
 	TicketAllocation  int    `json:"ticketAllocation"`
-	PricingMode       string `json:"pricingMode"`
+	PricingMode       string `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents  int    `json:"ticketPriceCents"`
 	TicketCurrency    string `json:"ticketCurrency"`
 	PrivateNotes      string `json:"privateNotes"`

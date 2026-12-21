@@ -1,20 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, deleteJSON, postJSON } from '../api';
-
-type ATProtoLink = {
-  did: string;
-  handle: string | null;
-  verifiedAt: string;
-};
-
-type ATProtoLinksResponse = {
-  links: ATProtoLink[];
-};
-
-type ATProtoStartResponse = {
-  authorizationUrl: string;
-};
+import type { ATProtoLinkDTO, ATProtoLinksDTO, ATProtoStartDTO } from '../domain';
 
 export function atprotoCallbackNotice(search: string) {
   const status = new URLSearchParams(search).get('atproto');
@@ -26,7 +13,7 @@ export function atprotoCallbackNotice(search: string) {
 
 export function ATProtoIdentityPanel() {
   const [available, setAvailable] = useState<boolean | null>(null);
-  const [links, setLinks] = useState<ATProtoLink[]>([]);
+  const [links, setLinks] = useState<ATProtoLinkDTO[]>([]);
   const [identifier, setIdentifier] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [unlinkingDID, setUnlinkingDID] = useState<string | null>(null);
@@ -36,7 +23,7 @@ export function ATProtoIdentityPanel() {
 
   useEffect(() => {
     let cancelled = false;
-    api<ATProtoLinksResponse>('/api/v1/auth/atproto/links')
+    api<ATProtoLinksDTO>('/api/v1/auth/atproto/links')
       .then((response) => {
         if (!cancelled) {
           setLinks(response.links);
@@ -68,7 +55,7 @@ export function ATProtoIdentityPanel() {
     setError(null);
     setNotice(null);
     try {
-      const response = await postJSON<ATProtoStartResponse>('/api/v1/auth/atproto/start', { identifier: normalized });
+      const response = await postJSON<ATProtoStartDTO>('/api/v1/auth/atproto/start', { identifier: normalized });
       window.location.assign(response.authorizationUrl);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Could not start AT Protocol authorization.');

@@ -60,7 +60,7 @@ type discoveryLocationDTO struct {
 // occurrence. kind "none" always carries a reason and never falls back to
 // routing toward a different event.
 type discoveryHandoffDTO struct {
-	Kind            string  `json:"kind"` // "local" | "none"
+	Kind            string  `json:"kind" enum:"local,none"` // "local" | "none"
 	Reason          string  `json:"reason,omitempty"`
 	EventSlug       *string `json:"eventSlug,omitempty"`
 	ReservationPath *string `json:"reservationPath,omitempty"`
@@ -76,8 +76,8 @@ type discoveryOccurrenceDTO struct {
 	StartsAt         string                `json:"startsAt"`
 	EndsAt           string                `json:"endsAt,omitempty"`
 	Timezone         string                `json:"timezone,omitempty"`
-	Status           string                `json:"status"`           // the record's own lifecycle status
-	ProjectionStatus string                `json:"projectionStatus"` // active | deleted | unavailable
+	Status           string                `json:"status"`                                             // the record's own lifecycle status
+	ProjectionStatus string                `json:"projectionStatus" enum:"active,deleted,unavailable"` // active | deleted | unavailable
 	Location         *discoveryLocationDTO `json:"location,omitempty"`
 	Handoff          discoveryHandoffDTO   `json:"handoff"`
 }

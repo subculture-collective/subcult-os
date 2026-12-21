@@ -44,7 +44,7 @@ type eventStaffingItemDTO struct {
 	ID                      string             `json:"id"`
 	EventID                 string             `json:"eventId"`
 	Title                   string             `json:"title"`
-	Kind                    string             `json:"kind"`
+	Kind                    string             `json:"kind" enum:"task,shift"`
 	Notes                   string             `json:"notes"`
 	ParticipantRequirements string             `json:"participantRequirements"`
 	StartsAt                *string            `json:"startsAt,omitempty"`
@@ -52,7 +52,7 @@ type eventStaffingItemDTO struct {
 	AssignedPersonID        *string            `json:"assignedPersonId,omitempty"`
 	AssignedApplicationID   *string            `json:"assignedApplicationId,omitempty"`
 	AssigneeName            *string            `json:"assigneeName,omitempty"`
-	Status                  string             `json:"status"`
+	Status                  string             `json:"status" enum:"open,assigned,completed,cancelled"`
 	CreatedAt               string             `json:"createdAt"`
 	UpdatedAt               string             `json:"updatedAt"`
 	CompletedAt             *string            `json:"completedAt,omitempty"`

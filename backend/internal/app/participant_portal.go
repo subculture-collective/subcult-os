@@ -22,10 +22,10 @@ type participantAssignmentDTO struct {
 	EventTitle              string  `json:"eventTitle"`
 	StaffingItemID          string  `json:"staffingItemId"`
 	Title                   string  `json:"title"`
-	Kind                    string  `json:"kind"`
+	Kind                    string  `json:"kind" enum:"task,shift"`
 	StartsAt                *string `json:"startsAt,omitempty"`
 	EndsAt                  *string `json:"endsAt,omitempty"`
-	Status                  string  `json:"status"`
+	Status                  string  `json:"status" enum:"open,assigned,completed"`
 	ParticipantRequirements string  `json:"participantRequirements"`
 
 	// Calendar export fields. Unexported fields are never in the JSON body.
@@ -41,7 +41,7 @@ type participantCommitmentDTO struct {
 	EventTitle string  `json:"eventTitle"`
 	Title      string  `json:"title"`
 	DueAt      *string `json:"dueAt,omitempty"`
-	Status     string  `json:"status"`
+	Status     string  `json:"status" enum:"open,done,cancelled"`
 }
 
 type participantPortalLoad struct {

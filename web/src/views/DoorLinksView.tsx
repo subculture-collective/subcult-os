@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, deleteJSON, postJSON } from '../api';
+import type { DoorLinkDTO } from '../domain';
 import { DoorView } from './DoorView';
-
-interface DoorLink {
-  id: string; label: string; validFrom: string; validUntil: string;
-  revokedAt: string | null; checkedInCount: number;
-}
 
 export function DoorLinkView({ eventId }: { eventId: string }) {
   const token = typeof window === 'undefined' ? '' : window.location.hash?.slice(1) ?? '';
@@ -21,7 +17,7 @@ export function DoorLinkView({ eventId }: { eventId: string }) {
 }
 
 export function DoorLinksView({ eventId }: { eventId: string }) {
-  const [links, setLinks] = useState<DoorLink[]>([]);
+  const [links, setLinks] = useState<DoorLinkDTO[]>([]);
   const [label, setLabel] = useState('');
   const [from, setFrom] = useState('');
   const [until, setUntil] = useState('');
@@ -32,7 +28,7 @@ export function DoorLinksView({ eventId }: { eventId: string }) {
   const path = `/api/events/${eventId}/door-links`;
   useEffect(() => {
     let active = true;
-    api<DoorLink[]>(path).then((rows) => { if (active) { setLinks(rows); setReady(true); } }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Unable to load door links'); });
+    api<DoorLinkDTO[]>(path).then((rows) => { if (active) { setLinks(rows); setReady(true); } }).catch((err) => { if (active) setError(err instanceof Error ? err.message : 'Unable to load door links'); });
     return () => { active = false; };
   }, [path]);
   async function create(event: FormEvent) {
@@ -40,13 +36,13 @@ export function DoorLinksView({ eventId }: { eventId: string }) {
     try {
       const created = await postJSON<{ url: string }>(path, { label, validFrom: new Date(from).toISOString(), validUntil: new Date(until).toISOString() });
       setSharedUrl(created.url); setLabel('');
-      setLinks(await api<DoorLink[]>(path));
+      setLinks(await api<DoorLinkDTO[]>(path));
     } catch (err) { setError(err instanceof Error ? err.message : 'Unable to create door link'); }
     finally { setBusy(false); }
   }
   async function revoke(id: string) {
     setBusy(true); setError(null); setSharedUrl('');
-    try { await deleteJSON(`${path}/${id}`); setLinks(await api<DoorLink[]>(path)); }
+    try { await deleteJSON(`${path}/${id}`); setLinks(await api<DoorLinkDTO[]>(path)); }
     catch (err) { setError(err instanceof Error ? err.message : 'Unable to revoke door link'); }
     finally { setBusy(false); }
   }

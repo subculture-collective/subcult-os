@@ -1,9 +1,8 @@
 import { FormEvent, useEffect, useMemo, useRef, useState } from 'react';
 import { api, ApiError, postJSON } from '../api';
-import type { CulturalImportActionDTO, CulturalImportPreviewDTO, EventDTO } from '../domain';
+import type { CulturalImportActionDTO, CulturalImportPreviewDTO, EventDTO, EventOccurrenceDTO } from '../domain';
 
 const selectableFields = ['name', 'description', 'startsAt', 'endsAt', 'timezone', 'status'] as const;
-type Occurrence = { id: string; name: string; description: string; startsAt: string; endsAt?: string; timezone?: string; status: string; updatedAt: string; publicCid?: string };
 
 function message(error: unknown) { return error instanceof ApiError ? error.message : 'The import action could not be completed.'; }
 
@@ -15,7 +14,7 @@ export function ImportView({ workspaceId }: { workspaceId: string }) {
   const [preview, setPreview] = useState<CulturalImportPreviewDTO | null>(null);
 	const [savedPreviewId, setSavedPreviewId] = useState('');
 	const [actions, setActions] = useState<CulturalImportActionDTO[]>([]);
-	const [occurrences, setOccurrences] = useState<Occurrence[]>([]);
+	const [occurrences, setOccurrences] = useState<EventOccurrenceDTO[]>([]);
 	const generation = useRef(0);
   const currentWorkspace = useRef(workspaceId);
   if (currentWorkspace.current !== workspaceId) { currentWorkspace.current = workspaceId; generation.current += 1; }
@@ -53,7 +52,7 @@ export function ImportView({ workspaceId }: { workspaceId: string }) {
   useEffect(() => {
     let active = true;
     setOccurrences([]); setOccurrenceId('');
-    if (eventId) void api<Occurrence[]>(`/api/events/${eventId}/occurrences`)
+    if (eventId) void api<EventOccurrenceDTO[]>(`/api/events/${eventId}/occurrences`)
       .then((next) => { if (active) setOccurrences(next); })
       .catch((error) => { if (active) fail(error); });
     return () => { active = false; };
@@ -104,7 +103,7 @@ export function ImportView({ workspaceId }: { workspaceId: string }) {
     if (!candidate) return '';
     return field === 'name' ? candidate.title : candidate[field as 'description' | 'startsAt' | 'endsAt' | 'timezone' | 'status'] ?? '';
   }
-  function prior(field: string) { return mode === 'create' ? 'New occurrence' : currentOccurrence?.[field as keyof Occurrence] ?? 'Empty'; }
+  function prior(field: string) { return mode === 'create' ? 'New occurrence' : currentOccurrence?.[field as typeof selectableFields[number]] ?? 'Empty'; }
 
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-10 text-fg-primary">
     <header className="rounded-panel border border-stroke-subtle bg-surface-panel p-6"><a className="text-sm text-fg-secondary underline underline-offset-4" href={`/workspace?workspaceId=${workspaceId}`}>Back to workspace</a><p className="mt-5 text-xs uppercase tracking-[0.2em] text-fg-muted">Cultural imports</p><h1 className="mt-2 text-3xl font-bold">Review before changing canonical records</h1><p className="mt-2 max-w-2xl text-fg-secondary">A match is only a hint. Choose the existing event and, for a correction, the exact occurrence yourself.</p></header>

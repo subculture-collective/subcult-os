@@ -60,7 +60,7 @@ type eventArchiveDTO struct {
 	ReportID      string                        `json:"reportId"`
 	SettlementID  string                        `json:"settlementId"`
 	SeededEventID *string                       `json:"seededEventId,omitempty"`
-	Status        string                        `json:"status"`
+	Status        string                        `json:"status" enum:"private"`
 	NoteCount     int                           `json:"noteCount"`
 	Participants  []eventArchiveParticipantDTO  `json:"participants"`
 	StaffingItems []eventArchiveStaffingItemDTO `json:"staffingItems"`
@@ -75,7 +75,7 @@ type eventArchiveParticipantDTO struct {
 	SourceApplicationID string `json:"sourceApplicationId"`
 	RoleName            string `json:"roleName"`
 	ParticipantName     string `json:"participantName"`
-	Status              string `json:"status"`
+	Status              string `json:"status" enum:"accepted,confirmed"`
 	CreatedAt           string `json:"createdAt"`
 }
 
@@ -84,8 +84,8 @@ type eventArchiveStaffingItemDTO struct {
 	ArchiveID            string  `json:"archiveId"`
 	SourceStaffingItemID string  `json:"sourceStaffingItemId"`
 	Title                string  `json:"title"`
-	Kind                 string  `json:"kind"`
-	Status               string  `json:"status"`
+	Kind                 string  `json:"kind" enum:"task,shift"`
+	Status               string  `json:"status" enum:"open,assigned,completed,cancelled"`
 	AssigneeName         *string `json:"assigneeName,omitempty"`
 	CreatedAt            string  `json:"createdAt"`
 }
@@ -140,7 +140,7 @@ type eventSettlementDTO struct {
 	ReservedCount         int                            `json:"reservedCount"`
 	AdjustmentTotalCents  int                            `json:"adjustmentTotalCents"`
 	NetTotalCents         int                            `json:"netTotalCents"`
-	Status                string                         `json:"status"`
+	Status                string                         `json:"status" enum:"open,finalized"`
 	GeneratedAt           string                         `json:"generatedAt"`
 	FinalizedAt           *string                        `json:"finalizedAt,omitempty"`
 	FinalizedByPersonID   *string                        `json:"finalizedByPersonId,omitempty"`

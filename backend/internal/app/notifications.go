@@ -20,7 +20,7 @@ type notificationEventDTO struct {
 	RelatedID        *string `json:"relatedId,omitempty"`
 	Subject          string  `json:"subject"`
 	Preview          string  `json:"preview"`
-	Status           string  `json:"status"`
+	Status           string  `json:"status" enum:"queued"`
 	CreatedAt        string  `json:"createdAt"`
 }
 

@@ -105,7 +105,7 @@ type CurrentUserDTO struct {
 type WorkspaceSummaryDTO struct {
 	ID   string `json:"id"`
 	Name string `json:"name"`
-	Role string `json:"role"`
+	Role string `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 }
 
 type sessionTokens struct {

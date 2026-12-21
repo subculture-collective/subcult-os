@@ -60,7 +60,7 @@ type eventRoleApplicationDTO struct {
 	ApplicantName      string  `json:"applicantName"`
 	ApplicantEmail     string  `json:"applicantEmail"`
 	Message            string  `json:"message"`
-	Status             string  `json:"status"`
+	Status             string  `json:"status" enum:"submitted,under_review,accepted,waitlisted,rejected,withdrawn,confirmed"`
 	ReviewedByPersonID *string `json:"reviewedByPersonId,omitempty"`
 	ReviewedAt         *string `json:"reviewedAt,omitempty"`
 	CreatedAt          string  `json:"createdAt"`
@@ -76,7 +76,7 @@ type eventParticipantDTO struct {
 	RoleName       string `json:"roleName"`
 	ApplicantName  string `json:"applicantName"`
 	ApplicantEmail string `json:"applicantEmail"`
-	Status         string `json:"status"`
+	Status         string `json:"status" enum:"accepted,confirmed"`
 	UpdatedAt      string `json:"updatedAt"`
 }
 

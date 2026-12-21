@@ -1,12 +1,12 @@
 import { renderToStaticMarkup } from 'react-dom/server';
 import { describe, expect, it } from 'vitest';
-import type { EventAccessRevisionDTO, OccurrenceAccessComparisonDTO, VenueAccessRevisionDTO } from '../domain';
+import type { AccessInformationRevisionDTO, OccurrenceAccessComparisonDTO } from '../domain';
 import { accessTopics, unknownAccessEntry } from '../modules/eventAccess/eventAccessModel';
 import { AccessComparisonResult } from './OccurrenceAccessComparison';
 
 function fixture(): OccurrenceAccessComparisonDTO {
- const eventEntries: EventAccessRevisionDTO[] = accessTopics.map(({ topic }) => ({ ...unknownAccessEntry(topic), scope: 'event', sourceKind: 'unknown' }));
- const venueEntries: VenueAccessRevisionDTO[] = accessTopics.map(({ topic }) => ({ ...unknownAccessEntry(topic, 'venue'), scope: 'venue', sourceKind: 'unknown' }));
+ const eventEntries: AccessInformationRevisionDTO[] = accessTopics.map(({ topic }) => ({ ...unknownAccessEntry(topic), scope: 'event', sourceKind: 'unknown' }));
+ const venueEntries: AccessInformationRevisionDTO[] = accessTopics.map(({ topic }) => ({ ...unknownAccessEntry(topic, 'venue'), scope: 'venue', sourceKind: 'unknown' }));
  return { eventId:'event',workspaceId:'workspace',evaluatedAt:'2026-10-01T00:00:00Z',occurrence:{id:'occurrence',name:'Synthetic occurrence',startsAt:'2026-12-01T12:00:00Z',status:'scheduled',updatedAt:'2026-09-30T00:00:00Z',placeId:'venue'},event:{eventId:'event',evaluatedAt:'2026-10-01T00:00:00Z',entries:eventEntries},venue:{placeId:'venue',placeName:'Synthetic venue',evaluatedAt:'2026-10-01T00:00:00Z',entries:venueEntries} };
 }
 describe('occurrence access comparison',()=>{

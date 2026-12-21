@@ -13,7 +13,7 @@ type accessComparisonOccurrenceDTO struct {
 	ID        string  `json:"id"`
 	Name      string  `json:"name"`
 	StartsAt  string  `json:"startsAt"`
-	Status    string  `json:"status"`
+	Status    string  `json:"status" enum:"scheduled,rescheduled,postponed,cancelled"`
 	UpdatedAt string  `json:"updatedAt"`
 	PlaceID   *string `json:"placeId,omitempty"`
 }

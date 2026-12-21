@@ -17,13 +17,13 @@ type reminderEventDTO struct {
 	ID                  string  `json:"id"`
 	WorkspaceID         string  `json:"workspaceId"`
 	EventID             *string `json:"eventId,omitempty"`
-	SourceType          string  `json:"sourceType"`
+	SourceType          string  `json:"sourceType" enum:"commitment,staffing"`
 	SourceID            string  `json:"sourceId"`
-	ReminderType        string  `json:"reminderType"`
+	ReminderType        string  `json:"reminderType" enum:"commitment.due,staffing.upcoming,staffing.unassigned"`
 	RecipientEmail      string  `json:"recipientEmail"`
 	DueAt               string  `json:"dueAt"`
 	NotificationEventID *string `json:"notificationEventId,omitempty"`
-	Status              string  `json:"status"`
+	Status              string  `json:"status" enum:"queued"`
 	Subject             string  `json:"subject"`
 	Preview             string  `json:"preview"`
 	CreatedAt           string  `json:"createdAt"`

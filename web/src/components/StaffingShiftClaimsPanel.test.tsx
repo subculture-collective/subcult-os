@@ -41,7 +41,7 @@ describe('staffing shift places', () => {
 	});
 
 	it('requires times before self-claim and disables adding to a full shift', () => {
-		const html = render({ startsAt: null, endsAt: null, claimsOpen: false, filledCount: 3 });
+		const html = render({ startsAt: undefined, endsAt: undefined, claimsOpen: false, filledCount: 3 });
 		expect(html).toContain('Add a start and end time before opening this shift to self-claim.');
 		expect(html).toContain('disabled="" name="claimsOpen"');
 		expect(html).toMatch(/<button[^>]*type="submit"[^>]*disabled=""[^>]*>Add to shift<\/button>/);

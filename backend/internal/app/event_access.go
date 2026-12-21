@@ -23,14 +23,14 @@ var accessTopics = []string{"entry", "bathrooms", "seating", "sensory", "transit
 type eventAccessRevisionDTO struct {
 	EvaluatedAt      string  `json:"evaluatedAt"`
 	ID               string  `json:"id,omitempty"`
-	Topic            string  `json:"topic"`
-	Scope            string  `json:"scope"`
+	Topic            string  `json:"topic" enum:"entry,bathrooms,seating,sensory,transit,contact"`
+	Scope            string  `json:"scope" enum:"event,venue"`
 	Revision         int     `json:"revision"`
-	Value            string  `json:"value"`
-	EffectiveValue   string  `json:"effectiveValue"`
+	Value            string  `json:"value" enum:"unknown,yes,no,available,limited,not_available,known"`
+	EffectiveValue   string  `json:"effectiveValue" enum:"unknown,yes,no,available,limited,not_available,known"`
 	NeedsReview      bool    `json:"needsReview"`
 	Details          string  `json:"details"`
-	SourceKind       string  `json:"sourceKind"`
+	SourceKind       string  `json:"sourceKind" enum:"unknown,organizer_assertion,event_observation,venue_observation,external_reference"`
 	SourceReference  string  `json:"sourceReference"`
 	ReviewedAt       *string `json:"reviewedAt,omitempty"`
 	ExpiresAt        *string `json:"expiresAt,omitempty"`
@@ -45,7 +45,7 @@ type eventAccessWorksheetDTO struct {
 	Entries     []eventAccessRevisionDTO `json:"entries"`
 }
 type eventAccessHistoryDTO struct {
-	Topic      string                   `json:"topic"`
+	Topic      string                   `json:"topic" enum:"entry,bathrooms,seating,sensory,transit,contact"`
 	Revisions  []eventAccessRevisionDTO `json:"revisions"`
 	NextBefore *int                     `json:"nextBefore,omitempty"`
 }

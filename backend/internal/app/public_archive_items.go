@@ -17,15 +17,15 @@ type publicArchiveItemDTO struct {
 	ID                string  `json:"id"`
 	EventID           string  `json:"eventId"`
 	ReplacesItemID    *string `json:"replacesItemId,omitempty"`
-	Kind              string  `json:"kind"`
+	Kind              string  `json:"kind" enum:"credit,link"`
 	Title             string  `json:"title"`
 	AttributionName   string  `json:"attributionName"`
 	AttributionURL    *string `json:"attributionUrl,omitempty"`
 	ExternalURL       *string `json:"externalUrl,omitempty"`
-	IntendedUse       string  `json:"intendedUse"`
-	RightsAssertion   string  `json:"rightsAssertion"`
+	IntendedUse       string  `json:"intendedUse" enum:"link_only,display_credit"`
+	RightsAssertion   string  `json:"rightsAssertion" enum:"owned,licensed,permission_asserted,public_domain"`
 	EvidenceReference string  `json:"evidenceReference"`
-	Status            string  `json:"status"`
+	Status            string  `json:"status" enum:"approved,corrected,unavailable"`
 	UnavailableReason string  `json:"unavailableReason"`
 	ApprovedAt        string  `json:"approvedAt"`
 	CreatedAt         string  `json:"createdAt"`
