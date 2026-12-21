@@ -821,7 +821,7 @@ export interface ParticipantPortalDTO {
 
 export interface PaymentProblemDTO {
   id: string;
-  reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending';
+  reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending' | 'paid_after_release';
   receivedAt: string;
   amountReceivedCents: number | null;
   currency: string | null;

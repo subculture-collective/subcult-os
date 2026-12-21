@@ -21,6 +21,7 @@ const reasons: Record<PaymentProblemDTO['reason'], string> = {
   currency_mismatch: 'The payment was made in a different currency from the ticket price.',
   payment_tuple_mismatch: 'A checkout expired with a different amount or currency from the ticket price.',
   ticket_not_pending: 'The ticket was no longer waiting for this payment.',
+  paid_after_release: 'The payment arrived after the ticket had been released, so the guest has no ticket.',
 };
 const ticketStates: Record<NonNullable<PaymentProblemDTO['ticket']>['paymentStatus'], string> = {
   free: 'free ticket', pending: 'waiting for payment', paid: 'paid', cancelled: 'cancelled',

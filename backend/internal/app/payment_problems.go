@@ -14,7 +14,7 @@ import (
 type paymentProblemDTO struct {
 	// ID is the provider's own event ID, which finds the payment in Stripe.
 	ID         string `json:"id"`
-	Reason     string `json:"reason" enum:"missing_ticket_or_session,invalid_ticket,unknown_ticket,invalid_attempt,missing_attempt,unknown_attempt,attempt_mismatch,session_mismatch,event_closed,payment_not_paid,amount_mismatch,currency_mismatch,payment_tuple_mismatch,ticket_not_pending"`
+	Reason     string `json:"reason" enum:"missing_ticket_or_session,invalid_ticket,unknown_ticket,invalid_attempt,missing_attempt,unknown_attempt,attempt_mismatch,session_mismatch,event_closed,payment_not_paid,amount_mismatch,currency_mismatch,payment_tuple_mismatch,ticket_not_pending,paid_after_release"`
 	ReceivedAt string `json:"receivedAt"`
 	// AmountReceivedCents is null when the provider did not report a payment.
 	AmountReceivedCents *int64                   `json:"amountReceivedCents"`

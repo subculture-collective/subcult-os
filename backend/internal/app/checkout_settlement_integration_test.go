@@ -1,0 +1,211 @@
+package app
+
+import (
+	"context"
+	"errors"
+	"net/http"
+	"testing"
+
+	"github.com/stripe/stripe-go/v85"
+)
+
+// settlingProvider plays a provider that remembers requests by idempotency key.
+type settlingProvider struct {
+	outage, dropReply, tooLate, paid bool
+	sessions                         map[string]checkoutSessionRequest
+	t                                *testing.T
+	ended                            int
+}
+
+func (p *settlingProvider) id(request checkoutSessionRequest) string {
+	return "cs_" + request.CheckoutAttemptID
+}
+
+func (p *settlingProvider) CreateCheckoutSession(_ context.Context, request checkoutSessionRequest) (checkoutSessionResponse, error) {
+	if p.outage {
+		return checkoutSessionResponse{}, errors.New("outage")
+	}
+	earlier, repeated := p.sessions[request.ProviderIdempotencyKey]
+	if repeated && earlier != request {
+		p.t.Errorf("repeated request differs:\n%+v\n%+v", earlier, request)
+	}
+	if !repeated {
+		if p.tooLate {
+			return checkoutSessionResponse{}, errCheckoutNeverCreated
+		}
+		p.sessions[request.ProviderIdempotencyKey] = request
+	}
+	if p.dropReply {
+		return checkoutSessionResponse{}, errors.New("reply lost")
+	}
+	return checkoutSessionResponse{ID: p.id(request), URL: "https://checkout.example/" + request.CheckoutAttemptID}, nil
+}
+
+func (p *settlingProvider) EndCheckoutSession(_ context.Context, sessionID string) (checkoutOutcome, error) {
+	if p.outage {
+		return checkoutOutcome{}, errors.New("outage")
+	}
+	p.ended++
+	for _, request := range p.sessions {
+		if p.id(request) == sessionID {
+			status := stripe.CheckoutSessionPaymentStatusUnpaid
+			if p.paid {
+				status = stripe.CheckoutSessionPaymentStatusPaid
+			}
+			return checkoutOutcome{Paid: p.paid, Session: stripe.CheckoutSession{ID: sessionID, PaymentStatus: status, AmountTotal: int64(request.AmountCents), Currency: stripe.Currency(request.Currency),
+				Metadata: map[string]string{"ticket_id": request.TicketID, "event_id": request.EventID, "checkout_attempt_id": request.CheckoutAttemptID}}}, nil
+		}
+	}
+	return checkoutOutcome{}, errors.New("no such checkout")
+}
+
+type settlementFixture struct {
+	lifecycleFixture
+	t        *testing.T
+	provider *settlingProvider
+	eventID  string
+	slug     string
+}
+
+func newSettlementFixture(t *testing.T) settlementFixture {
+	fx := newLifecycleFixture(t)
+	event := createEventWithPricing(t, fx, "Holds", 1, "fixed", 1500, "usd")
+	eventID := mustString(t, event, "id")
+	published := mustObject(t, postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/publish", nil, http.StatusOK).JSON)
+	provider := &settlingProvider{t: t, sessions: map[string]checkoutSessionRequest{}}
+	fx.app.payments = provider
+	return settlementFixture{fx, t, provider, eventID, mustString(t, published, "publicSlug")}
+}
+
+func (s settlementFixture) buy(want int) {
+	s.t.Helper()
+	postJSON(s.t, s.app, nil, "/api/public/events/"+s.slug+"/paid-reservations", map[string]any{"email": s.email("guest")}, want)
+}
+
+// later makes the attempts look old, and their hold over when ended is set.
+func (s settlementFixture) later(ended bool) {
+	s.t.Helper()
+	// The stored request is left as sent: only the clock moves.
+	if _, err := s.app.db.Exec(s.t.Context(), `
+		update payment_checkout_attempts set updated_at = now() - interval '10 minutes',
+		  hold_expires_at = case when $2 then now() - interval '1 second' else hold_expires_at end
+		where ticket_id in (select id from tickets where event_id = $1)
+	`, s.eventID, ended); err != nil {
+		s.t.Fatal(err)
+	}
+	if err := s.app.settleDueCheckouts(s.t.Context()); err != nil {
+		s.t.Fatal(err)
+	}
+}
+
+func (s settlementFixture) expect(ticket, attempt string) {
+	s.t.Helper()
+	var gotTicket, gotAttempt string
+	var request *string
+	if err := s.app.db.QueryRow(s.t.Context(), `
+		select t.payment_status, a.status, a.provider_request::text from tickets t join payment_checkout_attempts a on a.ticket_id = t.id
+		where t.event_id = $1 order by a.created_at limit 1
+	`, s.eventID).Scan(&gotTicket, &gotAttempt, &request); err != nil {
+		s.t.Fatal(err)
+	}
+	if gotTicket != ticket || gotAttempt != attempt {
+		s.t.Fatalf("ticket is %s and attempt %s, want %s and %s", gotTicket, gotAttempt, ticket, attempt)
+	}
+	if ended := attempt == "expired" || attempt == "fulfilled"; ended != (request == nil) {
+		s.t.Fatalf("stored request kept=%v for a %s attempt", request != nil, attempt)
+	}
+}
+
+func (s settlementFixture) problems() []any {
+	s.t.Helper()
+	return getJSON(s.t, s.app, s.ownerCookie, "/api/events/"+s.eventID+"/payment-problems", http.StatusOK).JSON.([]any)
+}
+
+func TestCheckoutHoldEndsAfterProviderOutage(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.provider.outage = true
+	s.buy(http.StatusBadGateway)
+	s.buy(http.StatusConflict) // The event looks full.
+	s.later(true)
+	s.expect("pending", "unknown") // Without an answer the ticket stays held.
+
+	s.provider.outage, s.provider.tooLate = false, true
+	s.later(true)
+	s.expect("cancelled", "expired")
+
+	s.provider.tooLate = false
+	s.buy(http.StatusOK) // The place is free again.
+}
+
+func TestUnclearCheckoutIsFoundAndCanStillBePaid(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.provider.dropReply = true
+	s.buy(http.StatusBadGateway)
+	s.provider.dropReply = false
+	s.later(false)
+	s.expect("pending", "ready")
+	if s.provider.ended != 0 {
+		t.Fatal("ended a checkout before its hold was over")
+	}
+	s.provider.paid = true
+	s.later(true)
+	s.expect("paid", "fulfilled")
+	if len(s.provider.sessions) != 1 || len(s.problems()) != 0 {
+		t.Fatalf("sessions=%d problems=%v", len(s.provider.sessions), s.problems())
+	}
+}
+
+func TestUnpaidCheckoutFreesItsPlaceAndLatePaymentIsShown(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.buy(http.StatusOK)
+	s.later(false)
+	s.expect("pending", "ready")
+	s.later(true)
+	s.expect("cancelled", "expired")
+	for _, request := range s.provider.sessions {
+		event := checkoutAttemptEvent(t, testStripeEventID(t, "evt_late"), s.provider.id(request), request.TicketID, request.EventID, request.CheckoutAttemptID)
+		if err := s.app.processStripeWebhookEvent(t.Context(), event); err != nil {
+			t.Fatal(err)
+		}
+	}
+	s.expect("cancelled", "expired")
+	problems := s.problems()
+	if len(problems) != 1 || mustObject(t, problems[0])["reason"] != "paid_after_release" || mustObject(t, problems[0])["amountReceivedCents"] != float64(1500) {
+		t.Fatalf("problems=%v", problems)
+	}
+}
+
+func TestLatePaymentForAReleasedUnknownCheckoutIsShown(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.provider.dropReply = true
+	s.buy(http.StatusBadGateway)
+	var request checkoutSessionRequest
+	for _, request = range s.provider.sessions {
+	}
+	// The provider has forgotten the request by the time it is settled.
+	s.provider.sessions, s.provider.tooLate = map[string]checkoutSessionRequest{}, true
+	s.later(true)
+	s.expect("cancelled", "expired")
+	if err := s.app.processStripeWebhookEvent(t.Context(), checkoutAttemptEvent(t, testStripeEventID(t, "evt_forgotten"), s.provider.id(request), request.TicketID, request.EventID, request.CheckoutAttemptID)); err != nil {
+		t.Fatal(err)
+	}
+	s.expect("cancelled", "expired")
+	if problems := s.problems(); len(problems) != 1 {
+		t.Fatalf("problems=%v", problems)
+	}
+}
+
+func TestSettledPaymentProblemIsNotRepeated(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.buy(http.StatusOK)
+	if _, err := s.app.db.Exec(t.Context(), `update tickets set amount_cents = 9 where event_id = $1`, s.eventID); err != nil {
+		t.Fatal(err)
+	}
+	s.provider.paid = true
+	s.later(true)
+	s.later(true)
+	s.expect("pending", "ready") // Money was received, so a person decides.
+	if s.provider.ended != 1 || len(s.problems()) != 1 {
+		t.Fatalf("ended=%d problems=%v", s.provider.ended, s.problems())
+	}
+}

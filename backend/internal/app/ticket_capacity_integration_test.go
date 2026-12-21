@@ -106,6 +106,7 @@ func TestTicketReservationsDoNotOverbookWhenRequestsQueueOnTheSameEvent(t *testi
 }
 
 type capacityPaymentProvider struct {
+	paymentProvider
 	mu   sync.Mutex
 	next int
 }
