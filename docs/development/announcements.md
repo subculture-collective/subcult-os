@@ -135,6 +135,13 @@ inside its own transaction:
    `status = dispatched`, `dispatched_at = now()`, all in the same
    transaction, then commit.
 
+If one announcement fails, its transaction rolls back, so none of its
+recipients are enqueued. It stays `scheduled`, the batch goes on with the
+other due announcements, and the next batch (30 seconds later with `-watch`)
+tries it again. The batch output counts it in `failed` and names the step in
+`lastFailure`. Operators see it as "Overdue, not sent" once its time is two
+minutes past. A lost database still stops the whole batch.
+
 Actual provider sending stays entirely with the existing
 `processEmailDeliveries` worker (`-send`): dispatch only enqueues rows.
 Enqueued rows start `held` when `MAIL_DELIVERY_ENABLED` is false (the

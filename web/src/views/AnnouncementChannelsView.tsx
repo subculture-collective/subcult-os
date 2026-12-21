@@ -4,6 +4,7 @@ import { BacklineHandoffPanel } from '../components/BacklineHandoffPanel';
 import { ListmonkRelayPanel } from '../components/ListmonkRelayPanel';
 import type { AnnouncementDTO, AnnouncementPreviewDTO, BacklinePreviewDTO, ChannelBindingDTO, ChannelHandoffDTO, ListmonkBindingDTO, ListmonkBindingInput } from '../domain';
 import { latestRequest } from '../modules/announcements/backlineHandoff';
+import { announcementStatusLabel, isOverdue } from '../modules/announcements/announcementStatus';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 
@@ -146,8 +147,9 @@ export function AnnouncementChannelsView({ workspaceId }: { workspaceId: string 
         <label className="block" htmlFor="announcement-select">Choose an announcement</label>
         <select id="announcement-select" className="field py-3" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
           <option value="">Select…</option>
-          {announcements.map((announcement) => <option key={announcement.id} value={announcement.id}>{announcement.subject} ({announcement.status})</option>)}
+          {announcements.map((announcement) => <option key={announcement.id} value={announcement.id}>{announcement.subject} ({announcementStatusLabel(announcement)})</option>)}
         </select>
+        {selected && isOverdue(selected) && <Notice tone="warning">This announcement was due {new Date(selected.scheduledFor ?? '').toLocaleString()} and has not gone out. Subcult OS keeps trying.</Notice>}
       </>}
     </section>
 
