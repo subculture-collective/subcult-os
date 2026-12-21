@@ -25,7 +25,7 @@ export function WorkspaceContactsPanel({ workspaceId, canManage, notices, childr
   const [editingId, setEditingId] = useState<string | null>(null);
   const contactsUrl = `/api/workspaces/${workspaceId}/contacts`;
 
-  if (!contacts) return loading ? <PanelLoading title="Contacts" /> : null;
+  if (!contacts) return loading ? <PanelLoading title="Contacts" /> : <>{children}</>;
 
   function resetEditor() {
     setEditingId(null);

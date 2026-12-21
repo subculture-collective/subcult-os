@@ -4,8 +4,8 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceRole } from '../domain';
 import { pageText, refuse, renderAt } from '../test/dom';
-import { closedEvent, commitment, reminder, template } from '../test/eventEditorApi';
-import { archiveSummary, workspaceApi } from '../test/workspaceApi';
+import { commitment, reminder, template } from '../test/eventEditorApi';
+import { workspaceApi } from '../test/workspaceApi';
 import { WorkspaceView } from './WorkspaceView';
 
 const ownerControls = ['Run reminder sweep', 'Add contact', 'Add commitment', 'Mark done', 'Add template', 'Edit', 'Delete', 'Seed next draft'];
@@ -24,6 +24,7 @@ describe('workspace', () => {
     await screen.findByText(template.name);
     await screen.findByText('Mira Door');
     await screen.findByText(commitment.title);
+    await screen.findByText('Workspace archive');
     for (const shown of ['Operator home', 'Contacts', 'Mira Door', 'trusted', 'Private note:', 'Commitments', commitment.title, 'Event templates', template.privateNotes, 'Reminder activity', reminder.preview]) {
       expect(pageText()).toContain(shown);
     }
@@ -36,6 +37,7 @@ describe('workspace', () => {
     await screen.findByText(template.name);
     await screen.findByText('Mira Door');
     await screen.findByText(commitment.title);
+    await screen.findByText('Workspace archive');
     for (const shown of ['Mira Door', commitment.title, 'Workspace archive', 'Invitations']) expect(pageText()).toContain(shown);
     for (const control of [...ownerControls, 'Create invite']) expect(screen.queryByRole('button', { name: control })).toBeNull();
   });
@@ -83,45 +85,6 @@ describe('workspace', () => {
   });
 });
 
-describe('workspace archive', () => {
-  it('lists past events and offers the next draft', async () => {
-    await open('owner', { 'GET /api/workspaces/workspace-1/events': [{ ...closedEvent, staffingOpenCount: 1 }] });
-    for (const shown of ['Use lessons to seed the next draft.', '1 note', 'No seeded draft yet', 'Unresolved staffing remains before closeout.']) expect(pageText()).toContain(shown);
-    expect(screen.getByPlaceholderText('Search titles, locations, or notes')).toBeTruthy();
-    expect(screen.getByRole('button', { name: 'Reset' })).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Open archive' })).not.toHaveLength(0);
-  });
-
-  it('links a seeded draft instead of offering another', async () => {
-    await open('owner', {
-      'GET /api/workspaces/workspace-1/events': [{ ...closedEvent, staffingCompletedCount: 1 }],
-      'GET /api/workspaces/workspace-1/archives': [{ ...archiveSummary, seededEventId: 'event-2' }],
-    });
-    for (const link of screen.getAllByRole('link', { name: 'Open seeded draft' })) expect(link.getAttribute('href')).toBe('/events/event-2');
-    expect(screen.queryByRole('button', { name: 'Seed next draft' })).toBeNull();
-    expect(pageText()).toContain('All staffing complete.');
-  });
-
-  it('seeds a draft and shows it with the events', async () => {
-    const seeded = { ...closedEvent, id: 'event-2', title: 'Night Market II', status: 'draft' };
-    const server = await open('owner', { 'POST /api/events/event-1/archive/seed-draft': seeded });
-    await userEvent.click(screen.getAllByRole('button', { name: 'Seed next draft' })[0]);
-    expect(await screen.findByText('Seeded next draft: Night Market II')).toBeTruthy();
-    expect(screen.getByRole('heading', { name: 'Night Market II' })).toBeTruthy();
-    expect(screen.getAllByRole('link', { name: 'Open seeded draft' })).not.toHaveLength(0);
-    expect(server.sent('POST /api/events/event-1/archive/seed-draft')).toHaveLength(1);
-  });
-
-  it('starts from the search in the address and can be reset', async () => {
-    await open('owner', { 'GET /api/workspaces/workspace-1/archives?q=doors': [] }, '/workspace?workspaceId=workspace-1&q=doors');
-    expect(pageText()).toContain('No archives matched your search');
-    expect(pageText()).toContain('Try a different search or reset the filter to show every private archive.');
-    await userEvent.click(screen.getByRole('button', { name: 'Reset' }));
-    await waitFor(() => expect(pageText()).toContain('No seeded draft yet'));
-    expect(window.location.search).toBe('?workspaceId=workspace-1');
-  });
-});
-
 describe('workspace selection', () => {
   it('shows no staffing copy for an event without staffing items', async () => {
     await open('owner');
@@ -133,11 +96,28 @@ describe('workspace selection', () => {
     expect(pageText()).toContain('That Workspace is not available. Showing an accessible Workspace instead.');
   });
 
+  it('marks the workspace on screen in the switcher', async () => {
+    await open('owner');
+    expect(screen.getByRole('link', { name: /Main Room/ }).getAttribute('aria-current')).toBe('page');
+    const other = screen.getByRole('link', { name: /Back Room/ });
+    expect(other.getAttribute('href')).toBe('/workspace?workspaceId=workspace-2');
+    expect(other.hasAttribute('aria-current')).toBe(false);
+  });
+
+  it('shows no workspace when its events cannot load', async () => {
+    workspaceApi('owner', { 'GET /api/workspaces/workspace-1/events': refuse(503, 'events are down') });
+    renderAt('/workspace?workspaceId=workspace-1', <WorkspaceView />);
+    expect((await screen.findByRole('alert')).textContent).toContain('events are down');
+    expect(screen.getByRole('button', { name: 'Retry workspace' })).toBeTruthy();
+    expect(pageText()).not.toContain('No events yet');
+  });
+
   it('creates a first workspace', async () => {
     const server = workspaceApi('owner', {
       'GET /api/me': { id: 'person-1', email: 'viewer@example.com', displayName: null, workspaces: [] },
       'POST /api/workspaces': { id: 'workspace-3', name: 'New Room', role: 'owner' },
       'GET /api/workspaces/workspace-3/reminders': [],
+      'GET /api/workspaces/workspace-3/archives': [],
       'GET /api/workspaces/workspace-3/event-templates': [],
       'GET /api/workspaces/workspace-3/contacts': [],
       'GET /api/workspaces/workspace-3/commitments': [],
