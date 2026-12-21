@@ -50,22 +50,22 @@ func RunEmailDeliveries(ctx context.Context, config Config, db *pgxpool.Pool, li
 		return counts, rows.Err()
 	}
 	if !config.MailDeliveryEnabled {
-		return nil, errors.New("mail delivery is disabled")
+		return nil, workerConfigError("mail delivery is disabled")
 	}
 	if err := config.Validate(); err != nil {
-		return nil, errors.New("invalid email worker configuration")
+		return nil, workerConfigError(err.Error())
 	}
 	var send func(context.Context, mailprovider.Message) (string, error)
 	if config.mailProvider() == "brevo" {
 		provider, err := mailprovider.NewBrevo(config.BrevoAPIKey)
 		if err != nil {
-			return nil, err
+			return nil, workerConfigError(err.Error())
 		}
 		send = provider.Send
 	} else {
 		provider, err := mailprovider.NewResend(config.ResendAPIKey)
 		if err != nil {
-			return nil, err
+			return nil, workerConfigError(err.Error())
 		}
 		send = provider.Send
 	}

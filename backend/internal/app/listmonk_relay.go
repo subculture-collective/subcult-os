@@ -353,10 +353,10 @@ func RunListmonkRelay(ctx context.Context, config Config, db *pgxpool.Pool, limi
 		return report, errors.New("listmonk relay batch limit must be 1..100")
 	}
 	if !config.MailDeliveryEnabled {
-		return report, errors.New("mail delivery is disabled")
+		return report, workerConfigError("mail delivery is disabled")
 	}
 	if !config.listmonkRelayConfigured() {
-		return report, errors.New("listmonk relay requires LISTMONK_URL, LISTMONK_API_USER and LISTMONK_API_TOKEN")
+		return report, workerConfigError("listmonk relay requires LISTMONK_URL, LISTMONK_API_USER and LISTMONK_API_TOKEN")
 	}
 	if version, err := CurrentSchemaVersion(ctx, db); err != nil || version != minimumSchemaVersion {
 		return report, errors.New("listmonk relay requires current migrations")

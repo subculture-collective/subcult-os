@@ -2,15 +2,14 @@ package main
 
 import (
 	"context"
-	"encoding/json"
 	"flag"
 	"fmt"
 	"os"
-	"os/signal"
-	"syscall"
 	"time"
 
 	"git.subcult.tv/PatrickFanella/subcult-os/internal/app"
+	"git.subcult.tv/PatrickFanella/subcult-os/internal/worker"
+	"github.com/jackc/pgx/v5/pgxpool"
 )
 
 // backline-handoff delivers approved announcement handoffs to the configured
@@ -24,46 +23,9 @@ func main() {
 		fmt.Fprintln(os.Stderr, "usage: backline-handoff [-watch] [-limit 1..100]")
 		os.Exit(2)
 	}
-	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
-	defer stop()
-	config := app.LoadConfig()
-	if err := config.Validate(); err != nil {
-		fmt.Fprintln(os.Stderr, "invalid configuration; inspect BACKLINE_HANDOFF_* settings")
-		os.Exit(1)
-	}
-	if config.DatabaseURL == "" {
-		fmt.Fprintln(os.Stderr, "DATABASE_URL is required")
-		os.Exit(1)
-	}
-	db, err := app.OpenDB(ctx, config.DatabaseURL)
-	if err != nil {
-		fmt.Fprintln(os.Stderr, "handoff database unavailable")
-		os.Exit(1)
-	}
-	defer db.Close()
-	for {
-		batchCtx, cancel := context.WithTimeout(ctx, time.Duration(*limit)*20*time.Second+30*time.Second)
-		report, err := app.RunBacklineHandoffs(batchCtx, config, db, *limit, nil)
-		cancel()
-		if ctx.Err() != nil {
-			return
-		}
-		if err != nil {
-			fmt.Fprintln(os.Stderr, "backline handoff batch failed; inspect configuration and handoff status")
-			os.Exit(1)
-		}
-		if err := json.NewEncoder(os.Stdout).Encode(report); err != nil {
-			os.Exit(1)
-		}
-		if !*watch {
-			return
-		}
-		timer := time.NewTimer(30 * time.Second)
-		select {
-		case <-ctx.Done():
-			timer.Stop()
-			return
-		case <-timer.C:
-		}
-	}
+	worker.Main(worker.Options{
+		Name: "backline handoff", Watch: *watch, Interval: 30 * time.Second, BatchTimeout: time.Duration(*limit)*20*time.Second + 30*time.Second,
+	}, func(ctx context.Context, config app.Config, db *pgxpool.Pool) (any, error) {
+		return app.RunBacklineHandoffs(ctx, config, db, *limit, nil)
+	})
 }
