@@ -46,12 +46,10 @@ this table's own rows; it cannot silently rewrite operational facts (per
 
 ## API
 
-All routes are workspace-scoped and go through the existing
-`requireWorkspaceRole(r, event.WorkspaceID, "owner", "member")` gate used by
-the MODEL-01 cultural routes; a person who is not a member of the event's
-workspace gets `403 Forbidden`, matching those routes exactly (this
-repository authorizes by loading the event first and checking role by its
-resolved workspace, not by returning a workspace-conditioned 404).
+All routes are workspace-scoped and admit owners and organizers
+(`requireCoordinator`). Anyone else gets `403 Forbidden`: this repository
+loads the event first and checks the role in its workspace, rather than
+returning a workspace-conditioned 404.
 
 - `POST /api/events/{eventID}/public-links/preview` — body `{"publicUri"}`.
   Parses the URI (must be a DID-authority `tv.subcult.event.occurrence`

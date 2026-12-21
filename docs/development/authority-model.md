@@ -49,7 +49,7 @@ roles plus one legacy alias:
 | `door` | Door check-in operations only. |
 | `crew` | Works events: the events list and details, the run of show (names and participant requirements, no operator notes or emails), roles, and their own commitments. The floor for every operator role. |
 | `participant` | Not an operator. A volunteer, performer or vendor who works shifts: their own participant portal, the open shifts their accepted applications make them eligible for, and their `.ics` download. No events, staffing board, notes, contacts, applications, members, tickets or finance. |
-| `member` | Legacy alias for `crew`, kept so every pre-AUTH-01 row and every existing literal `"member"` call site in `backend/internal/app` keeps working unmodified. New code assigns `crew`, never `member`; the role-change endpoint's assignable set excludes `member` for the same reason. |
+| `member` | Legacy alias for `crew`, kept so every pre-AUTH-01 row keeps working. New code assigns `crew`, never `member`; the role-change endpoint's assignable set excludes `member` for the same reason. |
 
 ### Least-privilege permission matrix
 
@@ -139,8 +139,7 @@ organizer 200) and the event create/edit refusals.
 ## Participant tier
 
 Migration 000034 adds `participant`. Because it lacks `operate`, every route
-that checks `operate`, or the legacy `"member"` spelling of it in
-`requireWorkspaceRole`, refuses it with 403. Participant routes
+that checks `operate` refuses it with 403. Participant routes
 (`/api/me/participant-portal`, its `shifts.ics`, `/api/me/open-shifts` and
 claim/release) check only for a current membership, so they work for every
 role. `GET /api/workspaces/{workspaceID}` and `GET /api/workspaces/current`
@@ -215,12 +214,15 @@ returning `ErrMembershipDenied` rather than leaking that a role once
 existed — then checks the active role against `rolePermissions`, returning
 `ErrPermissionDenied` if the role lacks the requested capability.
 
-`requireWorkspaceRole`, the existing HTTP-facing helper every pre-AUTH-01
-handler already calls with literal role strings (e.g.
-`a.requireWorkspaceRole(r, workspaceID, "owner")`), is rewritten on top of
-`activeMembership` so every existing call site keeps working unmodified
-while gaining expiry/revocation enforcement for free. `requirePermission` is
-its capability-based sibling for the new endpoints in this slice.
+Handlers use three helpers built on `activeMembership`, so all of them refuse
+an expired or revoked membership:
+
+- `requirePermission` admits every role that carries a permission. Use it by
+  default; `operate` means any operator.
+- `requireRoleWithPermission` does the same and returns the role, for handlers
+  that show or allow more to some roles.
+- `requireWorkspaceRole` admits only the roles it is given. Owner-only handlers
+  use it.
 
 ## Publication authorization hook
 
@@ -293,15 +295,10 @@ PostgreSQL:
 
 ## Known limits
 
-- **Legacy endpoints are role-name checks, not permission checks.** Every
-  pre-AUTH-01 handler calls `requireWorkspaceRole(r, workspaceID, "owner",
-  "member")` or `requireWorkspaceRole(r, workspaceID, "owner")`.
-  `requireWorkspaceRole` treats the literal `"member"` as "any active role
-  that carries `operate`", so a member promoted to `organizer`, `finance`,
-  `door` or `crew` keeps baseline access to the existing surface
-  (`TestPromotedRolesKeepBaselineAccessOnLegacyRoutes`), and owner-only
-  handlers keep denying every non-owner role. Legacy access remains limited
-  to routes that only need day-to-day operational access.
+- **Owner-only endpoints are role-name checks, not permission checks.** They
+  call `requireWorkspaceRole(r, workspaceID, "owner")`. Day-to-day endpoints
+  check `operate`, so a member promoted to `organizer`, `finance`, `door` or
+  `crew` keeps baseline access (`TestOperateRoutesAdmitEveryOperatorRole`).
   Settlement reads, reports, settlement corrections/finalization, and paid
   event pricing use the `finance` permission. Free-event creation and
   nonpricing event edits remain operational work.

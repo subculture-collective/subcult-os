@@ -135,7 +135,7 @@ func (a *App) handleListEventRoles(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	if _, _, ok := a.requireWorkspaceRole(r, event.WorkspaceID, "owner", "member"); !ok {
+	if _, ok := a.requirePermission(r, event.WorkspaceID, permOperate); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

@@ -10,8 +10,7 @@ import (
 
 // Workspace permission roles. "member" is kept as a permanent legacy alias
 // for "crew" (see migrations/000010_workspace_authority.sql and
-// docs/development/authority-model.md) so every existing row and every
-// existing literal "owner"/"member" call site keeps working unmodified.
+// docs/development/authority-model.md) so every existing row keeps working.
 // New code should assign "crew" rather than "member".
 const (
 	roleOwner     = "owner"
@@ -23,8 +22,7 @@ const (
 	// roleParticipant is the tier below crew: a volunteer, performer or
 	// vendor who works shifts but is not an operator. It carries
 	// permParticipate and deliberately not permOperate, so every operator
-	// route (which checks permOperate, or the legacy "member" spelling of it)
-	// refuses it.
+	// route (which checks permOperate) refuses it.
 	roleParticipant = "participant"
 )
 
@@ -205,11 +203,10 @@ func authorizeWith(ctx context.Context, q queryRower, personID, workspaceID, per
 	return nil
 }
 
-// requireWorkspaceRole is the HTTP-facing membership check most handlers
-// use. It is built directly on activeMembership so a revoked or expired
-// membership is refused exactly like an absent one, while existing call
-// sites that pass literal "owner"/"member" role names keep working
-// unmodified.
+// requireWorkspaceRole admits only the named roles, or any current member
+// when none is named. It is built directly on activeMembership so a revoked
+// or expired membership is refused exactly like an absent one. To admit every
+// role that can do something, use requirePermission instead.
 func (a *App) requireWorkspaceRole(r *http.Request, workspaceID string, allowed ...string) (personID string, role string, ok bool) {
 	return a.requireWorkspaceRoleWith(r, a.db, workspaceID, allowed...)
 }
@@ -234,15 +231,6 @@ func (a *App) requireWorkspaceRoleWith(r *http.Request, q queryRower, workspaceI
 		if membershipRole == want {
 			return personID, membershipRole, true
 		}
-		// Legacy call sites spell "any operator" as the literal "member"
-		// role. Every operator role carries permOperate, so an organizer,
-		// finance, door or crew member satisfies that baseline check
-		// exactly as a legacy member does, while a participant does not.
-		// Owner-only call sites are unaffected because they never list
-		// "member".
-		if want == roleMember && roleHasPermission(membershipRole, permOperate) {
-			return personID, membershipRole, true
-		}
 	}
 	return "", "", false
 }
@@ -257,8 +245,15 @@ func (a *App) requireCoordinator(r *http.Request, workspaceID string) (personID 
 // requireCoordinatorWith is requireCoordinator on a caller-supplied
 // transaction.
 func (a *App) requireCoordinatorWith(r *http.Request, q queryRower, workspaceID string) (personID string, role string, ok bool) {
+	return a.requireRoleWithPermission(r, q, workspaceID, permCoordinate)
+}
+
+// requireRoleWithPermission admits a current member whose role carries the
+// permission, and returns that role for handlers that show or allow more to
+// some roles than to others.
+func (a *App) requireRoleWithPermission(r *http.Request, q queryRower, workspaceID, permission string) (personID string, role string, ok bool) {
 	personID, role, ok = a.requireWorkspaceRoleWith(r, q, workspaceID)
-	if !ok || !roleHasPermission(role, permCoordinate) {
+	if !ok || !roleHasPermission(role, permission) {
 		return "", "", false
 	}
 	return personID, role, true
