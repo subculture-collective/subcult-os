@@ -819,6 +819,23 @@ export interface ParticipantPortalDTO {
   commitments: ParticipantCommitmentDTO[];
 }
 
+export interface PaymentProblemDTO {
+  id: string;
+  reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending';
+  receivedAt: string;
+  amountReceivedCents: number | null;
+  currency: string | null;
+  ticket: PaymentProblemTicketDTO | null;
+}
+
+export interface PaymentProblemTicketDTO {
+  id: string;
+  displayName: string | null;
+  paymentStatus: 'free' | 'pending' | 'paid' | 'cancelled';
+  amountCents: number;
+  currency: string;
+}
+
 export interface PublicArchiveItemDTO {
   id: string;
   eventId: string;

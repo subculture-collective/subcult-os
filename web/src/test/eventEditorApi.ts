@@ -94,6 +94,7 @@ export function eventEditorApi(shown: EventDTO, viewer: WorkspaceRole, replies: 
     'GET /api/events/event-1/reminders': [reminder],
     'GET /api/workspaces/workspace-1/event-templates': [template],
     'GET /api/events/event-1/finance-lines': [],
+    'GET /api/events/event-1/payment-problems': [],
     'GET /api/events/event-1/polls': [],
     'GET /api/events/event-1/occurrences': [],
     'GET /api/events/event-1/input-list': inputList,

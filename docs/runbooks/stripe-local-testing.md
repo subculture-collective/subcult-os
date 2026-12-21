@@ -43,6 +43,7 @@ Copy the printed `whsec_...` value into `STRIPE_WEBHOOK_SECRET`.
 - The public checkout form sends one opaque purchase-intent key while its purchaser details stay unchanged. A repeat request finds the same durable attempt: a ready attempt returns its saved Checkout URL, while `creating` or `unknown` returns a pending-reconciliation result and makes no provider request. Changing the form starts a new intent. This is not an automatic provider retry or a recovery-window policy.
 - The browser keeps that key only for its current page session. Reload recovery, provider idempotency retention windows, and an operator recovery policy remain separate work; a reload must not be presented as a safe automatic retry.
 - A signed callback is accepted only when its ticket, checkout attempt, provider session, amount, and currency agree with the durable record. The webhook ledger retains an `anomalous` outcome for mismatches.
+- An `anomalous` outcome appears on the event page under Payment problems, for the workspace's owner and finance members only. It shows the reason, the amount received, the ticket when known and the Stripe event ID. It refunds nothing and changes no ticket. If the callback names no event we know, the outcome stays in the ledger and no page shows it.
 - This runbook uses Stripe test mode only. Automated tests use fakes and must never invoke Stripe, the Stripe CLI, or a retained application database.
 
 ## Expected result

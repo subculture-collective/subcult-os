@@ -190,15 +190,19 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	if err := json.Unmarshal(event.Data.Raw, &session); err != nil {
 		return err
 	}
+	var ticket webhookTicketRow
+	// problem records a payment this app could not match, with what is known by then.
+	problem := func(reason string, attemptID string) error {
+		return a.recordPaymentProblem(ctx, tx, event.ID, reason, session, ticket, attemptID)
+	}
 	ticketID := strings.TrimSpace(session.Metadata["ticket_id"])
 	if ticketID == "" || strings.TrimSpace(session.ID) == "" {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "missing_ticket_or_session")
+		return problem("missing_ticket_or_session", "")
 	}
 	if _, err := uuid.Parse(ticketID); err != nil {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "invalid_ticket")
+		return problem("invalid_ticket", "")
 	}
 
-	var ticket webhookTicketRow
 	err := tx.QueryRow(ctx, `
 		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status
 		from tickets t
@@ -208,14 +212,14 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "unknown_ticket")
+			return problem("unknown_ticket", "")
 		}
 		return err
 	}
 	attemptID := strings.TrimSpace(session.Metadata["checkout_attempt_id"])
 	if attemptID != "" {
 		if _, err := uuid.Parse(attemptID); err != nil {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "invalid_attempt")
+			return problem("invalid_attempt", "")
 		}
 	}
 	if attemptID == "" {
@@ -224,22 +228,22 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 			return err
 		}
 		if hasAttempt {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "missing_attempt")
+			return problem("missing_attempt", "")
 		}
 	}
 	// Validate the immutable payment tuple before a recovery callback is allowed
 	// to bind an unknown attempt to a provider session.
 	if eventStatusIsClosed(ticket.EventStatus) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "event_closed")
+		return problem("event_closed", "")
 	}
 	if string(session.PaymentStatus) != string(stripe.CheckoutSessionPaymentStatusPaid) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "payment_not_paid")
+		return problem("payment_not_paid", "")
 	}
 	if session.AmountTotal != int64(ticket.AmountCents) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "amount_mismatch")
+		return problem("amount_mismatch", "")
 	}
 	if strings.ToLower(strings.TrimSpace(string(session.Currency))) != strings.ToLower(strings.TrimSpace(ticket.Currency)) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "currency_mismatch")
+		return problem("currency_mismatch", "")
 	}
 	if attemptID != "" {
 		var storedTicketID, provider, storedSession, status string
@@ -249,16 +253,16 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "unknown_attempt")
+				return problem("unknown_attempt", "")
 			}
 			return err
 		}
 		if storedTicketID != ticket.ID || provider != "stripe" || (storedSession != "" && storedSession != session.ID) || (status != "ready" && status != "unknown" && status != "creating" && status != "fulfilled" && status != "expired") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "attempt_mismatch")
+			return problem("attempt_mismatch", attemptID)
 		}
 		if storedSession == "" {
 			if ticket.StripeCheckoutSessionID != "" && ticket.StripeCheckoutSessionID != session.ID {
-				return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "session_mismatch")
+				return problem("session_mismatch", attemptID)
 			}
 			if _, err := tx.Exec(ctx, `update payment_checkout_attempts set provider_session_id = $2, status = 'ready', ready_at = coalesce(ready_at, now()), updated_at = now() where id = $1`, attemptID, session.ID); err != nil {
 				return err
@@ -278,7 +282,7 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "expired_before_completed", ticket.ID, attemptID)
 	}
 	if ticket.StripeCheckoutSessionID != session.ID || !ticketJourneyIsPaymentPending(ticket.PaymentStatus) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "ticket_not_pending")
+		return problem("ticket_not_pending", attemptID)
 	}
 
 	paidAt := time.Now().UTC()
@@ -320,9 +324,29 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "fulfilled", "", ticket.ID, attemptID)
 }
 
-func (a *App) setStripeWebhookOutcome(ctx context.Context, tx pgx.Tx, eventID, outcome, reason string) error {
-	return a.setStripeWebhookOutcomeLink(ctx, tx, eventID, outcome, reason, "", "")
-
+// recordPaymentProblem keeps a payment that could not be matched to a ticket, for
+// the event's owner and finance members. The event comes from the ticket. When no
+// ticket was found it comes from the metadata this app put on the checkout.
+func (a *App) recordPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventID, reason string, session stripe.CheckoutSession, ticket webhookTicketRow, attemptID string) error {
+	if err := a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "anomalous", reason, ticket.ID, attemptID); err != nil {
+		return err
+	}
+	eventID := ticket.EventID
+	if parsed, err := uuid.Parse(strings.TrimSpace(session.Metadata["event_id"])); eventID == "" && err == nil {
+		eventID = parsed.String()
+	}
+	var received *int64
+	if session.PaymentStatus == stripe.CheckoutSessionPaymentStatusPaid {
+		received = &session.AmountTotal
+	}
+	_, err := tx.Exec(ctx, `
+		update payment_webhook_events
+		set event_id = (select id from events where id = nullif($2, '')::uuid),
+		    amount_received_cents = $3,
+		    received_currency = case when $3::bigint is null then null else nullif(lower($4), '') end
+		where id = $1
+	`, webhookEventID, eventID, received, strings.TrimSpace(string(session.Currency)))
+	return err
 }
 
 func (a *App) setStripeWebhookOutcomeLink(ctx context.Context, tx pgx.Tx, eventID, outcome, reason, ticketID, attemptID string) error {
@@ -341,14 +365,18 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 	if err := json.Unmarshal(event.Data.Raw, &session); err != nil {
 		return err
 	}
+	var ticket webhookTicketRow
+	// problem records a payment this app could not match, with what is known by then.
+	problem := func(reason string, attemptID string) error {
+		return a.recordPaymentProblem(ctx, tx, event.ID, reason, session, ticket, attemptID)
+	}
 	ticketID := strings.TrimSpace(session.Metadata["ticket_id"])
 	if ticketID == "" || strings.TrimSpace(session.ID) == "" {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "missing_ticket_or_session")
+		return problem("missing_ticket_or_session", "")
 	}
 	if _, err := uuid.Parse(ticketID); err != nil {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "invalid_ticket")
+		return problem("invalid_ticket", "")
 	}
-	var ticket webhookTicketRow
 	err := tx.QueryRow(ctx, `
 		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status
 		from tickets t join events e on e.id = t.event_id
@@ -356,17 +384,17 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "unknown_ticket")
+			return problem("unknown_ticket", "")
 		}
 		return err
 	}
 	attemptID := strings.TrimSpace(session.Metadata["checkout_attempt_id"])
 	if attemptID != "" {
 		if _, err := uuid.Parse(attemptID); err != nil {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "invalid_attempt")
+			return problem("invalid_attempt", "")
 		}
 		if strings.ToLower(strings.TrimSpace(string(session.Currency))) != strings.ToLower(strings.TrimSpace(ticket.Currency)) || session.AmountTotal != int64(ticket.AmountCents) {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "payment_tuple_mismatch")
+			return problem("payment_tuple_mismatch", "")
 		}
 	}
 	if attemptID == "" {
@@ -375,19 +403,19 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 			return err
 		}
 		if hasAttempt {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "missing_attempt")
+			return problem("missing_attempt", "")
 		}
 	} else {
 		var storedTicketID, provider, storedSession, status string
 		err = tx.QueryRow(ctx, `select ticket_id, provider, coalesce(provider_session_id, ''), status from payment_checkout_attempts where id = $1 for update`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
-				return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "unknown_attempt")
+				return problem("unknown_attempt", "")
 			}
 			return err
 		}
 		if storedTicketID != ticket.ID || provider != "stripe" || (storedSession != "" && storedSession != session.ID) || (status != "creating" && status != "unknown" && status != "ready" && status != "expired" && status != "fulfilled") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
-			return a.setStripeWebhookOutcome(ctx, tx, event.ID, "anomalous", "attempt_mismatch")
+			return problem("attempt_mismatch", attemptID)
 		}
 	}
 	if ticket.PaymentStatus == "paid" && ticket.StripeCheckoutSessionID == session.ID {
@@ -397,7 +425,7 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "duplicate_expired", ticket.ID, attemptID)
 	}
 	if !ticketJourneyIsPaymentPending(ticket.PaymentStatus) || (ticket.StripeCheckoutSessionID != "" && ticket.StripeCheckoutSessionID != session.ID) {
-		return a.setStripeWebhookOutcome(ctx, tx, event.ID, "ignored", "ticket_not_pending")
+		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "ticket_not_pending", ticket.ID, attemptID)
 	}
 	if _, err := tx.Exec(ctx, `update tickets set stripe_checkout_session_id = $2, payment_status = 'cancelled' where id = $1`, ticket.ID, session.ID); err != nil {
 		return err

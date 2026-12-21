@@ -167,3 +167,10 @@ poll or event cascades through answers. Tokens are hash-only. Existing events
 receive a null end, and no event time or private coordination row is copied
 into a poll automatically. Older binaries refuse schema 36. See
 [availability-polls.md](../../../../docs/development/availability-polls.md).
+
+Version 38 adds the event, the amount received and its currency to
+`payment_webhook_events`, so an event's owner and finance members can see
+payments that could not be matched to a ticket. All three columns are nullable
+and existing rows keep null, so a problem recorded before this version does not
+appear in the list. An older binary refuses schema 38; use a backup restore or a
+compatible forward fix, not a ledger downgrade.
