@@ -21,7 +21,7 @@ services:
   api:
     build: ./backend
     environment: &api_environment
-      APP_ENV: ${APP_ENV:-development}
+      APP_ENV: ${APP_ENV:-}
       MAIL_DELIVERY_ENABLED: ${MAIL_DELIVERY_ENABLED:-false}
       MAIL_PROVIDER: ${MAIL_PROVIDER:-resend}
       BREVO_API_KEY: ${BREVO_API_KEY:-}

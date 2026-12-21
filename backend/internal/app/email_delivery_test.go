@@ -273,11 +273,12 @@ func TestEmailCrashAfterProviderAcceptanceKeepsStableRetry(t *testing.T) {
 }
 
 func TestEmailDeliveryConfiguration(t *testing.T) {
+	t.Setenv("APP_ENV", "test")
 	t.Setenv("MAIL_DELIVERY_ENABLED", "not-a-boolean")
 	if LoadConfig().Validate() == nil {
 		t.Fatal("invalid enable flag accepted")
 	}
-	c := Config{Addr: ":8080", MailDeliveryEnabled: true, MailFrom: "notify@example.test", ResendAPIKey: "synthetic", ResendWebhookSecret: testWebhookSecret}
+	c := Config{AppEnv: "test", Addr: ":8080", MailDeliveryEnabled: true, MailFrom: "notify@example.test", ResendAPIKey: "synthetic", ResendWebhookSecret: testWebhookSecret}
 	if err := c.Validate(); err != nil {
 		t.Fatal(err)
 	}

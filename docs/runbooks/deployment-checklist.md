@@ -30,7 +30,7 @@ make alpha-qa
 
 Production must set:
 
-- `APP_ENV=production`
+- `APP_ENV=production`. The API and the workers refuse to start when it is unset or unknown
 - `DATABASE_URL` with the production Postgres connection string
 - `SESSION_SECRET` as a non-default random value with at least 24 characters
 - `PUBLIC_WEB_URL` as the HTTPS browser origin. It is also a web image build argument for the link preview address, so rebuild the web image when it changes

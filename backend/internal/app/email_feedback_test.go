@@ -175,7 +175,7 @@ func TestEmailFeedbackBacklogFailsClosed(t *testing.T) {
 }
 
 func TestEmailWebhookConfiguration(t *testing.T) {
-	c := Config{Addr: ":8080", MailDeliveryEnabled: true, MailFrom: "notice@example.test", ResendAPIKey: "synthetic"}
+	c := Config{AppEnv: "test", Addr: ":8080", MailDeliveryEnabled: true, MailFrom: "notice@example.test", ResendAPIKey: "synthetic"}
 	if c.Validate() == nil {
 		t.Fatal("sending without feedback secret accepted")
 	}
