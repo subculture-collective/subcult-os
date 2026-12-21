@@ -26,12 +26,17 @@ export function renderAt(url: string, element: ReactElement) {
 }
 
 class Refusal {
-  constructor(readonly status: number, readonly error: string) {}
+  constructor(readonly status: number, readonly error: string, readonly details: object) {}
 }
 
-/** A fake API reply with an error status. */
-export function refuse(status: number, error: string) {
-  return new Refusal(status, error);
+/** A fake API reply with an error status, and any other fields it carries. */
+export function refuse(status: number, error: string, details: object = {}) {
+  return new Refusal(status, error, details);
+}
+
+/** All the text on the page. */
+export function pageText() {
+  return document.body.textContent ?? '';
 }
 
 /** A reply the test sends when it chooses to. */
@@ -54,7 +59,7 @@ export function fakeApi(routes: Record<string, unknown>) {
     calls.push({ route, body });
     const entry = route in routes ? routes[route] : refuse(404, 'not found');
     const reply = typeof entry === 'function' ? await (entry as (body: unknown) => unknown)(body) : entry;
-    return reply instanceof Refusal ? Response.json({ error: reply.error }, { status: reply.status }) : Response.json(reply);
+    return reply instanceof Refusal ? Response.json({ ...reply.details, error: reply.error }, { status: reply.status }) : Response.json(reply);
   });
   return {
     routes,

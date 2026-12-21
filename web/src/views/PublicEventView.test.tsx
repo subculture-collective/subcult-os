@@ -1,0 +1,93 @@
+// @vitest-environment jsdom
+import { screen } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { PublicEventDTO } from '../domain';
+import { fakeApi, pageText, refuse, renderAt } from '../test/dom';
+import { role } from '../test/eventEditorApi';
+import { PublicEventView } from './PublicEventView';
+
+const paid: PublicEventDTO = {
+  id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
+  imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', status: 'published', publicSlug: 'night-market',
+  publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
+};
+const free: PublicEventDTO = { ...paid, pricingMode: 'free', ticketPriceCents: 0 };
+
+async function open(event: PublicEventDTO, replies: Record<string, unknown> = {}) {
+  const server = fakeApi({ 'GET /api/public/events/night-market': event, 'GET /api/public/events/night-market/roles': [], ...replies });
+  renderAt('/e/night-market', <PublicEventView slug="night-market" />);
+  await screen.findByRole('heading', { level: 1, name: event.title });
+  return server;
+}
+
+describe('public event', () => {
+  it('sells a paid ticket without naming the provider', async () => {
+    await open(paid);
+    expect(screen.getByRole('button', { name: 'Buy ticket' })).toBeTruthy();
+    for (const shown of ['$18.00', 'No account needed', 'Secure checkout']) expect(pageText()).toContain(shown);
+    expect(pageText()).not.toContain('Stripe Checkout');
+  });
+
+  it('shows no form or availability for an event under another address', async () => {
+    fakeApi({ 'GET /api/public/events/night-market': { ...paid, title: 'Previous event details', publicSlug: 'previous-event' } });
+    renderAt('/e/night-market', <PublicEventView slug="night-market" />);
+    await screen.findByRole('heading', { name: 'Event unavailable' });
+    expect(pageText()).not.toContain('Previous event details');
+    expect(document.querySelector('form')).toBeNull();
+    expect(pageText()).toContain('Pricing unavailable');
+    expect(pageText()).toContain('Availability unavailable');
+  });
+
+  it('drops the last event, its guest and its ticket when the address changes', async () => {
+    const server = fakeApi({
+      'GET /api/public/events/first': { ...free, title: 'First event', publicSlug: 'first' },
+      'GET /api/public/events/first/roles': [],
+      'POST /api/public/events/first/reservations': { id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: null, code: 'OLDCODE1', ticketUrl: '/tickets/OLDCODE1', status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null },
+      'GET /api/public/events/second': refuse(500, 'Current event unavailable'),
+    });
+    const view = renderAt('/e/first', <PublicEventView slug="first" />);
+    await userEvent.type(await screen.findByLabelText(/^Email/), 'guest@example.test');
+    await userEvent.click(screen.getByRole('button', { name: /Reserve/ }));
+    await screen.findByText('Your ticket is ready');
+    expect(server.sent('POST /api/public/events/first/reservations')).toEqual([{ email: 'guest@example.test' }]);
+    view.rerender(<PublicEventView slug="second" />);
+    await screen.findByText('Current event unavailable');
+    for (const old of ['First event', 'guest@example.test', 'OLDC']) expect(pageText()).not.toContain(old);
+    expect(document.querySelector('form')).toBeNull();
+  });
+
+  it('stops a second purchase while a checkout needs checking, and keeps its ticket link', async () => {
+    const server = await open(paid, {
+      'POST /api/public/events/night-market/paid-reservations': refuse(409, 'checkout needs reconciliation', { checkoutStatus: 'reconciliation_required', ticketUrl: '/tickets/pending' }),
+    });
+    await userEvent.type(screen.getByLabelText(/^Email/), 'guest@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Buy ticket' }));
+    expect((await screen.findByRole('link', { name: 'Open ticket status' })).getAttribute('href')).toBe('/tickets/pending');
+    expect(pageText()).toContain('This checkout needs reconciliation.');
+    for (const control of [screen.getByLabelText(/^Email/), screen.getByLabelText(/^Display name/), screen.getByRole('button', { name: 'Buy ticket' })]) {
+      expect(control).toHaveProperty('disabled', true);
+    }
+    expect(server.sent('POST /api/public/events/night-market/paid-reservations')).toHaveLength(1);
+  });
+
+  it('closes the form when sold out', async () => {
+    await open({ ...free, remainingTickets: 0, isFull: true });
+    expect(screen.getByRole('button', { name: 'Sold out' })).toHaveProperty('disabled', true);
+    expect(pageText()).toContain('Sold out. Ask the host about returns or future dates.');
+  });
+
+  it('takes a role application beside the ticket form', async () => {
+    const server = await open(paid, {
+      'GET /api/public/events/night-market/roles': [role],
+      'POST /api/public/events/night-market/role-applications': (body: object) => ({ id: 'application-1', eventId: 'event-1', status: 'submitted', ...body }),
+    });
+    await userEvent.type(await screen.findByLabelText(/^Applicant name/), 'Alex');
+    await userEvent.type(screen.getByLabelText(/^Applicant email/), 'alex@example.com');
+    expect(pageText()).toContain('Applying for a role does not affect your ticket.');
+    expect(screen.getByRole('button', { name: 'Buy ticket' })).toBeTruthy();
+    await userEvent.click(screen.getByRole('button', { name: 'Submit application' }));
+    expect(await screen.findByText(/Application submitted for Performer/)).toBeTruthy();
+    expect(server.sent('POST /api/public/events/night-market/role-applications')).toEqual([{ roleId: 'role-1', applicantName: 'Alex', applicantEmail: 'alex@example.com', message: '' }]);
+  });
+});

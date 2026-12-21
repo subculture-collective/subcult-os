@@ -1,0 +1,82 @@
+// @vitest-environment jsdom
+import { screen, waitFor } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import QRCode from 'qrcode';
+import { beforeEach, describe, expect, it, vi } from 'vitest';
+import type { TicketDTO } from '../domain';
+import { fakeApi, heldReply, pageText, refuse, renderAt } from '../test/dom';
+import { TicketView } from './TicketView';
+
+const ticket: TicketDTO = {
+  id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
+  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null,
+};
+
+// The real one draws on a canvas, which jsdom does not have.
+beforeEach(() => { vi.spyOn(QRCode, 'toDataURL').mockImplementation((async (code: string) => `data:image/png,${code}`) as never); });
+
+async function open(replies: Record<string, unknown> = {}) {
+  const server = fakeApi({ 'GET /api/tickets/ABCD1234': ticket, ...replies });
+  const view = renderAt('/tickets/ABCD1234', <TicketView code="ABCD1234" />);
+  await screen.findByRole('heading', { name: 'Ticket ABCD1234' });
+  return { server, view };
+}
+
+describe('ticket', () => {
+  it.each<[TicketDTO['paymentStatus'], number, string, string]>([
+    ['free', 0, 'Free ticket', 'No payment needed'],
+    ['paid', 1800, 'Paid ticket', '$18.00'],
+    ['pending', 1800, 'Payment pending', 'Checkout may still be processing'],
+    ['cancelled', 1800, 'Payment cancelled', 'This ticket is not valid for entry'],
+  ])('explains a %s ticket', async (paymentStatus, amountCents, banner, summary) => {
+    await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents } });
+    expect(pageText()).toContain(banner);
+    expect(pageText()).toContain(summary);
+    expect(await screen.findByAltText('QR code for ticket ABCD1234')).toBeTruthy();
+    expect(screen.getByRole('link', { name: 'Door' }).getAttribute('href')).toBe('/door/event-1');
+    if (paymentStatus === 'free' || paymentStatus === 'paid') {
+      expect(pageText()).toContain('Bring to door');
+      return;
+    }
+    expect(pageText()).toContain('Not ready for entry');
+    for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('falls back to the code when the QR image cannot be made', async () => {
+    vi.mocked(QRCode.toDataURL).mockImplementation((async () => { throw new Error('no canvas'); }) as never);
+    await open();
+    expect(await screen.findByText('QR unavailable. Show the ticket code below for manual entry.')).toBeTruthy();
+    expect(pageText()).not.toContain('Preparing QR');
+  });
+
+  it('does not show the last ticket or its QR image under another code', async () => {
+    const held = heldReply<TicketDTO>();
+    const { view } = await open({ 'GET /api/tickets/WXYZ5678': held.reply });
+    await screen.findByAltText('QR code for ticket ABCD1234');
+    vi.mocked(QRCode.toDataURL).mockImplementation((() => new Promise(() => undefined)) as never);
+    view.rerender(<TicketView code="WXYZ5678" />);
+    await waitFor(() => expect(pageText()).not.toContain('ABCD1234'));
+    held.send({ ...ticket, code: 'WXYZ5678' });
+    await screen.findByRole('heading', { name: 'Ticket WXYZ5678' });
+    expect(pageText()).toContain('Preparing QR');
+    expect(document.querySelector('img[alt^="QR code"]')).toBeNull();
+  });
+
+  it('offers a retry when the first load fails', async () => {
+    const server = fakeApi({ 'GET /api/tickets/ABCD1234': refuse(503, 'Synthetic outage') });
+    renderAt('/tickets/ABCD1234', <TicketView code="ABCD1234" />);
+    expect((await screen.findByRole('alert')).textContent).toBe('Synthetic outage');
+    server.routes['GET /api/tickets/ABCD1234'] = ticket;
+    await userEvent.click(screen.getByRole('button', { name: 'Retry ticket' }));
+    expect(await screen.findByRole('heading', { name: 'Ticket ABCD1234' })).toBeTruthy();
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('labels the loaded ticket as old when a refresh fails', async () => {
+    const { server } = await open();
+    server.routes['GET /api/tickets/ABCD1234'] = refuse(503, 'Synthetic outage');
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('Showing the last loaded ticket');
+    expect(screen.getByRole('heading', { name: 'Ticket ABCD1234' })).toBeTruthy();
+  });
+});
