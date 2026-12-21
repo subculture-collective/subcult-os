@@ -86,65 +86,25 @@ clearing an existing end also counts as a schedule change. Changing dates on a
 cancelled/postponed occurrence does not reactivate it. Explicit status changes
 remain available through the existing API.
 
-## Ledgered external action intent
+## Private decision and action ledger
 
-Migration 000016 now provides the private decision and action ledger only. It
-can persist an approved cancellation/reschedule decision and an action intent,
-claim one due intent with a fenced lease, retain retry scheduling, and
-supersede unsent intents. It does not expose an HTTP cancellation route, change
-an event or occurrence, create recipients, send a notice, write a public
-record, call a provider, or issue a refund. An expired running lease becomes
-`unknown`, never a blind retry; a destination-specific workflow must reconcile that
-destination before it can create another external action.
+Migration 000016 adds the private tables for cancellation and reschedule
+decisions and their action drafts. The owner worklist below is the only code
+that writes them. Nothing carries out an action: no code claims one, calls a
+provider, writes a public record or issues a refund. Listing notices have their
+own tables and delivery path, described later in this document.
 
-The ledger verifies that a change's event and approving active owner belong to
-the recorded workspace. It stores a bounded object snapshot and bounded action
-payload, but it does not enforce snapshot immutability at the database layer.
-The future API and approval flow must append a new approved decision rather
-than alter a recorded decision or action identity. Failure categories are a
-small internal code set; provider error text and unbounded response bodies do
-not belong in this ledger.
+A decision's event belongs to its recorded workspace, and only an active owner
+can record one. Snapshots and payloads have size limits, but the database does
+not make a snapshot immutable, so a changed plan needs a new decision rather than
+an edit to a recorded one.
 
-## Destination-scoped dispatch infrastructure
-
-Migration 000025 adds `dispatch_approved`, defaulting to false for every existing
-and newly inserted HTTP worklist draft. The internal action-creation helper can
-create an explicitly approved action; replaying a draft's idempotency key with
-that flag changed is a conflict. No HTTP approval route, runtime adapter or
-worker is installed by this slice.
-
-`dispatchLifecycleAction` consumes at most one approved action for an adapter's
-exact action kind and destination. Other destinations and all drafts remain
-untouched. The adapter validates its complete payload locally before the
-dispatcher rechecks the persisted lease, decision status, approving owner's
-current membership and exact occurrence revision/recorded CID. Missing legacy
-snapshot bindings fail validation. Failed preconditions record a terminal
-`permission` or `validation` outcome without invoking the adapter.
-
-Adapters receive the stable action idempotency key and a context bounded to
-45 seconds, below the two-minute lease. Each adapter must supply an attempt
-budget from one to ten; an explicitly retryable result at that limit becomes
-terminal `failed`, retains its sanitized failure category and clears the retry
-schedule. Reducing the budget below an already claimed attempt rejects execution.
-Adapters return a sanitized outcome and
-optional bounded provider reference. Explicit retryable results require a future
-retry time and no provider acceptance reference. Adapter errors become `unknown`
-with the fixed `transport` category; malformed results become `unknown/internal`.
-Neither is reclaimed automatically. A bounded adapter-supplied provider reference
-is retained internally for reconciliation, including uncertain acceptance; raw
-adapter errors are never persisted. A cancelled caller still permits a bounded
-attempt to persist the outcome, and expired leases cannot complete an action.
-The private worklist API exposes dispatch approval, retry time, completion time
-alongside each action's independent status and attempts. Provider references
-remain internal, as required by the existing API contract.
-
-These are local checks immediately before invocation. They do not lock a remote
-destination or prevent authority/revision changes after the check. A future
-adapter must honor cancellation, use provider idempotency/conditional writes,
-recheck its destination authority and reconcile ambiguous acceptance. Before an
-operational notice adapter is installed, its separate approval flow must snapshot
-reviewed content and relationship-derived recipients, enforce suppression, and
-track per-recipient delivery rather than treating enqueue as delivery success.
+Migration 000025 adds `dispatch_approved`, which defaults to false. The worklist
+only creates drafts and shows the flag as false. An unused, tested dispatcher
+for approved actions was removed in #180, because nothing called it; Git history
+has it. The columns it used, including the lease, retry and provider reference
+columns, remain. Code that starts to carry out actions should arrive with its
+first caller and follow the rules at the end of the next section.
 
 ## Private operator worklist
 
@@ -316,10 +276,8 @@ or assume a timeout means failure.
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |
 | Actual remote stale CID | Future #19/#20 conditional-write test | Not implemented |
-| Action-intent fencing, retry scheduling, lease expiry, supersession and upgrade | `TestLifecycleActionLedgerIsIdempotentFencedAndNeverBlindRetriesUnknownWork`; `TestLifecycleActionConcurrentClaimHasOneWinnerAndSupersedeStopsPending`; `TestLifecycleActionCreateThenSupersedeSerializesOnChange`; `TestLifecycleActionMigrationUpgradesVersionFifteen` | Durable ledger coverage; it does not prove a provider dispatch |
+| Upgrades keep the ledger tables and leave old actions as drafts | `TestLifecycleActionMigrationUpgradesVersionFifteen`; `TestLifecycleDispatchMigrationKeepsExistingActionsDraftOnly` | Disposable DB; no code carries out an action |
 | Owner worklist revision/CID, idempotency, authorization and unsent supersession | `TestLifecycleIntentHTTPIsOwnerOnlyFencedAndDraftOnly`; `TestLifecycleIntentSupersedeOnlyStopsUnsentActions` | Owner-only draft visibility; stale revision/CID and changed/replayed decision keys are rejected, while `running` work stays visible for reconciliation |
-| Destination selection, stable retry identity, uncertain outcomes and dispatch-time authority/revision guards | `TestLifecycleDispatchSelectsApprovedDestinationAndKeepsDraftsUnexecuted`; `TestLifecycleDispatchRetryKeepsIdentityAndUnknownNeverReplays`; `TestLifecycleDispatchStopsAfterAdapterRetryBudget`; `TestLifecycleDispatchRechecksAuthorityRevisionCIDAndPayload`; `TestLifecycleDispatchInvalidOutcomeAndExpiredLeaseRequireReconciliation` | Disposable DB with synthetic adapters; no real email, provider or publication calls |
-| Draft approval boundary and migration | `TestLifecycleDispatchApprovalCannotPromoteReplayedDraft`; `TestLifecycleDispatchMigrationKeepsExistingActionsDraftOnly` | Existing drafts stay unexecuted after upgrade; changed approval cannot reuse an action identity |
 | Listing notice content, audience, digest, access and revision checks | `TestLifecycleNoticePreviewRecipientsPrivacyAndDigest`; `TestLifecycleNoticePreviewAuthorityRevisionAndLimits`; `TestLifecycleNoticePreviewAssignedCrewAndSavedStatus` | Real handlers against disposable DB; preview does not enqueue or dispatch |
 | Notice approval, replay, concurrent requests, rollback and upgrade | `TestLifecycleNoticeApprovalReplaySuppressionAndStaleDigest`; `TestLifecycleNoticeConcurrentApprovalHasOneBatch`; `TestLifecycleNoticeApprovalRollsBackEveryQueueRow`; `TestLifecycleNoticeMigrationPreservesLegacyMailAndDrafts` | Atomic local queue; exact replay; one batch per revision; retained legacy rows |
 | Notice worker authority, ticket/crew relationship checks, stable retries and feedback | `TestLifecycleNoticeDeliveryWithholdsChangedAuthority`; `TestLifecycleNoticeDeliveryRechecksCrewRelationships`; `TestLifecycleNoticeDeliveryRetryAndFeedbackStaySeparate` | Synthetic provider calls only; no live delivery proof |
@@ -331,12 +289,12 @@ Focused commands, inside the installed disposable database test environment:
 ```sh
 cd backend
 go test -race ./internal/app -run 'TestOccurrenceLifecycle|TestEventOccurrence' -count=1 -v
-go test -race ./internal/app -run 'TestLifecycle(Action|Change|Intent|Dispatch)' -count=1 -v
+go test -race ./internal/app -run 'TestLifecycle(Action|Intent|Dispatch)' -count=1 -v
 ```
 
 Run `make verify` and the full disposable `make test-db` gate before delivery.
 Migrations 000016, 000023 and 000025 are required for the private action ledger,
-stable decision-key retries and explicit dispatch approval boundary. This owner
+stable decision-key retries and the unused dispatch approval flag. This owner
 worklist records draft, unexecuted
 intents; approved listing notices have their separate local queue and mail
 worker route. It does not change a public record, issue a refund or establish a

@@ -1,7 +1,6 @@
 package app
 
 import (
-	"encoding/json"
 	"net/http"
 	"testing"
 
@@ -90,7 +89,7 @@ func TestLifecycleIntentHTTPIsOwnerOnlyFencedAndDraftOnly(t *testing.T) {
 	if err := fx.app.db.QueryRow(t.Context(), `select count(*) from event_lifecycle_actions where change_id=$1`, intent["id"]).Scan(&actionCount); err != nil || actionCount != 2 {
 		t.Fatalf("action count after conflicts=%d err=%v", actionCount, err)
 	}
-	if _, err := createLifecycleChange(t.Context(), fx.app.db, lifecycleChangeInput{WorkspaceID: fx.workspaceID, EventID: eventID, Kind: "reschedule", Reason: "legacy ledger", TargetRevision: "legacy-rev", DecisionSnapshot: json.RawMessage(`{"legacy":true,"nested":{"state":"kept"}}`), ApprovedByPersonID: ownerPersonID(t, fx)}); err != nil {
+	if _, err := fx.app.db.Exec(t.Context(), `insert into event_lifecycle_changes (workspace_id,event_id,kind,reason,target_revision,decision_snapshot,approved_by_person_id) values ($1,$2,'reschedule','legacy ledger','legacy-rev','{"legacy":true,"nested":{"state":"kept"}}',$3)`, fx.workspaceID, eventID, ownerPersonID(t, fx)); err != nil {
 		t.Fatal(err)
 	}
 	legacyListed := getJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/lifecycle-intents", http.StatusOK).JSON.([]any)
@@ -113,9 +112,12 @@ func TestLifecycleIntentSupersedeOnlyStopsUnsentActions(t *testing.T) {
 	eventID := mustString(t, createEvent(t, fx, "Supersede intent", 2), "id")
 	occurrence := createLifecycleIntentOccurrence(t, fx, eventID)
 	intent := mustObject(t, postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/lifecycle-intents", lifecycleIntentPayload(occurrence), http.StatusCreated).JSON)
-	claim, err := claimLifecycleAction(t.Context(), fx.app.db)
-	if err != nil || claim == nil {
-		t.Fatalf("claim=%+v err=%v", claim, err)
+	var runningID string
+	if err := fx.app.db.QueryRow(t.Context(), `
+		update event_lifecycle_actions set status='running',attempt_count=1,lease_token=gen_random_uuid(),lease_expires_at=clock_timestamp()+interval '2 minutes'
+		where id=(select id from event_lifecycle_actions where change_id=$1 order by id limit 1) returning id
+	`, intent["id"]).Scan(&runningID); err != nil {
+		t.Fatal(err)
 	}
 	superseded := mustObject(t, postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/lifecycle-intents/"+intent["id"].(string)+"/supersede", map[string]any{}, http.StatusOK).JSON)
 	if superseded["status"] != "superseded" {
@@ -127,11 +129,11 @@ func TestLifecycleIntentSupersedeOnlyStopsUnsentActions(t *testing.T) {
 		action := mustObject(t, raw)
 		statuses[action["id"].(string)] = action["status"].(string)
 	}
-	if statuses[claim.ID] != "running" {
+	if statuses[runningID] != "running" {
 		t.Fatalf("running action was altered by supersession: %#v", statuses)
 	}
 	for id, status := range statuses {
-		if id != claim.ID && status != "superseded" {
+		if id != runningID && status != "superseded" {
 			t.Fatalf("unsent action %s status=%s", id, status)
 		}
 	}

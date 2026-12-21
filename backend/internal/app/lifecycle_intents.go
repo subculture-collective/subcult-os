@@ -12,6 +12,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
+const lifecycleMaxReasonBytes = 1000
+
 // Lifecycle intents are deliberately private, draft-only records. They make
 // a proposed coordinated change observable but never dispatch it.
 type lifecycleIntentRequest struct {
@@ -69,6 +71,11 @@ func lifecycleDestination(kind string) string {
 	}
 }
 
+func validLifecycleReason(value string) bool {
+	trimmed := strings.TrimSpace(value)
+	return trimmed != "" && len(trimmed) <= lifecycleMaxReasonBytes
+}
+
 func validIntentActions(kinds []string) bool {
 	if len(kinds) == 0 || len(kinds) > 4 {
 		return false
@@ -94,7 +101,7 @@ func (a *App) handleCreateLifecycleIntent(w http.ResponseWriter, r *http.Request
 		writeError(w, 400, "invalid json")
 		return
 	}
-	if !validIntentActions(req.ActionKinds) || !validLifecycleText(req.Reason, lifecycleMaxReasonBytes) || (req.Kind != "cancellation" && req.Kind != "reschedule") {
+	if !validIntentActions(req.ActionKinds) || !validLifecycleReason(req.Reason) || (req.Kind != "cancellation" && req.Kind != "reschedule") {
 		writeError(w, 400, "invalid lifecycle intent")
 		return
 	}
