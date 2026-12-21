@@ -1,0 +1,247 @@
+// @vitest-environment jsdom
+import { screen, waitFor, within } from '@testing-library/react';
+import userEvent from '@testing-library/user-event';
+import { describe, expect, it } from 'vitest';
+import type { EventDTO, WorkspaceRole } from '../domain';
+import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
+import { application, archive, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { EventEditorView } from './EventEditorView';
+
+async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
+  const server = eventEditorApi(shown, viewer, replies);
+  renderAt('/events/event-1?workspaceId=workspace-1', <EventEditorView eventId="event-1" />);
+  await screen.findByRole('heading', { level: 1, name: shown.title });
+  return server;
+}
+
+/** The section of the page that contains this heading or label. */
+async function panel(label: string) {
+  const section = (await screen.findByText(label)).closest('section');
+  if (!section) throw new Error(`${label} is not in a section`);
+  return section;
+}
+
+function details() {
+  return screen.getByRole('group', { name: 'Event details' });
+}
+
+function text(element: HTMLElement = document.body) {
+  return element.textContent ?? '';
+}
+
+describe('a new event', () => {
+  it('starts from a workspace', () => {
+    fakeApi({});
+    renderAt('/events/new', <EventEditorView eventId="new" />);
+    expect(text()).toContain('Events start inside a workspace');
+  });
+
+  it('allows paid pricing once the workspace shows a finance role', async () => {
+    const reply = heldReply();
+    fakeApi({ 'GET /api/workspaces/workspace-1': reply.reply });
+    renderAt('/events/new?workspaceId=workspace-1', <EventEditorView eventId="new" />);
+    expect(text()).toContain('Publish checklist');
+    expect(text()).toContain('USD only');
+    expect(text()).toContain('Fixed paid pricing requires an owner or finance workspace role. Free events can still be created.');
+    expect(screen.getByRole('radio', { name: /Fixed paid ticket/ })).toHaveProperty('disabled', true);
+    expect(screen.getByRole('radio', { name: /Free reservation/ })).toHaveProperty('disabled', false);
+
+    reply.send(workspace('owner'));
+    await waitFor(() => expect(screen.getByRole('radio', { name: /Fixed paid ticket/ }).closest('fieldset')).toHaveProperty('disabled', false));
+    expect(screen.getByRole('radio', { name: /Fixed paid ticket/ })).toHaveProperty('disabled', false);
+  });
+});
+
+describe('event details', () => {
+  it.each([
+    [event, 'Publish public page', 'Save your changes before publishing.'],
+    [publishedEvent, 'End of night', 'Save your changes before ending the night.'],
+  ])('requires saved edits before a lifecycle change', async (shown, action, warning) => {
+    await open(shown, 'owner');
+    expect(screen.getByRole('button', { name: action })).toHaveProperty('disabled', false);
+    await userEvent.type(within(details()).getByLabelText('Title'), ' late');
+    expect(screen.getByRole('button', { name: action })).toHaveProperty('disabled', true);
+    expect(text()).toContain(warning);
+  });
+
+  it('locks the details while saving, then shows the saved event', async () => {
+    const reply = heldReply();
+    const server = await open(event, 'owner', { 'PATCH /api/events/event-1': reply.reply });
+    await userEvent.type(within(details()).getByLabelText('Title'), ' late');
+    await userEvent.click(within(details()).getByRole('button', { name: /^Save/ }));
+    expect(details()).toHaveProperty('disabled', true);
+    expect(server.sent('PATCH /api/events/event-1')).toEqual([expect.objectContaining({ title: 'Night Market late' })]);
+
+    reply.send({ ...event, title: 'Night Market late' });
+    expect(await screen.findByRole('heading', { level: 1, name: 'Night Market late' })).toBeTruthy();
+    expect(details()).toHaveProperty('disabled', false);
+  });
+
+  it('locks the details while publishing', async () => {
+    const reply = heldReply();
+    await open(event, 'owner', { 'POST /api/events/event-1/publish': reply.reply });
+    await userEvent.click(screen.getByRole('button', { name: 'Publish public page' }));
+    expect(details()).toHaveProperty('disabled', true);
+    reply.send(publishedEvent);
+    expect(await screen.findByRole('button', { name: 'End of night' })).toBeTruthy();
+    expect(details()).toHaveProperty('disabled', false);
+  });
+
+  it('locks pricing once tickets exist', async () => {
+    await open({ ...publishedEvent, reservedCount: 1, ticketPriceCents: 1500 }, 'owner');
+    expect(text()).toContain('Pricing is locked once tickets exist or after the event closes.');
+    expect(text()).toContain('$15.00 USD');
+  });
+});
+
+describe('role applications and participants', () => {
+  it('lets an owner review an application', async () => {
+    const server = await open(publishedEvent, 'owner', {
+      'PATCH /api/events/event-1/role-applications/application-1': { ...application, status: 'accepted' },
+    });
+    const review = await panel('Private review');
+    await panel('Notification activity');
+    const before = { notices: server.sent('GET /api/events/event-1/notifications').length, participants: server.sent('GET /api/events/event-1/participants').length };
+    for (const shown of ['Performer', 'Alex', 'Bring a keyboard.']) expect(text(review)).toContain(shown);
+    await userEvent.selectOptions(within(review).getByLabelText('Status'), 'accepted');
+    await userEvent.click(within(review).getByRole('button', { name: 'Update status' }));
+    expect(await screen.findByText('Application updated')).toBeTruthy();
+    expect(server.sent('PATCH /api/events/event-1/role-applications/application-1')).toEqual([{ status: 'accepted' }]);
+    // A review can queue a notification and change the roster.
+    await waitFor(() => expect(server.sent('GET /api/events/event-1/notifications')).toHaveLength(before.notices + 1));
+    await waitFor(() => expect(server.sent('GET /api/events/event-1/participants')).toHaveLength(before.participants + 1));
+  });
+
+  it('keeps the message out of the participant roster', async () => {
+    await open(publishedEvent, 'owner');
+    const roster = await panel('Participant roster');
+    for (const shown of ['Accepted participants', 'Performer', 'Alex', 'confirmed']) expect(text(roster)).toContain(shown);
+    expect(text(roster)).not.toContain('Bring a keyboard.');
+  });
+});
+
+describe('staffing board', () => {
+  const controls = ['Add staffing item', 'Assign to', 'Clear assignee', 'Mark completed', 'Mark cancelled'];
+
+  it('gives an owner the controls', async () => {
+    await open(publishedEvent, 'owner');
+    const board = await panel('Staffing board');
+    await within(board).findByText('Load in');
+    for (const control of controls) expect(text(board)).toContain(control);
+  });
+
+  it('shows a member the board without the controls', async () => {
+    await open(publishedEvent, 'member');
+    const board = await panel('Staffing board');
+    await within(board).findByText('Load in');
+    for (const count of ['Open', 'Assigned', 'Completed', 'Cancelled']) expect(text(board)).toContain(count);
+    for (const control of controls) expect(text(board)).not.toContain(control);
+  });
+
+  it('adds an item and clears the form', async () => {
+    const server = await open(publishedEvent, 'owner', {
+      'POST /api/events/event-1/staffing': { ...staffingItem, id: 'staffing-2', title: 'Sound check' },
+    });
+    const board = await panel('Staffing board');
+    const title = within(board).getByLabelText('Title');
+    await userEvent.type(title, 'Sound check');
+    await userEvent.click(within(board).getByRole('button', { name: 'Add staffing item' }));
+    expect(await within(board).findByText('Sound check')).toBeTruthy();
+    expect(title).toHaveProperty('value', '');
+    expect(server.sent('POST /api/events/event-1/staffing')).toEqual([expect.objectContaining({ title: 'Sound check', kind: 'task' })]);
+  });
+});
+
+describe('commitments', () => {
+  it('gives an owner the controls', async () => {
+    await open(publishedEvent, 'owner');
+    const list = await panel('Event commitments');
+    await within(list).findByText('Confirm projector');
+    for (const shown of ['Owner assigned', 'Add commitment', 'Mark done', 'Reopen', 'Cancel']) expect(text(list)).toContain(shown);
+  });
+
+  it('shows a member the list without the controls', async () => {
+    await open(publishedEvent, 'member');
+    const list = await panel('Event commitments');
+    await within(list).findByText('Confirm projector');
+    for (const control of ['Add commitment', 'Mark done', 'Reopen']) expect(text(list)).not.toContain(control);
+  });
+});
+
+describe('templates', () => {
+  it('offers templates on a draft', async () => {
+    await open(event, 'owner');
+    await screen.findByRole('option', { name: /Monthly Market/ });
+    for (const shown of ['Event templates', 'Apply template', 'Save as template', 'Template private notes']) expect(text()).toContain(shown);
+  });
+
+  it.each([['published', publishedEvent, 'owner'], ['seen by a member', event, 'member']] as const)('does not offer them on an event %s', async (_, shown, viewer) => {
+    await open(shown, viewer);
+    await panel('Event commitments');
+    expect(text()).not.toContain('Apply template');
+  });
+});
+
+describe('activity', () => {
+  it('shows an organizer notices and reminders without other private text', async () => {
+    const second = { ...notification, id: 'notification-2', recipientEmail: 'morgan@example.com', notificationType: 'staffing.assignment', subject: 'Assigned to Load in' };
+    await open(closedEvent, 'organizer', { 'GET /api/events/event-1/notifications': [notification, second] });
+    const activity = await panel('Notification activity');
+    await within(activity).findByText(/2 queued notifications/);
+    for (const shown of ['alex@example.com', 'role_application.accepted', 'Application accepted for Performer', 'staffing.assignment', 'morgan@example.com']) expect(text(activity)).toContain(shown);
+    for (const hidden of ['Bring a keyboard.', 'Bring the banner.', 'Move doors earlier.', 'Counted short at closeout']) expect(text(activity)).not.toContain(hidden);
+    const reminders = await panel('Reminder activity');
+    expect(await within(reminders).findByText('Reminder subject')).toBeTruthy();
+    expect(text(reminders)).toContain('Reminder preview');
+  });
+});
+
+describe('closeout', () => {
+  it('shows the report and a finalized settlement', async () => {
+    await open(closedEvent, 'owner', {
+      'GET /api/events/event-1/settlement': { ...settlement, status: 'finalized', finalizedAt: '2026-06-14T03:30:00Z', finalizedByPersonId: 'person-1' },
+    });
+    const summary = await panel('Report summary');
+    for (const shown of [report.title, 'Settlement summary', '$30.00 USD', 'Paid tickets', '12', 'Pending tickets', 'Cancelled tickets', 'Free tickets', 'Reserved total', '24']) expect(text(summary)).toContain(shown);
+    const closeout = await panel('Settlement closeout');
+    for (const shown of ['Download settlement CSV', 'Gross revenue', '$30.00 USD', '-$2.50 USD', '$27.50 USD', 'finalized (locked)', 'Adjustments are locked after settlement finalization.', 'Cash drawer', 'Counted short at closeout']) expect(text(closeout)).toContain(shown);
+    expect(text(closeout)).not.toContain('Finalize settlement');
+  });
+
+  it('hides the report and settlement when finance access is refused', async () => {
+    await open(closedEvent, 'organizer', {
+      'GET /api/events/event-1/report': refuse(403, 'forbidden'),
+      'GET /api/events/event-1/settlement': refuse(403, 'forbidden'),
+    });
+    expect(await screen.findByText('Financial closeout details require an owner or finance workspace role.')).toBeTruthy();
+    expect(text()).not.toContain('Settlement closeout');
+    expect(text()).not.toContain('Report summary');
+  });
+});
+
+describe('archive', () => {
+  it('shows the record and offers the next draft', async () => {
+    await open(closedEvent, 'owner');
+    const record = await panel('Private archive');
+    for (const shown of ['Created', 'Updated', 'report-1', 'settlement-1', 'Participant record', 'Blair', 'accepted', 'Staffing record', 'Door shift',
+      'Unresolved staffing. Check it before planning the next draft.', 'Back to workspace archive', 'Private notes stay in the archive. The next draft starts clean.',
+      'Use these notes while planning the next event.', 'Seed next draft', 'Move doors earlier.']) expect(text(record)).toContain(shown);
+    expect(text(record)).not.toContain('alex@example.com');
+  });
+
+  it('links a draft that was already seeded', async () => {
+    await open(closedEvent, 'owner', { 'GET /api/events/event-1/archive': { ...archive, seededEventId: 'event-2', noteCount: 0, notes: [] } });
+    const record = await panel('Private archive');
+    expect(within(record).getByRole('link', { name: 'Open seeded draft' }).getAttribute('href')).toBe('/events/event-2?workspaceId=workspace-1');
+    expect(text(record)).toContain('Capture one lesson before seeding the next draft.');
+    expect(text(record)).not.toContain('Seed next draft');
+    expect(record.querySelector('a[href*="/workspace?workspaceId=workspace-1"]')).toBeTruthy();
+  });
+
+  it('gives a member no archive actions', async () => {
+    await open(closedEvent, 'member');
+    const record = await panel('Private archive');
+    expect(text(record)).not.toContain('Seed next draft');
+    expect(text(record)).not.toContain('Add lesson');
+  });
+});
