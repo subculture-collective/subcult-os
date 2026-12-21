@@ -38,6 +38,7 @@ const (
 	backlineMaxAttempts           = 5
 	backlineRequestTimeout        = 15 * time.Second
 	backlineLease                 = 2 * time.Minute
+	backlineOutcomeTimeout        = 10 * time.Second
 	backlineMaxResponseBytes      = 64 << 10
 	backlineMentionPolicyNone     = "none"
 	channelBacklineName           = "backline"
@@ -241,8 +242,11 @@ type claimedHandoff struct {
 	bindingID, serverID, channelID, mentionPolicy, subject string
 	body, announcementStatus                               string
 	deliverAt, expiresAt                                   time.Time
-	attempt                                                int
-	bindingRevoked, receiverMayHold                        bool
+	// lease is the expiry this claim wrote. It is the claim's token: every
+	// claim writes a later one, while an operator retry resets attempt.
+	lease                           time.Time
+	attempt                         int
+	bindingRevoked, receiverMayHold bool
 }
 
 func deliverOneBacklineHandoff(ctx context.Context, config Config, db *pgxpool.Pool, client *http.Client) (bool, string, error) {
@@ -261,17 +265,24 @@ func deliverOneBacklineHandoff(ctx context.Context, config Config, db *pgxpool.P
 		from candidate, announcements a, announcement_channel_bindings b
 		where h.id = candidate.id and a.id = h.announcement_id and b.id = h.binding_id
 		returning h.id::text, h.operation, h.occurrence_key, h.content_revision, h.deliver_at, h.expires_at,
-		          h.attempt_count, b.id::text, b.external_server_id, b.external_channel_id, b.mention_policy,
+		          h.attempt_count, h.lease_expires_at, b.id::text, b.external_server_id, b.external_channel_id, b.mention_policy,
 		          b.revoked_at is not null, h.receiver_may_hold, a.subject, a.body, a.status
 	`, handoffStatusPending, handoffStatusSending, backlineLease.Seconds()).Scan(
 		&h.id, &h.operation, &h.occurrenceKey, &h.contentRevision, &h.deliverAt, &h.expiresAt,
-		&h.attempt, &h.bindingID, &h.serverID, &h.channelID, &h.mentionPolicy,
+		&h.attempt, &h.lease, &h.bindingID, &h.serverID, &h.channelID, &h.mentionPolicy,
 		&h.bindingRevoked, &h.receiverMayHold, &h.subject, &h.body, &h.announcementStatus)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, "", nil
 	}
 	if err != nil {
 		return false, "", errors.New("backline handoff claim failed")
+	}
+	// The outcome is written even if the worker is being stopped: the receiver
+	// may already hold the post.
+	record := func(status, receiverStatus, reference, code string) error {
+		outcomeCtx, cancel := context.WithTimeout(context.WithoutCancel(ctx), backlineOutcomeTimeout)
+		defer cancel()
+		return recordHandoffOutcome(outcomeCtx, db, h, status, receiverStatus, reference, code)
 	}
 
 	if h.operation == handoffOperationPublish {
@@ -283,10 +294,10 @@ func deliverOneBacklineHandoff(ctx context.Context, config Config, db *pgxpool.P
 				// cancel message with the same key can withdraw it.
 				return true, handoffStatusPending, convertClaimedHandoffToCancel(ctx, db, h)
 			}
-			return true, handoffStatusCancelled, recordHandoffOutcome(ctx, db, h, handoffStatusCancelled, "", "", "publish_withdrawn_before_send")
+			return true, handoffStatusCancelled, record(handoffStatusCancelled, "", "", "publish_withdrawn_before_send")
 		}
 		if announcementContentRevision(h.subject, h.body) != h.contentRevision {
-			return true, handoffStatusFailed, recordHandoffOutcome(ctx, db, h, handoffStatusFailed, "", "", "content_revision_changed")
+			return true, handoffStatusFailed, record(handoffStatusFailed, "", "", "content_revision_changed")
 		}
 	}
 
@@ -309,7 +320,7 @@ func deliverOneBacklineHandoff(ctx context.Context, config Config, db *pgxpool.P
 	if status == handoffStatusPending && h.attempt >= backlineMaxAttempts {
 		status = handoffStatusFailed
 	}
-	return true, status, recordHandoffOutcome(ctx, db, h, status, receiverStatus, reference, code)
+	return true, status, record(status, receiverStatus, reference, code)
 }
 
 // sendBacklineHandoff performs one signed POST and classifies the result:
@@ -394,8 +405,8 @@ func backlineRetryDelay(attempt int) time.Duration {
 	return min(delay, 30*time.Minute)
 }
 
-// recordHandoffOutcome writes the result only while the row is still the
-// operation this worker claimed. A cancellation that switched the row to a
+// recordHandoffOutcome writes the result only while the row still carries this
+// worker's claim. A cancellation that switched the row to a
 // cancel message mid-flight wins.
 func recordHandoffOutcome(ctx context.Context, db *pgxpool.Pool, h claimedHandoff, status, receiverStatus, reference, code string) error {
 	_, err := db.Exec(ctx, `
@@ -409,8 +420,8 @@ func recordHandoffOutcome(ctx context.Context, db *pgxpool.Pool, h claimedHandof
 		    next_attempt_at = now() + make_interval(secs => $8),
 		    lease_expires_at = null,
 		    updated_at = now()
-		where id = $1 and status = $2 and operation = $3 and attempt_count = $9
-	`, h.id, handoffStatusSending, h.operation, status, receiverStatus, reference, code, backlineRetryDelay(h.attempt).Seconds(), h.attempt)
+		where id = $1 and status = $2 and operation = $3 and lease_expires_at = $9
+	`, h.id, handoffStatusSending, h.operation, status, receiverStatus, reference, code, backlineRetryDelay(h.attempt).Seconds(), h.lease)
 	if err != nil {
 		return errors.New("backline handoff outcome write failed")
 	}
@@ -425,8 +436,8 @@ func convertClaimedHandoffToCancel(ctx context.Context, db *pgxpool.Pool, h clai
 		update announcement_channel_handoffs
 		set operation = $4, status = $5, attempt_count = 0, next_attempt_at = now(), last_error = null,
 		    lease_expires_at = null, cancel_requested_at = coalesce(cancel_requested_at, now()), updated_at = now()
-		where id = $1 and status = $2 and operation = $3 and attempt_count = $6
-	`, h.id, handoffStatusSending, h.operation, handoffOperationCancel, handoffStatusPending, h.attempt)
+		where id = $1 and status = $2 and operation = $3 and lease_expires_at = $6
+	`, h.id, handoffStatusSending, h.operation, handoffOperationCancel, handoffStatusPending, h.lease)
 	if err != nil {
 		return errors.New("backline handoff outcome write failed")
 	}
