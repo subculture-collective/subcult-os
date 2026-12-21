@@ -12,7 +12,10 @@ import (
 
 type txContextKey struct{}
 
-func (a *App) enqueueEmail(ctx context.Context, recipient, subject, body, relatedType, relatedID string) error {
+// enqueueEmail queues one transactional message and returns its outbox ID. It is
+// the one place that decides delivery status, sender, reply-to, provider and
+// expiry. It joins the transaction in ctx when there is one.
+func (a *App) enqueueEmail(ctx context.Context, recipient, subject, body, relatedType, relatedID string) (string, error) {
 	var related sql.NullString
 	if relatedID != "" {
 		related = sql.NullString{String: relatedID, Valid: true}
@@ -24,14 +27,16 @@ func (a *App) enqueueEmail(ctx context.Context, recipient, subject, body, relate
 	const insert = `insert into email_outbox
 		(recipient_email, subject, body, related_type, related_id, delivery_status, sender_address, reply_to_address, provider, expires_at)
 		values ($1,$2,$3,$4,$5,$6,$7,$8,$9,
-		 least(now()+interval '23 hours', coalesce((select expires_at from identity_challenges where id=$5),now()+interval '23 hours')))`
+		 least(now()+interval '23 hours', coalesce((select expires_at from identity_challenges where id=$5),now()+interval '23 hours')))
+		returning id::text`
 	args := []any{recipient, subject, body, relatedType, related, status, a.config.MailFrom, a.config.MailReplyTo, a.config.mailProvider()}
+	var id string
 	if tx, ok := ctx.Value(txContextKey{}).(pgx.Tx); ok && tx != nil {
-		_, err := tx.Exec(ctx, insert, args...)
-		return err
+		err := tx.QueryRow(ctx, insert, args...).Scan(&id)
+		return id, err
 	}
-	_, err := a.db.Exec(ctx, insert, args...)
-	return err
+	err := a.db.QueryRow(ctx, insert, args...).Scan(&id)
+	return id, err
 }
 
 type emailOutboxDTO struct {

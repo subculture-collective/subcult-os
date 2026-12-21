@@ -120,7 +120,7 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 	subject := "Confirm your subscription"
 	body := subject + "\n\n" + strings.TrimRight(a.config.PublicWebURL, "/") + confirmPath
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-	if err := a.enqueueEmail(txCtx, recipient, subject, body, "consent_verification", grantID); err != nil {
+	if _, err := a.enqueueEmail(txCtx, recipient, subject, body, "consent_verification", grantID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not enqueue verification email")
 		return
 	}
