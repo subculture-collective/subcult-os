@@ -37,6 +37,12 @@ describe('published events', () => {
     expect(screen.getAllByRole('link', { name: 'View event' }).map((link) => link.getAttribute('href'))).toEqual(['/e/night-market', '/e/community-jam']);
   });
 
+  it('links to sign in', async () => {
+    open({ 'GET /api/public/events': [] });
+    expect(screen.getByRole('link', { name: 'Sign in' }).getAttribute('href')).toBe('/login');
+    await waitFor(() => expect(pageText()).toContain('Nothing on the board.'));
+  });
+
   it('says when nothing is published', async () => {
     open({ 'GET /api/public/events': [] });
     await waitFor(() => expect(pageText()).toContain('Nothing on the board. Events run on Subcult OS are listed here.'));

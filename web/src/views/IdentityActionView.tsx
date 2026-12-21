@@ -33,7 +33,7 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
         const token = tokenFromLocation();
         if (!token) throw new Error('This verification link is missing its token.');
         await postJSON<CurrentUserDTO>('/api/auth/verify-email', { token });
-        window.location.replace('/');
+        window.location.replace('/workspace');
       } else if (action === 'request-recovery') {
         await postJSON<{ ok: boolean }>('/api/auth/recovery/request', { email: email.trim() });
         setNotice('If that address belongs to a verified account, check its email for a recovery link. Email delivery is not confirmed.');
