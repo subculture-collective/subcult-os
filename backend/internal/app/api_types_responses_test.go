@@ -17,6 +17,7 @@ var responseTypes = map[string]string{
 	"POST /api/auth/signup":                                                                                "SignupResultDTO",
 	"POST /api/auth/verify-email":                                                                          "CurrentUserDTO",
 	"GET /api/availability-polls/{pollID}":                                                                 "AvailabilityPollDTO",
+	"GET /api/debug/mobile-auth":                                                                           "MobileAuthDebugDTO",
 	"GET /api/dev/email-outbox":                                                                            "DevEmailOutboxMessageDTO[]",
 	"POST /api/door-links/{eventID}/check-ins":                                                             "DoorTicketDTO",
 	"GET /api/door-links/{eventID}/tickets":                                                                "DoorTicketDTO[]",

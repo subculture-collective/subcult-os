@@ -19,13 +19,13 @@ Change the mark in Studio, then re-export with `python3 scripts/brand-assets.py
 --studio-root <subcult-tv checkout>`; do not edit the exported files or
 `docs/brand-provenance.json` by hand.
 
-The web's response types in `web/src/api-types.gen.ts` are generated from the Go
-structs listed in `backend/internal/app/api_types_test.go`. After changing one, run
+Response types in `web/src/api-types.gen.ts` and `mobile/src/api/api-types.gen.ts`
+are generated from the Go structs listed in `backend/internal/app/api_types_test.go`. After changing one, run
 `make api-types`; `make verify` fails while the file is out of date. Put the values
 a string field can have in its `enum:"a,b"` tag, list a new route in
 `responseTypes` (`api_types_responses_test.go`) so the tests check its real
 replies, and name fields a response must never carry in `privateFields`. Request
-types stay in `web/src/domain.ts`; mobile still keeps its own copies.
+types stay hand-written in each client.
 
 Private stage plots use a separate `MEDIA_S3_PRIVATE_BUCKET` whose policy denies
 anonymous reads and public ACLs. Never reuse the public artwork bucket or return

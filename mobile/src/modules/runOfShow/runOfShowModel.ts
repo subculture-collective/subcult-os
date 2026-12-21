@@ -45,7 +45,7 @@ export function isRunOfShowTimeRangeValid(startsAt: string | null, endsAt: strin
 	return new Date(endsAt).getTime() >= new Date(startsAt).getTime();
 }
 
-export function toRunOfShowInputValue(value: string | null) {
+export function toRunOfShowInputValue(value: string | undefined) {
 	if (!value) return '';
 	const date = new Date(value);
 	if (Number.isNaN(date.getTime())) return '';
@@ -146,9 +146,8 @@ export function buildUpdateRunOfShowPayload(form: Pick<RunOfShowFormState, 'titl
  * no single name). Falls back to the kind.
  */
 export function staffingHolderLabel(item: Pick<EventStaffingItemDTO, 'kind' | 'assigneeName' | 'capacity' | 'filledCount'>): string {
-	const capacity = item.capacity ?? 1;
-	if (capacity > 1) {
-		return `${item.filledCount ?? 0}/${capacity} places`;
+	if (item.capacity > 1) {
+		return `${item.filledCount}/${item.capacity} places`;
 	}
 	return item.assigneeName ?? item.kind;
 }
