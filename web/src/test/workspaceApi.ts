@@ -18,7 +18,7 @@ export function user(role: WorkspaceRole): CurrentUserDTO {
   };
 }
 
-/** A server holding one workspace with something in every panel this role may read. */
+/** A server holding one workspace with something in every coordinator panel. Others get only commitments they own: none here. */
 export function workspaceApi(viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
   const coordinator = viewer === 'owner' || viewer === 'organizer';
   const shown: CurrentWorkspaceDTO = coordinator ? workspace(viewer) : { ...workspace(viewer), members: [] };
@@ -30,7 +30,7 @@ export function workspaceApi(viewer: WorkspaceRole, replies: Record<string, unkn
     'GET /api/workspaces/workspace-1/events': [closedEvent],
     'GET /api/workspaces/workspace-1/archives': forCoordinators([archiveSummary]),
     'GET /api/workspaces/workspace-1/contacts': forCoordinators([contact]),
-    'GET /api/workspaces/workspace-1/commitments': forCoordinators([commitment]),
+    'GET /api/workspaces/workspace-1/commitments': coordinator ? [commitment] : [],
     'GET /api/workspaces/workspace-1/event-templates': forCoordinators([template]),
     'GET /api/workspaces/workspace-1/reminders': forCoordinators([reminder]),
     ...replies,

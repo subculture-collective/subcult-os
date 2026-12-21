@@ -1,23 +1,18 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Brand } from '../ui/Brand';
 import type { FormEvent } from 'react';
-import { api, deleteJSON, patchJSON, postJSON } from '../api';
+import { api, postJSON } from '../api';
 import { ATProtoIdentityPanel } from '../components/ATProtoIdentityPanel';
 import { WorkspaceInviteForm, type InviteRole } from '../components/WorkspaceInviteForm';
-import { MoneyField } from '../components/MoneyField';
-import { ticketPriceError, ticketPriceInCents } from '../modules/eventEditor/eventEditorModel';
+import { WorkspaceCommitmentsPanel } from '../components/WorkspaceCommitmentsPanel';
+import { WorkspaceContactsPanel } from '../components/WorkspaceContactsPanel';
+import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
 import { MembershipAccess } from '../components/MembershipAccess';
 import { roleLabel } from '../modules/workspace/memberAuthority';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
 	archiveLearningLoopCopy,
-	commitmentStatusLabel,
-	commitmentStatusTone,
-	emptyCommitmentForm,
-	emptyContactForm,
-	contactFormFrom,
-	emptyTemplateForm,
 	eventCountLabel,
 	eventStatusLabel,
 	eventStatusSummary,
@@ -25,13 +20,7 @@ import {
 	eventStatusTone,
 	getRequestedArchiveQuery,
 	getRequestedWorkspaceId,
-	sortCommitments,
-	sortContacts,
-	sortTemplates,
 	staffingStatusCopy,
-	templateFormFrom,
-	templatePricingLabel,
-	deleteTemplateState,
 } from '../modules/workspace/workspaceModel';
 import {
 	loadDevEmailOutbox,
@@ -39,38 +28,19 @@ import {
 	selectWorkspace,
 	loadWorkspaceOverview,
 	loadWorkspaceReminders,
-	loadWorkspaceTemplates,
 } from '../modules/workspace/workspaceLoaders';
 import type {
   CurrentUserDTO,
   CurrentWorkspaceDTO,
-  CommitmentDTO,
   DevEmailOutboxMessageDTO,
   EventDTO,
-  EventTemplateDTO,
   EventStatus,
-  ContactDTO,
   InvitationCreatedDTO,
   ReminderEventDTO,
   WorkspaceArchiveSummaryDTO,
   WorkspaceDTO,
   WorkspaceRole,
 } from '../domain';
-
-type ContactFormState = ReturnType<typeof emptyContactForm>;
-
-type CommitmentFormState = ReturnType<typeof emptyCommitmentForm>;
-
-type TemplateFormState = {
-  name: string;
-  title: string;
-  publicDescription: string;
-  locationDisplay: string;
-  ticketAllocation: string;
-  pricingMode: 'free' | 'fixed';
-  ticketPriceDollars: string;
-  privateNotes: string;
-};
 
 function signOut() {
   void postJSON('/api/auth/logout', {}).finally(() => {
@@ -83,34 +53,9 @@ function formatDateTime(value: string) {
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(date);
 }
 
-function toRfc3339DateTime(value: string) {
-  if (!value) {
-    return undefined;
-  }
-
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
 function formatShortDateTime(value: string) {
   const date = new Date(value);
   return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }).format(date);
-}
-
-function parseTagList(value: string) {
-  const seen = new Set<string>();
-  const tags: string[] = [];
-
-  for (const tag of value.split(',')) {
-    const trimmed = tag.trim();
-    if (!trimmed) continue;
-    const normalized = trimmed.toLowerCase();
-    if (seen.has(normalized)) continue;
-    seen.add(normalized);
-    tags.push(trimmed);
-  }
-
-  return tags;
 }
 
 type OperatorAction = {
@@ -248,39 +193,15 @@ export function WorkspaceView() {
   const initialArchiveQuery = useMemo(() => getRequestedArchiveQuery().trim(), []);
   const [archiveQuery, setArchiveQuery] = useState(initialArchiveQuery);
   const [archiveSearching, setArchiveSearching] = useState(false);
-  const [contacts, setContacts] = useState<ContactDTO[] | null>(null);
-  const [contactsDenied, setContactsDenied] = useState(false);
-  const [contactForm, setContactForm] = useState<ContactFormState>(emptyContactForm());
-  const [editingContactId, setEditingContactId] = useState<string | null>(null);
-  const [commitments, setCommitments] = useState<CommitmentDTO[] | null>(null);
-  const [commitmentsDenied, setCommitmentsDenied] = useState(false);
-  const [commitmentForm, setCommitmentForm] = useState<CommitmentFormState>(emptyCommitmentForm());
-  const [templates, setTemplates] = useState<EventTemplateDTO[] | null>(null);
-  const [templateForm, setTemplateForm] = useState<TemplateFormState>(emptyTemplateForm());
-  const [editingTemplateId, setEditingTemplateId] = useState<string | null>(null);
-  const [templateSubmitting, setTemplateSubmitting] = useState(false);
-  const [templateDeletingId, setTemplateDeletingId] = useState<string | null>(null);
-  const [templateNotice, setTemplateNotice] = useState<string | null>(null);
   const [reminders, setReminders] = useState<ReminderEventDTO[] | null | undefined>(undefined);
   const [reminderSweepRunning, setReminderSweepRunning] = useState(false);
   const [remindersRefreshTick, setRemindersRefreshTick] = useState(0);
   const [inviteRole, setInviteRole] = useState<InviteRole>('participant');
   const requestedWorkspaceId = useMemo(() => getRequestedWorkspaceId(), []);
 
+  const notices = { setError, setMessage: setWorkspaceNotice };
+
   function resetPrivateWorkspaceState() {
-    setContacts(null);
-    setContactsDenied(false);
-    setContactForm(emptyContactForm());
-    setEditingContactId(null);
-    setCommitments(null);
-    setCommitmentsDenied(false);
-    setCommitmentForm(emptyCommitmentForm());
-    setTemplates(null);
-    setTemplateForm(emptyTemplateForm());
-    setEditingTemplateId(null);
-    setTemplateSubmitting(false);
-    setTemplateDeletingId(null);
-    setTemplateNotice(null);
     setReminders(undefined);
     setReminderSweepRunning(false);
   }
@@ -293,25 +214,11 @@ export function WorkspaceView() {
   );
   const normalizedArchiveQuery = archiveQuery.trim();
   const archiveByEventId = useMemo(() => new Map(archives.map((archive) => [archive.eventId, archive] as const)), [archives]);
-  const eventTitleById = useMemo(() => new Map(orderedEvents.map((event) => [event.id, event.title] as const)), [orderedEvents]);
   const archiveLearningLoop = useMemo(
     () => (normalizedArchiveQuery ? 'Showing search results only. Reset to see every archive.' : archiveLearningLoopCopy(orderedArchives)),
     [normalizedArchiveQuery, orderedArchives],
   );
-  const visibleContacts = useMemo(() => (contacts ? sortContacts(contacts) : []), [contacts]);
-  const visibleCommitments = useMemo(() => (commitments ? sortCommitments(commitments) : []), [commitments]);
   const visibleReminders = useMemo(() => (Array.isArray(reminders) ? reminders : []), [reminders]);
-  const commitmentCounts = useMemo(
-    () =>
-      visibleCommitments.reduce(
-        (counts, commitment) => ({
-          ...counts,
-          [commitment.status]: counts[commitment.status] + 1,
-        }),
-        { open: 0, done: 0, cancelled: 0 },
-      ),
-    [visibleCommitments],
-  );
   const statusCounts = useMemo(
     () =>
       orderedEvents.reduce(
@@ -326,22 +233,19 @@ export function WorkspaceView() {
   // Owners and organizers plan events and see the workspace's coordination
   // data; crew, door and finance see the events they work and their own tasks.
   const coordinator = workspace?.role === 'owner' || workspace?.role === 'organizer';
+  const owner = workspace?.role === 'owner';
   const guidance = useMemo(() => buildOperatorGuidance(orderedEvents, workspace?.id ?? '', workspace?.role), [orderedEvents, workspace?.id, workspace?.role]);
 
   useEffect(() => {
     let cancelled = false;
 
     async function loadWorkspaceData(nextWorkspace: CurrentWorkspaceDTO) {
-      const {events: loadedEvents, archives: loadedArchives, contacts: loadedContacts, commitments: loadedCommitments} = await loadWorkspaceOverview(nextWorkspace.id, initialArchiveQuery);
+      const { events: loadedEvents, archives: loadedArchives } = await loadWorkspaceOverview(nextWorkspace.id, initialArchiveQuery);
       if (!cancelled) {
         resetPrivateWorkspaceState();
         setWorkspace(nextWorkspace);
         setEvents(loadedEvents ?? []);
         setArchives(loadedArchives ?? []);
-        setContactsDenied(loadedContacts.denied);
-        setContacts(loadedContacts.data);
-        setCommitmentsDenied(loadedCommitments.denied);
-        setCommitments(loadedCommitments.data);
       }
     }
 
@@ -454,40 +358,6 @@ export function WorkspaceView() {
       cancelled = true;
     };
   }, [workspace?.id]);
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function loadTemplates() {
-      if (!workspace || workspace.role === 'participant') {
-        setTemplates(null);
-        setTemplateForm(emptyTemplateForm());
-        setEditingTemplateId(null);
-        setTemplateSubmitting(false);
-        setTemplateDeletingId(null);
-        setTemplateNotice(null);
-        return;
-      }
-
-      try {
-        const loadedTemplates = await loadWorkspaceTemplates(workspace.id);
-        if (!cancelled) {
-          setTemplates(loadedTemplates ? sortTemplates(loadedTemplates) : null);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setTemplates(null);
-          setError(caught instanceof Error ? caught.message : 'Unable to load event templates');
-        }
-      }
-    }
-
-    void loadTemplates();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [workspace?.id, workspace?.role]);
 
   async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -644,113 +514,6 @@ export function WorkspaceView() {
     }
   }
 
-  function resetContactEditor() {
-    setEditingContactId(null);
-    setContactForm(emptyContactForm());
-  }
-
-  function editContact(contact: ContactDTO) {
-    setEditingContactId(contact.id);
-    setContactForm(contactFormFrom(contact));
-  }
-
-  async function handleContactSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    const displayName = contactForm.displayName.trim();
-    if (!displayName) {
-      setError('Enter a contact name before saving it.');
-      return;
-    }
-
-    const email = contactForm.email.trim();
-    const phone = contactForm.phone.trim();
-    const notes = contactForm.notes.trim();
-    const tags = parseTagList(contactForm.tags);
-
-    setError(null);
-
-    try {
-      const payload = editingContactId
-        ? {
-            displayName,
-            email: email || undefined,
-            phone: phone || undefined,
-            notes,
-            tags,
-            clearEmail: !email,
-            clearPhone: !phone,
-          }
-        : {
-            displayName,
-            email: email || undefined,
-            phone: phone || undefined,
-            notes,
-            tags,
-          };
-
-      if (editingContactId) {
-        const updated = await patchJSON<ContactDTO>(`/api/workspaces/${workspace.id}/contacts/${editingContactId}`, payload);
-        setContacts((current) => sortContacts([...(current ?? []).filter((contact) => contact.id !== updated.id), updated]));
-      } else {
-        const created = await postJSON<ContactDTO>(`/api/workspaces/${workspace.id}/contacts`, payload);
-        setContacts((current) => sortContacts([...(current ?? []), created]));
-      }
-
-      resetContactEditor();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save contact');
-    }
-  }
-
-  async function handleCommitmentSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    const title = commitmentForm.title.trim();
-    if (!title) {
-      setError('Enter a commitment title before saving it.');
-      return;
-    }
-
-    setError(null);
-
-    try {
-      const payload = {
-        title,
-        description: commitmentForm.description.trim(),
-        dueAt: toRfc3339DateTime(commitmentForm.dueAt),
-        eventId: commitmentForm.eventId || undefined,
-      };
-
-      const created = await postJSON<CommitmentDTO>(`/api/workspaces/${workspace.id}/commitments`, payload);
-      setCommitments((current) => sortCommitments([...(current ?? []), created]));
-      setCommitmentForm(emptyCommitmentForm());
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save commitment');
-    }
-  }
-
-  async function handleCommitmentStatus(commitmentID: string, status: CommitmentDTO['status']) {
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    setError(null);
-
-    try {
-      const updated = await patchJSON<CommitmentDTO>(`/api/workspaces/${workspace.id}/commitments/${commitmentID}`, { status });
-      setCommitments((current) => sortCommitments([...(current ?? []).filter((commitment) => commitment.id !== updated.id), updated]));
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to update commitment');
-    }
-  }
-
   async function handleRunReminderSweep() {
     if (!workspace || workspace.role !== 'owner') {
       return;
@@ -767,104 +530,6 @@ export function WorkspaceView() {
       setError(caught instanceof Error ? caught.message : 'Unable to sweep reminders');
     } finally {
       setReminderSweepRunning(false);
-    }
-  }
-
-  function resetTemplateEditor() {
-    setEditingTemplateId(null);
-    setTemplateForm(emptyTemplateForm());
-  }
-
-  function editTemplate(template: EventTemplateDTO) {
-    setEditingTemplateId(template.id);
-    setTemplateForm(templateFormFrom(template));
-    setTemplateNotice(null);
-  }
-
-  async function handleTemplateSubmit(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    const name = templateForm.name.trim();
-    const title = templateForm.title.trim();
-    if (!name || !title) {
-      setError('Enter a template name and title before saving it.');
-      return;
-    }
-
-    const publicDescription = templateForm.publicDescription.trim();
-    const locationDisplay = templateForm.locationDisplay.trim();
-    const privateNotes = templateForm.privateNotes.trim();
-    const ticketAllocation = Number(templateForm.ticketAllocation);
-    if (!Number.isInteger(ticketAllocation) || ticketAllocation < 0) {
-      setError('Ticket allocation must be zero or greater.');
-      return;
-    }
-
-    const priceError = templateForm.pricingMode === 'fixed' ? ticketPriceError(templateForm.ticketPriceDollars) : null;
-    if (priceError) {
-      setError(priceError);
-      return;
-    }
-    const ticketPriceCents = ticketPriceInCents(templateForm);
-
-    setTemplateSubmitting(true);
-    setError(null);
-    setTemplateNotice(null);
-
-    const payload = {
-      name,
-      title,
-      publicDescription,
-      locationDisplay,
-      ticketAllocation,
-      pricingMode: templateForm.pricingMode,
-      ticketPriceCents,
-      ticketCurrency: 'usd',
-      privateNotes,
-    };
-
-    try {
-      if (editingTemplateId) {
-        const updated = await patchJSON<EventTemplateDTO>(`/api/workspaces/${workspace.id}/event-templates/${editingTemplateId}`, payload);
-        setTemplates((current) => sortTemplates([...(current ?? []).filter((template) => template.id !== updated.id), updated]));
-        setTemplateNotice(`Updated ${updated.name}.`);
-      } else {
-        const created = await postJSON<EventTemplateDTO>(`/api/workspaces/${workspace.id}/event-templates`, payload);
-        setTemplates((current) => sortTemplates([...(current ?? []), created]));
-        setTemplateNotice(`Created ${created.name}.`);
-      }
-
-      resetTemplateEditor();
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to save template');
-    } finally {
-      setTemplateSubmitting(false);
-    }
-  }
-
-  async function handleTemplateDelete(templateID: string) {
-    if (!workspace || workspace.role !== 'owner') {
-      return;
-    }
-
-    setTemplateDeletingId(templateID);
-    setError(null);
-    setTemplateNotice(null);
-
-    try {
-      await deleteJSON(`/api/workspaces/${workspace.id}/event-templates/${templateID}`);
-      setTemplates((current) => deleteTemplateState({ templates: current, editingTemplateId, templateDeletingId }, templateID).templates);
-      if (editingTemplateId === templateID) {
-        resetTemplateEditor();
-      }
-      setTemplateNotice('Template deleted.');
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to delete template');
-    } finally {
-      setTemplateDeletingId((current) => (current === templateID ? null : current));
     }
   }
 
@@ -1226,243 +891,10 @@ export function WorkspaceView() {
                 </section>
                 ) : null}
 
-                {templates !== null ? (
-                  <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Event templates</p>
-                      <p className="mt-2 text-sm leading-6 text-fg-secondary">Saved setups for events you run more than once. Private to the workspace.</p>
-                    </div>
+                {coordinator ? <WorkspaceTemplatesPanel key={`templates:${workspace.id}`} workspaceId={workspace.id} canManage={owner} notices={notices} /> : null}
 
-                    {templates.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                        <p className="font-medium text-fg-primary">No templates yet.</p>
-                        <p className="mt-1">Save one from an event or create a new template below.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {templates.map((template) => (
-                          <article key={template.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-lg font-bold text-fg-primary">{template.name}</p>
-                                <p className="mt-1 text-sm text-fg-secondary">{template.title}</p>
-                              </div>
-
-                              {workspace.role === 'owner' ? (
-                                <div className="flex flex-wrap gap-2 text-xs uppercase tracking-[0.2em]">
-                                  <button
-                                    className="btn-secondary px-3 py-1"
-                                    type="button"
-                                    onClick={() => editTemplate(template)}
-                                  >
-                                    Edit
-                                  </button>
-                                  <button
-                                    className="btn-danger px-3 text-sm"
-                                    type="button"
-                                    onClick={() => void handleTemplateDelete(template.id)}
-                                    disabled={templateDeletingId === template.id}
-                                  >
-                                    {templateDeletingId === template.id ? 'Deleting…' : 'Delete'}
-                                  </button>
-                                </div>
-                              ) : null}
-                            </div>
-
-                            <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{template.locationDisplay || 'No location set'}</span>
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{templatePricingLabel(template)}</span>
-                              <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{template.ticketAllocation} tickets</span>
-                            </div>
-
-                            <p className="mt-3 text-sm leading-6 text-fg-secondary">
-                              <span className="text-fg-muted">Private note:</span> {template.privateNotes || 'No private note yet.'}
-                            </p>
-
-                            {template.publicDescription ? <p className="mt-3 text-sm leading-6 text-fg-secondary">{template.publicDescription}</p> : null}
-                          </article>
-                        ))}
-                      </div>
-                    )}
-
-                    {workspace.role === 'owner' ? (
-                      <form className="space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleTemplateSubmit}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">{editingTemplateId ? 'Edit template' : 'Add template'}</p>
-                          {editingTemplateId ? (
-                            <button className="btn-secondary px-3 py-1 text-xs" type="button" onClick={resetTemplateEditor}>
-                              Cancel
-                            </button>
-                          ) : null}
-                        </div>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Name</span>
-                          <input
-                            className="field py-3"
-                            value={templateForm.name}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, name: event.target.value }))}
-                            required
-                          />
-                        </label>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Title</span>
-                          <input
-                            className="field py-3"
-                            value={templateForm.title}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, title: event.target.value }))}
-                            required
-                          />
-                        </label>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Location</span>
-                          <input
-                            className="field py-3"
-                            value={templateForm.locationDisplay}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, locationDisplay: event.target.value }))}
-                          />
-                        </label>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Public description</span>
-                          <textarea
-                            className="field min-h-28 py-3"
-                            value={templateForm.publicDescription}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, publicDescription: event.target.value }))}
-                          />
-                        </label>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Ticket allocation</span>
-                          <input
-                            className="field py-3"
-                            type="number"
-                            min="0"
-                            step="1"
-                            value={templateForm.ticketAllocation}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, ticketAllocation: event.target.value }))}
-                          />
-                        </label>
-
-                        <fieldset className="border border-stroke-subtle bg-surface-inset p-4">
-                          <div className="flex flex-wrap items-start justify-between gap-3">
-                            <div>
-                              <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Pricing</p>
-                              <h2 className="mt-2 text-lg font-bold text-fg-primary">Free or fixed paid tickets</h2>
-                            </div>
-                            <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-secondary">
-                              USD only
-                            </span>
-                          </div>
-
-                          <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(13rem,100%),1fr))] gap-3">
-                            <label className={`cursor-pointer rounded-2xl border p-4 transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-stroke-focus ${templateForm.pricingMode === 'free' ? 'border-action-primary bg-surface-panel text-fg-primary ring-1 ring-action-primary' : 'border-stroke-subtle bg-surface-inset text-fg-secondary hover:border-stroke-strong'}`}>
-                              <input
-                                className="sr-only"
-                                type="radio"
-                                name="templatePricingMode"
-                                value="free"
-                                checked={templateForm.pricingMode === 'free'}
-                                onChange={() => setTemplateForm((current) => ({ ...current, pricingMode: 'free', ticketPriceDollars: '0.00' }))}
-                              />
-                              <p className="text-sm font-semibold">Free reservation</p>
-                              <p className="mt-1 text-sm leading-6 text-current/70">Use this for no-cost plans.</p>
-                            </label>
-
-                            <label className={`cursor-pointer rounded-2xl border p-4 transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-stroke-focus ${templateForm.pricingMode === 'fixed' ? 'border-action-primary bg-surface-panel text-fg-primary ring-1 ring-action-primary' : 'border-stroke-subtle bg-surface-inset text-fg-secondary hover:border-stroke-strong'}`}>
-                              <input
-                                className="sr-only"
-                                type="radio"
-                                name="templatePricingMode"
-                                value="fixed"
-                                checked={templateForm.pricingMode === 'fixed'}
-                                onChange={() => setTemplateForm((current) => ({ ...current, pricingMode: 'fixed' }))}
-                              />
-                              <p className="text-sm font-semibold">Fixed paid ticket</p>
-                              <p className="mt-1 text-sm leading-6 text-current/70">Use a saved USD price for paid plans.</p>
-                            </label>
-                          </div>
-
-                          {templateForm.pricingMode === 'fixed' ? (
-                            <MoneyField
-                              className="mt-4"
-                              label="Price in USD"
-                              value={templateForm.ticketPriceDollars}
-                              onChange={(ticketPriceDollars) => setTemplateForm((current) => ({ ...current, ticketPriceDollars }))}
-                              error={ticketPriceError(templateForm.ticketPriceDollars)}
-                            />
-                          ) : null}
-                        </fieldset>
-
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Private notes</span>
-                          <textarea
-                            className="field min-h-32 py-3"
-                            value={templateForm.privateNotes}
-                            onChange={(event) => setTemplateForm((current) => ({ ...current, privateNotes: event.target.value }))}
-                            placeholder="Run-of-show notes stay private."
-                          />
-                        </label>
-
-                        <button className="btn-primary px-4" type="submit" disabled={templateSubmitting}>
-                          {templateSubmitting ? 'Saving…' : editingTemplateId ? 'Save template' : 'Add template'}
-                        </button>
-
-                        {templateNotice ? <p className="rounded-2xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success">{templateNotice}</p> : null}
-                      </form>
-                    ) : null}
-                  </section>
-                ) : null}
-
-                {contacts !== null && !contactsDenied ? (
-                  <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Contacts</p>
-                      <p className="mt-2 text-sm leading-6 text-fg-secondary">People you work with from one event to the next. Private to the workspace.</p>
-                    </div>
-
-                    {visibleContacts.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                        <p className="font-medium text-fg-primary">No contacts yet. Add the people you would call again.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {visibleContacts.map((contact) => (
-                          <article key={contact.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-lg font-bold text-fg-primary">{contact.displayName}</p>
-                                <p className="mt-1 text-sm text-fg-secondary">
-                                  {[contact.email, contact.phone].filter(Boolean).join(' · ') || 'No contact details'}
-                                </p>
-                              </div>
-                              {workspace.role === 'owner' ? (
-                                <button className="btn-secondary px-3 py-1 text-xs" type="button" onClick={() => editContact(contact)}>
-                                  Edit
-                                </button>
-                              ) : null}
-                            </div>
-
-                            {contact.tags.length > 0 ? (
-                              <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
-                                {contact.tags.map((tag) => (
-                                  <span key={tag} className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-fg-secondary">
-                                    {tag}
-                                  </span>
-                                ))}
-                              </div>
-                            ) : null}
-
-                            <p className="mt-3 text-sm leading-6 text-fg-secondary">
-                              <span className="text-fg-muted">Private note:</span> {contact.notes || 'No private note yet.'}
-                            </p>
-                          </article>
-                        ))}
-                      </div>
-                    )}
-
+                {coordinator ? (
+                  <WorkspaceContactsPanel key={`contacts:${workspace.id}`} workspaceId={workspace.id} canManage={owner} notices={notices}>
                     {reminders !== null ? (
                       <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
                         <div className="flex flex-wrap items-start justify-between gap-4">
@@ -1519,193 +951,10 @@ export function WorkspaceView() {
                         )}
                       </section>
                     ) : null}
-
-                    {workspace.role === 'owner' ? (
-                      <form className="space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleContactSubmit}>
-                        <div className="flex flex-wrap items-center justify-between gap-3">
-                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">{editingContactId ? 'Edit contact' : 'Add contact'}</p>
-                          {editingContactId ? (
-                            <button className="btn-secondary px-3 py-1 text-xs" type="button" onClick={resetContactEditor}>
-                              Cancel
-                            </button>
-                          ) : null}
-                        </div>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Display name</span>
-                          <input
-                            className="field py-3"
-                            value={contactForm.displayName}
-                            onChange={(event) => setContactForm((current) => ({ ...current, displayName: event.target.value }))}
-                            required
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Email</span>
-                          <input
-                            className="field py-3"
-                            type="email"
-                            value={contactForm.email}
-                            onChange={(event) => setContactForm((current) => ({ ...current, email: event.target.value }))}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Phone</span>
-                          <input
-                            className="field py-3"
-                            value={contactForm.phone}
-                            onChange={(event) => setContactForm((current) => ({ ...current, phone: event.target.value }))}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Tags</span>
-                          <input
-                            className="field py-3"
-                            placeholder="trusted, door"
-                            value={contactForm.tags}
-                            onChange={(event) => setContactForm((current) => ({ ...current, tags: event.target.value }))}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Notes</span>
-                          <textarea
-                            className="field min-h-28 py-3"
-                            value={contactForm.notes}
-                            onChange={(event) => setContactForm((current) => ({ ...current, notes: event.target.value }))}
-                          />
-                        </label>
-                        <button className="btn-primary px-4" type="submit">
-                          {editingContactId ? 'Save contact' : 'Add contact'}
-                        </button>
-                      </form>
-                    ) : null}
-                  </section>
+                  </WorkspaceContactsPanel>
                 ) : null}
 
-                {commitments !== null && !commitmentsDenied ? (
-                  <section className="space-y-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-                    <div>
-                      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Commitments</p>
-                      <p className="mt-2 text-sm leading-6 text-fg-secondary">Who promised what, and by when. Private to the workspace.</p>
-                    </div>
-
-                    <div className="grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-3 text-sm">
-                      <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Open</p>
-                        <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.open}</p>
-                      </div>
-                      <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Done</p>
-                        <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.done}</p>
-                      </div>
-                      <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Cancelled</p>
-                        <p className="mt-2 text-2xl font-semibold text-fg-primary">{commitmentCounts.cancelled}</p>
-                      </div>
-                    </div>
-
-                    {visibleCommitments.length === 0 ? (
-                      <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-                        <p className="font-medium text-fg-primary">No commitments yet.</p>
-                      </div>
-                    ) : (
-                      <div className="space-y-3">
-                        {visibleCommitments.map((commitment) => (
-                          <article key={commitment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                            <div className="flex flex-wrap items-start justify-between gap-3">
-                              <div>
-                                <p className="text-lg font-bold text-fg-primary">{commitment.title}</p>
-                                <p className="mt-1 text-sm text-fg-secondary">
-                                  {commitment.dueAt ? `Due ${formatDateTime(commitment.dueAt)}` : 'No due date'}
-                                  {commitment.eventId ? ` · ${eventTitleById.get(commitment.eventId) ?? 'Workspace event'}` : ' · Workspace level'}
-                                </p>
-                              </div>
-                              <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${commitmentStatusTone(commitment.status)}`}>
-                                {commitmentStatusLabel(commitment.status)}
-                              </span>
-                            </div>
-                            <p className="mt-3 text-sm leading-6 text-fg-secondary">{commitment.description || 'No private description yet.'}</p>
-
-                            {workspace.role === 'owner' ? (
-                              <div className="mt-4 flex flex-wrap gap-2 text-sm">
-                                <button
-                                  className="btn-primary px-3"
-                                  type="button"
-                                  onClick={() => void handleCommitmentStatus(commitment.id, 'done')}
-                                >
-                                  Mark done
-                                </button>
-                                <button
-                                  className="btn-secondary px-3"
-                                  type="button"
-                                  onClick={() => void handleCommitmentStatus(commitment.id, 'open')}
-                                >
-                                  Reopen
-                                </button>
-                                <button
-                                  className="btn-danger px-3 text-sm"
-                                  type="button"
-                                  onClick={() => void handleCommitmentStatus(commitment.id, 'cancelled')}
-                                >
-                                  Cancel
-                                </button>
-                              </div>
-                            ) : null}
-                          </article>
-                        ))}
-                      </div>
-                    )}
-
-                    {workspace.role === 'owner' ? (
-                      <form className="space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={handleCommitmentSubmit}>
-                        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add commitment</p>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Title</span>
-                          <input
-                            className="field py-3"
-                            value={commitmentForm.title}
-                            onChange={(event) => setCommitmentForm((current) => ({ ...current, title: event.target.value }))}
-                            required
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Description</span>
-                          <textarea
-                            className="field min-h-28 py-3"
-                            value={commitmentForm.description}
-                            onChange={(event) => setCommitmentForm((current) => ({ ...current, description: event.target.value }))}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Due at</span>
-                          <input
-                            className="field py-3"
-                            type="datetime-local"
-                            value={commitmentForm.dueAt}
-                            onChange={(event) => setCommitmentForm((current) => ({ ...current, dueAt: event.target.value }))}
-                          />
-                        </label>
-                        <label className="block space-y-2 text-sm">
-                          <span className="text-fg-secondary">Event</span>
-                          <select
-                            className="field py-3"
-                            value={commitmentForm.eventId}
-                            onChange={(event) => setCommitmentForm((current) => ({ ...current, eventId: event.target.value }))}
-                          >
-                            <option value="">Workspace only</option>
-                            {orderedEvents.map((event) => (
-                              <option key={event.id} value={event.id}>
-                                {event.title}
-                              </option>
-                            ))}
-                          </select>
-                        </label>
-                        <button className="btn-primary px-4" type="submit">
-                          Add commitment
-                        </button>
-                      </form>
-                    ) : null}
-                  </section>
-                ) : null}
+                <WorkspaceCommitmentsPanel key={`commitments:${workspace.id}`} workspaceId={workspace.id} events={orderedEvents} canManage={owner} notices={notices} />
               </div>
 
               <aside className="min-w-0 space-y-6">
