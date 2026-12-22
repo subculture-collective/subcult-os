@@ -417,7 +417,7 @@ func (a *App) processConnectedAccountNotice(ctx context.Context, event stripe.Ev
 			return err
 		}
 		return a.processStripeWebhookEvent(ctx, event)
-	case stripe.EventTypeChargeRefunded, stripe.EventTypeChargeDisputeCreated:
+	case stripe.EventTypeChargeRefunded, stripe.EventTypeRefundUpdated, stripe.EventTypeRefundFailed, stripe.EventTypeChargeDisputeCreated:
 		var known bool
 		if err := a.db.QueryRow(ctx, `select exists (select 1 from payment_checkout_attempts where provider_account_id = $1)`, event.Account).Scan(&known); err != nil || !known {
 			return err

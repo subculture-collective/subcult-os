@@ -78,7 +78,7 @@ export function PaymentAccountPanel({ workspaceId, canConnect, notices }: { work
       ) : (
         <p className="mt-2 text-sm leading-6 text-fg-secondary">
           {account.status === 'ready'
-            ? 'New paid tickets are charged on it. The money goes to this account, less Stripe’s fees. To refund a guest, refund the payment in Stripe: a full refund also cancels the ticket.'
+            ? 'New paid tickets are charged on it. The money goes to this account, less Stripe’s fees. To refund a guest, open the event and find their ticket under Paid tickets.'
             : 'Once an account here can take card payments, paid tickets are charged on it and the money goes to that account, less Stripe’s fees.'}
         </p>
       )}

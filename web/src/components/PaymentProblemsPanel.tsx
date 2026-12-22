@@ -24,6 +24,7 @@ const reasons: Record<PaymentProblemDTO['reason'], string> = {
   paid_after_release: 'The payment arrived after the ticket had been released, so the guest has no ticket.',
   partly_refunded: 'Part of this payment was refunded in Stripe. The ticket is still valid for entry.',
   disputed: 'The guest disputed this payment with their bank. Respond to the dispute in Stripe.',
+  refund_failed: 'A refund of this payment failed, so the guest does not have all their money back. See the ticket under Paid tickets.',
   refunded_after_close: 'This payment was refunded in Stripe after the event had closed. The ticket keeps its record.',
   account_disconnected: 'The Stripe account was disconnected while this guest was at checkout, so we could not ask whether they paid. The ticket was released. If they did pay, refund them in Stripe.',
 };
@@ -45,7 +46,7 @@ export function PaymentProblemsPanel({ eventId, notices }: { eventId: string; no
       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Needs attention</p>
       <h2 className="mt-2 text-2xl font-bold text-fg-primary">Payment problems</h2>
       <p className="mt-2 text-sm leading-6 text-fg-secondary">
-        Subcult OS did not move any money. Find each payment in Stripe by its reference to decide what to do.
+        Find each payment in Stripe by its reference to decide what to do. Subcult OS does not fix these by itself.
       </p>
       <ul className="mt-4 space-y-3">
         {problems.map((problem) => (

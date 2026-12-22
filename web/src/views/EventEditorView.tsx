@@ -31,6 +31,7 @@ import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
 import { EventTemplatesPanel } from '../components/EventTemplatesPanel';
 import { NotificationActivityPanel, ReminderActivityPanel } from '../components/ActivityPanels';
+import { PaidTicketsPanel } from '../components/PaidTicketsPanel';
 import { PaymentProblemsPanel } from '../components/PaymentProblemsPanel';
 import { ParticipantRosterPanel } from '../components/ParticipantRosterPanel';
 import { RoleApplicationsPanel } from '../components/RoleApplicationsPanel';
@@ -680,6 +681,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canManageFinance ? (
                 <PaymentProblemsPanel key={`payment-problems:${event.id}`} eventId={event.id} notices={notices} />
+              ) : null}
+
+              {event && canManageFinance ? (
+                <PaidTicketsPanel key={`paid-tickets:${event.id}`} eventId={event.id} closed={closed} notices={notices} />
               ) : null}
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}

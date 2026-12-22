@@ -8,6 +8,7 @@ Ordinary API visibility is not permission to replicate content onto public AT in
 ## Private classes
 Never publish tickets/codes, contact emails or phone numbers, invitation tokens, OAuth tokens, member roles, consent receipts, attendance, staff assignments, settlement details, private archive notes, precise personal location or protected venue details. The one exception is a [money summary](money-summary.md) that an owner or finance member publishes: totals by fixed category, never names, labels or notes.
 The ID, country and state of a workspace's [Stripe account](payment-accounts.md) are for its owner and finance members. Identity and bank details go straight to Stripe and never reach Subcult OS.
+The list of an event's [paid tickets](ticket-refunds.md) names each guest and their email. Only the workspace's owner and finance members can read it. Stripe receives our refund ID with a refund, and no guest data.
 Private observability should use opaque request/intent identifiers; avoid bodies, OAuth callback parameters, contact strings and full URLs with credentials. Restrict error details to operators who can access the event.
 
 ## Consent

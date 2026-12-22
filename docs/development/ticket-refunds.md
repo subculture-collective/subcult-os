@@ -1,0 +1,89 @@
+# Ticket refunds
+
+A workspace's owner and finance members see the event's paid tickets on the event
+page, with each guest's name and email, and can refund one (#226). A refund returns
+the whole payment to the card. Partial refunds are made in Stripe.
+
+The money goes back from the account that took the payment, whichever account the
+workspace sells on now. Stripe does not return its processing fee.
+
+## When a ticket changes
+
+`ticket_refunds` holds every refund that was asked for here or reported by Stripe.
+Only refunds that Stripe reports as paid out count towards the ticket:
+
+| Refund | Ticket |
+| --- | --- |
+| `requested`: Stripe has not answered yet | Stays valid |
+| `held`: Stripe accepted it but has not sent the money, often because the account's balance is too low | Stays valid |
+| `succeeded`, for the whole payment | Becomes `refunded`: the door refuses it and its place is on sale again |
+| `succeeded`, for part of the payment | Stays valid |
+| `failed` | Does not change |
+
+A refund only moves down this list, so an answer that arrives late cannot undo a
+newer one. A refund can fail after it succeeded. The ticket then stays `refunded`,
+because its place may have been sold.
+
+After an event has closed a guest can still be refunded, but the ticket, report and
+settlement keep their figures.
+
+When a notice from Stripe brings a partial or failed refund, or one made in Stripe
+after the event closed, the event's payment problems list it as `partly_refunded`,
+`refund_failed` or `refunded_after_close`. The list of paid tickets shows a refund
+however the API learned of it.
+
+Refunds made before schema 45 have no row. Their tickets show as refunded without a
+date. A ticket that was refunded after its event had closed shows as paid until someone
+asks for a refund and Stripe answers that it was made.
+
+## Asking for a refund
+
+1. The API stores the request, writes `ticket.refund_requested` to the audit log with
+   who asked, and commits. A ticket has at most one open request.
+2. It asks Stripe under an idempotency key made from the stored request. Two clicks,
+   two people, or a retry after a timeout repeat the same request and get one refund.
+3. It reads the payment's refunds from Stripe and stores what they say. The same
+   happens when a notice arrives.
+
+If the API cannot tell whether the refund was made, the route answers 502 and the page
+offers **Finish the refund**. That repeats the request, so it sends the money if Stripe
+had not, and the page says so before it does. Stripe forgets idempotency keys after a
+while. By then it refuses a second refund of the same payment, and the API recognizes
+the first one by the request ID in its metadata.
+
+While Stripe holds a refund the page offers **Check with Stripe**, which only reads.
+
+Stripe refuses a refund when the payment is disputed, was already refunded, or belongs
+to an account that is no longer connected. The page shows the reason and
+lets you ask again. Once a refund did not reach the guest's card, Stripe accepts no other
+for that payment, so the page says to pay the guest back another way. The app cannot
+cancel such a ticket yet.
+
+## Who can refund
+
+| Person | How |
+| --- | --- |
+| Owner and finance members of the workspace | The event page, or Stripe for an account they can sign in to |
+| Organizer, crew, door and other members | They cannot, and do not see the list |
+| The platform's owner | Stripe, for sales on the platform's account. For any other workspace, its owner first adds them as a finance member |
+
+There is no platform-wide role. It would show one person every organizer's guests. An
+organizer can add or remove a finance member at any time, and the audit log names who
+asked for each refund.
+
+## Routes
+
+| Route | Who |
+| --- | --- |
+| `GET /api/events/{eventID}/paid-tickets` | owner, finance |
+| `POST /api/events/{eventID}/paid-tickets/{ticketID}/refund` | owner, finance |
+
+Both webhook endpoints need `charge.refunded`, `refund.updated` and `refund.failed`.
+Stripe sends `charge.refunded` even while it holds a refund, so the notice only prompts
+the API to ask. Without the other two events a held refund that is paid out later
+changes the ticket only when someone presses **Check with Stripe**.
+
+A restricted `STRIPE_SECRET_KEY` needs write access to refunds.
+
+Tests use a fake that behaves as the Stripe sandbox did on 2026-12-22. They never call
+Stripe.
