@@ -1,8 +1,8 @@
 export const publicOrigin = (import.meta.env.VITE_PUBLIC_WEB_URL || 'https://os.subcult.tv').replace(/\/+$/, '');
 
-export function eventMetadata(event: { publicSlug: string; title: string; publicDescription: string }) {
+export function eventMetadata(event: { publicSlug: string; title: string; publicDescription: string; status?: string }) {
   document.querySelector('meta[name="robots"]')?.remove();
-  document.title = `${event.title} | Subcult OS`;
+  document.title = `${event.status === 'cancelled' ? 'Cancelled: ' : ''}${event.title} | Subcult OS`;
   let canonical = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
   if (!canonical) { canonical = document.createElement('link'); canonical.rel = 'canonical'; document.head.append(canonical); }
   canonical.href = `${publicOrigin}/e/${encodeURIComponent(event.publicSlug)}`;

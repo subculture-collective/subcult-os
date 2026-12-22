@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
-import { fireEvent, screen, waitFor, within } from '@testing-library/react';
+import { cleanup, fireEvent, screen, waitFor, within } from '@testing-library/react';
 import { expect, it } from 'vitest';
 import type { EventDTO, PaidTicketDTO, TicketRefundDTO, WorkspaceRole } from '../domain';
 import { heldReply, refuse, renderAt } from '../test/dom';
-import { closedEvent, eventEditorApi, publishedEvent } from '../test/eventEditorApi';
+import { cancelledEvent, closedEvent, eventEditorApi, publishedEvent } from '../test/eventEditorApi';
 import { EventEditorView } from '../views/EventEditorView';
 
 const read = 'GET /api/events/event-1/paid-tickets';
@@ -134,4 +134,107 @@ it.each(['organizer', 'crew'] as const)('is not requested for %s', async (viewer
   await screen.findAllByText('Night Market');
   await waitFor(() => expect(server.sent('GET /api/workspaces/workspace-1')).not.toHaveLength(0));
   expect(server.sent(read)).toHaveLength(0);
+});
+
+const sendBlair = 'POST /api/events/event-1/paid-tickets/ticket-2/refund';
+const blairRefunded: PaidTicketDTO = { ...blair, paymentStatus: 'refunded', refund: refund('succeeded'), canRefund: false };
+const casey: PaidTicketDTO = { ...refunded, id: 'ticket-3', displayName: 'Casey Guest' };
+
+async function refundEveryone(total: string) {
+  fireEvent.click(within(await panel()).getByRole('button', { name: 'Refund everyone…' }));
+  const question = within(await panel()).getByRole('group', { name: 'Refund everyone' });
+  fireEvent.click(within(question).getByRole('button', { name: `Refund ${total}` }));
+}
+
+it('refunds everyone who is owed money once the show is cancelled and the total is confirmed', async () => {
+  const first = heldReply<PaidTicketDTO>();
+  let tickets = [alex, blair, casey];
+  const server = open(() => tickets, { [send]: first.reply, [sendBlair]: () => { tickets = [refunded, blairRefunded, casey]; return blairRefunded; } }, 'finance', cancelledEvent);
+  expect((await panel()).textContent).toContain('1 of 3 tickets refunded');
+  fireEvent.click(within(await panel()).getByRole('button', { name: 'Refund everyone…' }));
+  const question = within(await panel()).getByRole('group', { name: 'Refund everyone' });
+  expect(question.textContent).toContain('Refund $30.00 USD for 2 tickets? You cannot undo this, and Stripe does not return its fees.');
+  fireEvent.click(within(question).getByRole('button', { name: 'Do not refund' }));
+  expect(server.sent(send)).toHaveLength(0);
+
+  await refundEveryone('$30.00 USD');
+  expect((await within(await panel()).findByRole('status')).textContent).toBe('Refunding 1 of 2…');
+  expect(server.sent(sendBlair)).toHaveLength(0);
+  first.send(refunded);
+  expect(await screen.findByText('Refunded 2 of 2 tickets.')).toBeTruthy();
+  expect((await panel()).textContent).toContain('3 of 3 tickets refunded');
+  expect(within(await panel()).queryByRole('button')).toBeNull();
+  expect([server.sent(send), server.sent(sendBlair)].map((calls) => calls.length)).toEqual([1, 1]);
+});
+
+it.each([
+  [409, refund('failed', 'disputed')],
+  [502, refund('requested')],
+])('goes on to the next guest after a %i, and can start again', async (status, after) => {
+  let tickets = [alex, blair];
+  const server = open(() => tickets, {
+    [send]: () => { tickets = [{ ...alex, refund: after }, blair]; return refuse(status, 'Stripe refused'); },
+    [sendBlair]: () => { tickets = [tickets[0]!, blairRefunded]; return blairRefunded; },
+  }, 'owner', cancelledEvent);
+  await refundEveryone('$30.00 USD');
+  expect(await screen.findByText('Refunded 1 of 2 tickets. 1 still needs attention. The list says why.')).toBeTruthy();
+
+  server.routes[send] = () => { tickets = [refunded, blairRefunded]; return refunded; };
+  await refundEveryone('$15.00 USD');
+  expect(await screen.findByText('Refunded 1 of 1 ticket.')).toBeTruthy();
+  expect(server.sent(sendBlair)).toHaveLength(1);
+});
+
+it('says which refunds Stripe still holds', async () => {
+  let tickets = [alex];
+  const held: PaidTicketDTO = { ...alex, refund: refund('held', 'low_balance'), canRefund: false };
+  open(() => tickets, { [send]: () => { tickets = [held]; return held; } }, 'owner', cancelledEvent);
+  await refundEveryone('$15.00 USD');
+  expect(await screen.findByText('Refunded 0 of 1 ticket. Stripe has accepted 1 more but has not sent the money.')).toBeTruthy();
+  expect((await row('Alex Guest')).getByText('$15.00 USD paid. Stripe accepted the refund but has not sent the money. The Stripe account does not hold enough money.')).toBeTruthy();
+});
+
+it('stops when every refund would fail the same way', async () => {
+  const server = open([alex, blair], { [send]: refuse(503, 'Payments are not configured') }, 'owner', cancelledEvent);
+  await refundEveryone('$30.00 USD');
+  expect(await screen.findByText('Payments are not configured')).toBeTruthy();
+  expect(server.sent(sendBlair)).toHaveLength(0);
+  expect(within(await panel()).getByRole('button', { name: 'Refund everyone…' })).toBeTruthy();
+});
+
+it('shows what was refunded when the connection fails halfway', async () => {
+  let tickets = [alex, blair];
+  const server = open(() => tickets, {
+    [send]: () => { tickets = [refunded, blair]; return refunded; },
+    [sendBlair]: () => { throw new TypeError('Failed to fetch'); },
+  }, 'owner', cancelledEvent);
+  await refundEveryone('$30.00 USD');
+  expect(await screen.findByText('The connection failed before everyone was refunded. Start again to refund the rest.')).toBeTruthy();
+  expect((await panel()).textContent).toContain('1 of 2 tickets refunded');
+
+  server.routes[sendBlair] = () => { tickets = [refunded, blairRefunded]; return blairRefunded; };
+  await refundEveryone('$15.00 USD');
+  expect(await screen.findByText('Refunded 1 of 1 ticket.')).toBeTruthy();
+});
+
+it('says that nobody has paid for a cancelled show, because a late payment can still arrive', async () => {
+  open([], {}, 'owner', { ...cancelledEvent, cancelledAt: new Date().toISOString() });
+  expect((await panel()).textContent).toContain('No guest has paid, so there is nothing to refund.');
+  expect((await panel()).textContent).toContain('Reload this page in 15 minutes');
+  expect(within(await panel()).queryByRole('button')).toBeNull();
+});
+
+it('does not count a refund that never reached the card', async () => {
+  open([{ ...alex, paymentStatus: 'refunded', refund: refund('failed', 'card_unavailable'), canRefund: false }], {}, 'owner', cancelledEvent);
+  expect((await panel()).textContent).toContain('0 of 1 ticket refunded');
+  expect(within(await panel()).queryByRole('button')).toBeNull();
+});
+
+it('offers to refund everyone after a cancelled show has closed, and never for one that goes ahead', async () => {
+  open([alex], {}, 'owner', { ...closedEvent, cancelledAt: cancelledEvent.cancelledAt });
+  expect(within(await panel()).getByRole('button', { name: 'Refund everyone…' })).toBeTruthy();
+  cleanup();
+  open([alex], {}, 'owner', closedEvent);
+  await panel();
+  expect(screen.queryByRole('button', { name: 'Refund everyone…' })).toBeNull();
 });

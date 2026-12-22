@@ -158,6 +158,8 @@ export function eventStatusLabel(status: EventStatus) {
 			return 'Draft';
 		case 'published':
 			return 'Live';
+		case 'cancelled':
+			return 'Cancelled';
 		case 'end_of_night':
 			return 'Closed';
 	}
@@ -169,6 +171,8 @@ export function eventStatusTone(status: EventStatus) {
 			return 'border-status-warning/25 bg-status-surface-warning text-status-warning';
 		case 'published':
 			return 'border-status-success/25 bg-status-surface-success text-status-success';
+		case 'cancelled':
+			return 'border-status-danger/25 bg-status-surface-danger text-status-danger';
 		case 'end_of_night':
 			return 'border-status-info/25 bg-status-surface-info text-status-info';
 	}
@@ -180,6 +184,8 @@ export function eventStatusSurface(status: EventStatus) {
 			return 'border-status-warning/20 bg-status-surface-warning';
 		case 'published':
 			return 'border-status-success/20 bg-status-surface-success';
+		case 'cancelled':
+			return 'border-status-danger/20 bg-status-surface-danger';
 		case 'end_of_night':
 			return 'border-status-info/20 bg-status-surface-info';
 	}
@@ -191,6 +197,8 @@ export function eventStatusSummary(status: EventStatus) {
 			return 'Draft. Not public until you publish.';
 		case 'published':
 			return 'Live. Door is open. Run End of Night when the room clears.';
+		case 'cancelled':
+			return 'Cancelled. Refund guests, then close the event.';
 		case 'end_of_night':
 			return 'Closed out. The report is ready.';
 	}

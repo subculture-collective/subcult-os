@@ -36,6 +36,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		staffingCancelledCount: 0,
 		status: 'draft',
 		publicSlug: null,
+		cancelledAt: null,
 		publicUrl: null,
 		...overrides,
 	};

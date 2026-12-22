@@ -8,7 +8,7 @@ send notices or publish remote records.
 ## Current boundaries
 
 `events` owns the private operator plan and ticket allocation. Its states are
-`draft`, `published` and `end_of_night`. `event_occurrences` owns cultural listing
+`draft`, `published`, `cancelled` and `end_of_night`. `event_occurrences` owns cultural listing
 time/place/status, with `scheduled`, `rescheduled`, `postponed` and `cancelled`.
 Several occurrences can point to one operator event. A cancellation of one
 listing must not silently cancel the whole event or another host's listing.
@@ -18,14 +18,40 @@ time change on a published event after reservations exist. A public occurrence
 edit does not change tickets, admission, the operator start time, commitments,
 payments, notices or immutable archive snapshots. In particular, the existing
 occurrence `cancelled` state is **not an operational event cancellation**.
+[Cancelling the show](#cancelling-the-show) is a separate action on the event.
 
 The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 `event_lifecycle.go`, `tickets.go`, `reminders.go`, `notifications.go`,
 `commitments.go` and the archive handlers in `event_archives.go`.
 
+## Cancelling the show
+
+An owner can cancel a published show on its event page, or with
+`POST /api/events/{eventID}/cancel` (#227). Repeating the request changes nothing.
+There is no way back: a show that is on again needs a new event.
+
+| Part | What cancelling does |
+| --- | --- |
+| Ticket sales | Stop at once. The API ends checkouts that were open, normally within six minutes. A guest who pays before that gets a paid ticket and an email that says the show is off, and the ticket joins the list to refund. |
+| Door | Admits nobody, also after the event is closed. Earlier check-ins stay. Door links stop working. |
+| Public page | Says that the show is cancelled and offers nothing, also after the event is closed. The show leaves Discover. |
+| Ticket page | Says that the show is cancelled, and [whether the payment was refunded](ticket-refunds.md#what-the-guest-sees). |
+| Role applications and shift claims | Stop. The owner can still decline an application, but cannot accept or confirm one. Assigned crew still see the event, marked as cancelled. |
+| Reminders | Shift reminders stop. Reminders of commitments go on, because what was promised may still be owed. |
+| Announcements | Do not stop. They are not tied to an event, so cancel a scheduled one yourself. |
+| Payments | Nothing is refunded until someone asks. The event page then offers [Refund everyone](ticket-refunds.md#refunding-everyone). |
+| Guests and crew | Get no email. The page tells the owner so. |
+| Listings (`event_occurrences`) | Do not change. Cancel each listing separately. |
+| Closing | The owner can still close the event, once no payment is pending. Its report counts no no-shows, but does not say that the show was cancelled. |
+| [Public money summary](money-summary.md) | Cannot be published. |
+
+`events.cancelled_at` stays set after the event is closed. The public page, the ticket
+page, the door and Refund everyone read it, not the status.
+
 ## State matrix
 
-The coordinated actions below are a specification for later implementation.
+Cancelling the show, above, covers the operator part of a coordinated cancellation.
+The other coordinated actions below are a specification for later implementation.
 Occurrence safeguards, the private worklist and notice previews are implemented
 as described below.
 
@@ -274,6 +300,7 @@ or assume a timeout means failure.
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
+| Cancelling the show | `TestCancellingAShowStopsSalesAndAdmission`; `TestOnlyAPublishedShowCanBeCancelled`; `TestCancellingAShowEndsOpenCheckouts`; `TestAClosedCancelledShowStaysCancelled` | Sales, admission and open checkouts end; tickets and payments keep their state |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |
 | Actual remote stale CID | Future #19/#20 conditional-write test | Not implemented |
 | Upgrades keep the ledger tables and leave old actions as drafts | `TestLifecycleActionMigrationUpgradesVersionFifteen`; `TestLifecycleDispatchMigrationKeepsExistingActionsDraftOnly` | Disposable DB; no code carries out an action |
@@ -297,6 +324,5 @@ Migrations 000016, 000023 and 000025 are required for the private action ledger,
 stable decision-key retries and the unused dispatch approval flag. This owner
 worklist records draft, unexecuted
 intents; approved listing notices have their separate local queue and mail
-worker route. It does not change a public record, issue a refund or establish a
-coordinated operator-event cancellation. #50 remains open for live provider
+worker route. It does not change a public record, issue a refund or cancel the show. #50 remains open for live provider
 qualification, reconciliation controls and the wider coordinated workflow.

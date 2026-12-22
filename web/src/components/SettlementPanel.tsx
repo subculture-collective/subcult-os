@@ -21,13 +21,15 @@ import { MoneySummaryPanel } from './MoneySummaryPanel';
 type SettlementPanelProps = {
   eventId: string;
   canManage: boolean;
+  /** A cancelled show has no public money summary. */
+  cancelled: boolean;
   notices: PageNotices;
   /** The page shows one notice for the report and the settlement together. */
   onDenied: (denied: boolean) => void;
 };
 
 /** The settlement of a closed event. Render it with a key that names the event. */
-export function SettlementPanel({ eventId, canManage, notices, onDenied }: SettlementPanelProps) {
+export function SettlementPanel({ eventId, canManage, cancelled, notices, onDenied }: SettlementPanelProps) {
   const { data: settlement, setData, denied, busy, change } = usePanel<EventSettlementDTO>({
     load: () => loadEventEditorSettlement(api, eventId),
     loadError: 'Unable to load settlement',
@@ -201,7 +203,7 @@ export function SettlementPanel({ eventId, canManage, notices, onDenied }: Settl
           <p className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsLockedCopy()}</p>
         ) : null}
       </section>
-      {!open && canManage ? <MoneySummaryPanel key={`money-summary:${eventId}`} eventId={eventId} notices={notices} /> : null}
+      {!open && canManage && !cancelled ? <MoneySummaryPanel key={`money-summary:${eventId}`} eventId={eventId} notices={notices} /> : null}
     </>
   );
 }

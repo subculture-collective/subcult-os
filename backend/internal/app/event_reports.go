@@ -53,7 +53,7 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 // Repeating it returns the stored report.
 func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, actorID string) (eventReportDTO, error) {
 	var report eventReportDTO
-	wasPublished := event.lifecycle().IsPublished()
+	wasOpen := event.lifecycle().IsPublished() || event.lifecycle().IsCancelled()
 	closed, err := event.close(ctx)
 	if err != nil {
 		return report, err
@@ -79,7 +79,7 @@ func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, 
 	if !errors.Is(err, pgx.ErrNoRows) {
 		return report, err
 	}
-	if !wasPublished {
+	if !wasOpen {
 		return report, refuse(http.StatusConflict, "event is not published")
 	}
 
@@ -107,6 +107,9 @@ func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, 
 		return report, refuse(http.StatusConflict, "pending paid tickets must settle or expire before end of night")
 	}
 	report = settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event.eventRow)), event.eventRow, counts, generatedAt, actorEmail)
+	if event.CancelledAt.Valid {
+		report.NoShows = 0 // There was no show to miss.
+	}
 	if report.DoorLinks, err = loadDoorLinkCheckIns(ctx, tx, event.ID); err != nil {
 		return report, err
 	}

@@ -4,18 +4,24 @@ import { publicEventPrimaryActionLabel, publicEventStickyCtaHint } from './publi
 
 describe('publicEventConversionModel', () => {
 	it('labels primary actions', () => {
-		expect(publicEventPrimaryActionLabel({ pricingMode: 'free', isFull: false, remainingTickets: 2 })).toBe('Reserve free ticket');
-		expect(publicEventPrimaryActionLabel({ pricingMode: 'fixed', isFull: false, remainingTickets: 2 })).toBe('Buy ticket');
-		expect(publicEventPrimaryActionLabel({ pricingMode: 'free', isFull: true, remainingTickets: 0 })).toBe('Sold out');
-		expect(publicEventPrimaryActionLabel({ pricingMode: 'fixed', isFull: true, remainingTickets: 0 }, true)).toBe('Sold out');
-		expect(publicEventPrimaryActionLabel({ pricingMode: 'free', isFull: false, remainingTickets: 2 }, true)).toBe('Reserving…');
+		expect(publicEventPrimaryActionLabel({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 2 })).toBe('Reserve free ticket');
+		expect(publicEventPrimaryActionLabel({ status: 'published', pricingMode: 'fixed', isFull: false, remainingTickets: 2 })).toBe('Buy ticket');
+		expect(publicEventPrimaryActionLabel({ status: 'published', pricingMode: 'free', isFull: true, remainingTickets: 0 })).toBe('Sold out');
+		expect(publicEventPrimaryActionLabel({ status: 'published', pricingMode: 'fixed', isFull: true, remainingTickets: 0 }, true)).toBe('Sold out');
+		expect(publicEventPrimaryActionLabel({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 2 }, true)).toBe('Reserving…');
+	});
+
+	it('says that a show is cancelled, not sold out', () => {
+		const event = { status: 'cancelled', pricingMode: 'fixed', isFull: true, remainingTickets: 0 } as const;
+		expect(publicEventPrimaryActionLabel(event)).toBe('Cancelled');
+		expect(publicEventStickyCtaHint(event, '$18.00')).toBe('This show is cancelled.');
 	});
 
 	it('describes sticky CTA hints', () => {
-		expect(publicEventStickyCtaHint({ pricingMode: 'free', isFull: false, remainingTickets: 0 }, 'Free')).toBe('0 spots left');
-		expect(publicEventStickyCtaHint({ pricingMode: 'free', isFull: false, remainingTickets: 1 }, 'Free')).toBe('1 spot left');
-		expect(publicEventStickyCtaHint({ pricingMode: 'fixed', isFull: false, remainingTickets: 0 }, '$18.00')).toBe('$18.00 · secure checkout');
-		expect(publicEventStickyCtaHint({ pricingMode: 'fixed', isFull: false, remainingTickets: 5 }, '$18.00')).toBe('$18.00 · secure checkout');
-		expect(publicEventStickyCtaHint({ pricingMode: 'free', isFull: true, remainingTickets: 0 }, 'Free')).toBe('No tickets remain for this event.');
+		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 0 }, 'Free')).toBe('0 spots left');
+		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 1 }, 'Free')).toBe('1 spot left');
+		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'fixed', isFull: false, remainingTickets: 0 }, '$18.00')).toBe('$18.00 · secure checkout');
+		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'fixed', isFull: false, remainingTickets: 5 }, '$18.00')).toBe('$18.00 · secure checkout');
+		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'free', isFull: true, remainingTickets: 0 }, 'Free')).toBe('No tickets remain for this event.');
 	});
 });

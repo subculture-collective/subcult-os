@@ -15,7 +15,7 @@ function event(startsAt: string): EventDTO {
 		publicDescription: 'Description', locationDisplay: 'Room', imageUrl: null,
 		ticketAllocation: 2, pricingMode: 'free', ticketPriceCents: 0, ticketCurrency: 'usd',
 		reservedCount: 1, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,
-		staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'published', publicSlug: 'event-a', publicUrl: '/e/event-a' };
+		staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'published', publicSlug: 'event-a', cancelledAt: null, publicUrl: '/e/event-a' };
 }
 
 describe('eventEditModel', () => {

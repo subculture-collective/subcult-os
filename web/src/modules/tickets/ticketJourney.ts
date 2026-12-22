@@ -22,13 +22,14 @@ export function ticketJourneyStatusTone(status: TicketDTO['status']) {
 		: 'border-status-warning/30 bg-status-surface-warning text-status-warning';
 }
 
-type AdmissionTicket = Pick<TicketDTO, 'status' | 'paymentStatus'>;
+type AdmissionTicket = Pick<TicketDTO, 'status' | 'paymentStatus'> & Partial<Pick<TicketDTO, 'eventCancelled'>>;
 
 export function ticketPaymentAllowsAdmission(paymentStatus: TicketDTO['paymentStatus']) {
 	return paymentStatus === 'free' || paymentStatus === 'paid';
 }
 
 export function ticketJourneyStatusBadge(ticket: AdmissionTicket) {
+	if (ticket.eventCancelled) return 'Show cancelled';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Not ready for entry';
 	return ticket.status === 'checked_in' ? 'Already checked in' : 'Bring to door';
 }
@@ -38,6 +39,7 @@ export function ticketJourneyDoorStatusBadge(status: TicketDTO['status']) {
 }
 
 export function ticketJourneyStatusCopy(ticket: AdmissionTicket, checkedInAt: string) {
+	if (ticket.eventCancelled) return 'The show is cancelled. This ticket no longer gets you in.';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Payment is not confirmed. This ticket is not ready for entry.';
 	return ticket.status === 'checked_in'
 		? `Checked in at ${checkedInAt}`
@@ -57,14 +59,25 @@ export function doorCheckInButtonLabel(checkingIn: boolean, checkedIn: boolean) 
 }
 
 export function ticketJourneyCodeCopy(ticket: AdmissionTicket) {
+	if (ticket.eventCancelled) return 'Keep this code in case the organizer asks for it.';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Keep this code for support. It does not bypass payment requirements.';
 	return ticket.status === 'checked_in'
 		? 'This reservation has already been scanned.'
 		: 'This code is what the door team needs to check you in.';
 }
 
-export function ticketJourneyPaymentLabel(paymentStatus: TicketDTO['paymentStatus']) {
-	switch (paymentStatus) {
+const refundNotReceived = 'The refund did not reach your card. Ask the organizer to pay you back another way.';
+
+/** What a cancelled show means for this guest's money. */
+export function cancelledShowPaymentCopy({ paymentStatus, refundFailed }: Pick<TicketDTO, 'paymentStatus' | 'refundFailed'>) {
+	if (refundFailed) return refundNotReceived;
+	if (paymentStatus === 'paid') return 'Your payment has not been refunded yet.';
+	return paymentStatus === 'refunded' ? 'Your payment has been refunded.' : '';
+}
+
+export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus' | 'refundFailed'>) {
+	if (ticket.refundFailed) return 'Refund failed';
+	switch (ticket.paymentStatus) {
 		case 'free':
 			return 'Free ticket';
 		case 'pending':
@@ -111,7 +124,8 @@ export function ticketJourneyPaymentBadge(ticket: Pick<TicketDTO, 'paymentStatus
 	}
 }
 
-export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStatus' | 'amountCents' | 'currency'>) {
+export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStatus' | 'amountCents' | 'currency' | 'refundFailed'>) {
+	if (ticket.refundFailed) return `${refundNotReceived} This ticket is not valid for entry.`;
 	switch (ticket.paymentStatus) {
 		case 'free':
 			return 'No payment needed. This is a free reservation.';

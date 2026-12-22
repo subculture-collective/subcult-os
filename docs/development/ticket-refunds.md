@@ -32,6 +32,15 @@ after the event closed, the event's payment problems list it as `partly_refunded
 `refund_failed` or `refunded_after_close`. The list of paid tickets shows a refund
 however the API learned of it.
 
+### What the guest sees
+
+The guest's ticket page follows the money, not only the ticket:
+
+- A refund that Stripe paid out shows as refunded, also when the event had closed and the
+  ticket kept its figures.
+- When a refund of a `refunded` ticket failed later, the page says that the money did not
+  reach the card and that the organizer has to pay the guest back another way.
+
 Refunds made before schema 45 have no row. Their tickets show as refunded without a
 date. A ticket that was refunded after its event had closed shows as paid until someone
 asks for a refund and Stripe answers that it was made.
@@ -58,6 +67,20 @@ to an account that is no longer connected. The page shows the reason and
 lets you ask again. Once a refund did not reach the guest's card, Stripe accepts no other
 for that payment, so the page says to pay the guest back another way. The app cannot
 cancel such a ticket yet.
+
+## Refunding everyone
+
+When the show is [cancelled](event-lifecycle-changes.md#cancelling-the-show) the page also
+offers **Refund everyone**, with the total and the number of tickets to confirm. Cancelling
+does not refund anybody by itself.
+
+The page asks for one refund after another through the route below, so each ticket keeps its
+own result. It goes on when Stripe refuses one or does not answer about it, and stops at any
+other error. Starting again asks only for the tickets that can still be refunded. It cannot
+pay a guest twice, for the reasons above. The page has to stay open until it is done.
+
+A guest who was paying when the show was cancelled can still get a paid ticket a few minutes
+later. The page says so for 15 minutes, also when nobody had paid yet.
 
 ## Who can refund
 

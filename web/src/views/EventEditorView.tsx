@@ -5,7 +5,7 @@ import type { PollOption } from '../modules/availabilityPolls/model';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, patchJSON, postJSON } from '../api';
-import { eventLifecycleLabel as statusLabel, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
+import { eventLifecycleLabel as statusLabel, isCancelledEvent, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
 	buildPayload,
 	buildStaffingMemberOptions,
@@ -24,6 +24,7 @@ import {
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { CancelShowPanel } from '../components/CancelShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
@@ -51,19 +52,23 @@ function statusTone(status: EventDTO['status']) {
       return 'border-status-warning/20 bg-status-surface-warning text-status-warning';
     case 'published':
       return 'border-status-success/20 bg-status-surface-success text-status-success';
+    case 'cancelled':
+      return 'border-status-danger/20 bg-status-surface-danger text-status-danger';
     case 'end_of_night':
       return 'border-status-info/20 bg-status-surface-info text-status-info';
   }
 }
 
-function statusSummary(status: EventDTO['status']) {
+function statusSummary({ status, cancelledAt }: EventDTO) {
   switch (status) {
     case 'draft':
       return 'Private until you publish. Work through the checklist first.';
     case 'published':
       return 'Live. The public page is up. Run End of Night when the door closes.';
+    case 'cancelled':
+      return 'Cancelled. The public page says so, and nobody can buy a ticket or check in.';
     case 'end_of_night':
-      return 'Closed out. The report is on this page.';
+      return `${cancelledAt ? 'Cancelled, then closed out' : 'Closed out'}. The report is on this page.`;
   }
 }
 
@@ -290,6 +295,22 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     }
   }
 
+  async function handleCancelShow() {
+    if (!event || saving || actioning) return;
+    setActioning(true);
+    setMessage(null);
+    setError(null);
+
+    try {
+      setEvent(await postJSON<EventDTO>(`/api/events/${event.id}/cancel`, {}));
+      setMessage('The show is cancelled. Tell your guests.');
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to cancel the show');
+    } finally {
+      setActioning(false);
+    }
+  }
+
   async function handleEndOfNight() {
     if (!event || saving || actioning) return;
     if (dirty) {
@@ -315,7 +336,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const lifecycleLabel = effective ? statusLabel(effective.status) : creating ? 'Draft' : 'Loading';
   const lifecycleTone = effective ? statusTone(effective.status) : 'border-stroke-subtle bg-surface-inset text-fg-secondary';
   const lifecycleSummary = effective
-    ? statusSummary(effective.status)
+    ? statusSummary(effective)
     : creating
       ? hasWorkspace
         ? 'Complete the form below to draft the event before publishing.'
@@ -343,7 +364,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   Public page
                 </a>
               ) : null}
-              {effective ? (
+              {effective && !effective.cancelledAt ? (
                 <a className="btn-secondary px-4" href={`/door/${effective.id}`}>
                   Door
                 </a>
@@ -635,6 +656,31 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
+              {event && canReviewApplications && isPublishedEvent(event.status) ? (
+                <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void handleCancelShow()} />
+              ) : null}
+
+              {event && isCancelledEvent(event.status) ? (
+                <section className="rounded-panel border border-status-danger/20 bg-status-surface-danger p-6">
+                  <p className="text-xs uppercase tracking-[0.2em] text-status-danger">Next steps</p>
+                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">This show is cancelled</h2>
+                  <div className="mt-4 space-y-3 text-sm leading-6 text-fg-secondary">
+                    <p>
+                      Guests are not emailed, so tell them yourself.
+                      {event.pricingMode !== 'free' && canManageFinance ? ' Refund them under Paid tickets before you close the event, because a later refund does not change its report.' : ''}
+                    </p>
+                    {canReviewApplications ? (
+                      <>
+                        {dirty ? <p className="text-status-warning">Save your changes before closing the event.</p> : null}
+                        <button className="btn-secondary door-action w-full px-4 text-left justify-start" type="button" onClick={handleEndOfNight} disabled={actioning || saving || dirty}>
+                          Close the event
+                        </button>
+                      </>
+                    ) : null}
+                  </div>
+                </section>
+              ) : null}
+
               {!creating && effective && !isClosedEvent(effective.status) ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
                   <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Actions</p>
@@ -652,9 +698,11 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       </a>
                     ) : null}
 
-                    <a className="btn-secondary door-action px-4 text-left justify-start" href={`/door/${effective.id}`}>
-                      Open Door
-                    </a>
+                    {isCancelledEvent(effective.status) ? null : (
+                      <a className="btn-secondary door-action px-4 text-left justify-start" href={`/door/${effective.id}`}>
+                        Open Door
+                      </a>
+                    )}
                   </div>
                 </section>
               ) : null}
@@ -684,13 +732,13 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               ) : null}
 
               {event && canManageFinance ? (
-                <PaidTicketsPanel key={`paid-tickets:${event.id}`} eventId={event.id} closed={closed} notices={notices} />
+                <PaidTicketsPanel key={`paid-tickets:${event.id}:${event.cancelledAt ?? ''}`} eventId={event.id} paid={event.pricingMode !== 'free'} cancelledAt={event.cancelledAt} closed={closed} notices={notices} />
               ) : null}
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}
 
               {event && closed ? (
-                <SettlementPanel key={`settlement:${event.id}`} eventId={event.id} canManage={canManageFinance} notices={notices} onDenied={setSettlementAccessDenied} />
+                <SettlementPanel key={`settlement:${event.id}`} eventId={event.id} canManage={canManageFinance} cancelled={event.cancelledAt !== null} notices={notices} onDenied={setSettlementAccessDenied} />
               ) : null}
 
               {roles !== null && event ? (

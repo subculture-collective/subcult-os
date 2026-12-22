@@ -413,6 +413,9 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 
 	ticketURL := a.publicTicketURL(ticket.Code)
 	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	if ticket.EventStatus == eventStatusCancelled {
+		body = fmt.Sprintf("%s was cancelled while you were paying. The organizer can see your payment and refund it.\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	}
 	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: ticket.Email, Subject: "Your ticket for " + ticket.EventTitle, Body: body, RelatedType: "ticket", RelatedID: ticket.ID}); err != nil {
 		return err
 	}

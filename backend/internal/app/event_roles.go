@@ -369,7 +369,7 @@ func (a *App) handleListPublicEventRoles(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
-	event, err := a.loadPublishedEventBySlug(r.Context(), r.PathValue("slug"))
+	event, err := a.loadPublicEvent(r.Context(), r.PathValue("slug"), false)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "event not found")
@@ -522,6 +522,10 @@ func (a *App) handleReviewEventRoleApplication(w http.ResponseWriter, r *http.Re
 	previousStatus := application.Status
 
 	if _, ok := capacityConsumingApplicationStatuses[nextStatus]; ok {
+		if event.CancelledAt.Valid {
+			writeError(w, http.StatusConflict, "This show is cancelled, so nobody can join it.")
+			return
+		}
 		var activeCount int
 		if err := tx.QueryRow(r.Context(), `
 			select count(*)
@@ -603,7 +607,7 @@ func (a *App) handleSubmitPublicRoleApplication(w http.ResponseWriter, r *http.R
 		return
 	}
 
-	event, err := a.loadPublishedEventBySlug(r.Context(), r.PathValue("slug"))
+	event, err := a.loadPublicEvent(r.Context(), r.PathValue("slug"), false)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "event not found")

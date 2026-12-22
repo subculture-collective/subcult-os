@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
-import { application, archive, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { application, archive, cancelledEvent, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
 
 async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
@@ -86,6 +86,45 @@ describe('event details', () => {
     reply.send(publishedEvent);
     expect(await screen.findByRole('button', { name: 'End of night' })).toBeTruthy();
     expect(details()).toHaveProperty('disabled', false);
+  });
+
+  it('cancels a show only after its owner confirms it', async () => {
+    const cancel = 'POST /api/events/event-1/cancel';
+    const server = await open(publishedEvent, 'owner', { [cancel]: cancelledEvent });
+    await userEvent.click(await screen.findByRole('button', { name: 'Cancel the show…' }));
+    const question = screen.getByRole('group', { name: 'Cancel the show' });
+    for (const said of ['Cancel Night Market? You cannot undo this.', 'Guests are not emailed', 'Nobody is refunded until you do that']) expect(text(question)).toContain(said);
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep the show' }));
+    expect(server.sent(cancel)).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel the show…' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel the show' }));
+    expect(await screen.findByText('The show is cancelled. Tell your guests.')).toBeTruthy();
+    expect(server.sent(cancel)).toHaveLength(1);
+    expect(text(screen.getByRole('heading', { name: 'This show is cancelled' }).closest('section')!)).toContain('Refund them under Paid tickets');
+    expect(screen.getByRole('button', { name: 'Close the event' })).toBeTruthy();
+    for (const gone of ['Cancel the show…', 'End of night']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    for (const gone of ['Door', 'Open Door']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
+  });
+
+  it('asks only people who handle money to refund the guests of a cancelled show', async () => {
+    await open(cancelledEvent, 'organizer');
+    const steps = (await screen.findByRole('heading', { name: 'This show is cancelled' })).closest('section')!;
+    expect(text(steps)).toContain('tell them yourself');
+    expect(text(steps)).not.toContain('Refund them');
+  });
+
+  it('says that a closed show was cancelled, and offers it no public money summary', async () => {
+    const server = await open({ ...closedEvent, cancelledAt: cancelledEvent.cancelledAt }, 'owner');
+    expect(await screen.findByText('Cancelled, then closed out. The report is on this page.')).toBeTruthy();
+    await screen.findByText('Settlement summary');
+    expect(server.sent('GET /api/events/event-1/money-summary')).toHaveLength(0);
+  });
+
+  it.each<[EventDTO, WorkspaceRole]>([[event, 'owner'], [publishedEvent, 'organizer'], [publishedEvent, 'finance'], [closedEvent, 'owner']])('does not offer to cancel %#', async (shown, viewer) => {
+    const server = await open(shown, viewer);
+    await waitFor(() => expect(server.sent('GET /api/workspaces/workspace-1')).not.toHaveLength(0));
+    expect(screen.queryByRole('button', { name: 'Cancel the show…' })).toBeNull();
   });
 
   it('locks pricing once tickets exist', async () => {

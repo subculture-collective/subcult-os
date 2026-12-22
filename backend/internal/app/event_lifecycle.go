@@ -8,6 +8,7 @@ import (
 const (
 	eventStatusDraft      = "draft"
 	eventStatusPublished  = "published"
+	eventStatusCancelled  = "cancelled"
 	eventStatusEndOfNight = "end_of_night"
 )
 
@@ -45,6 +46,10 @@ func (l eventLifecycle) IsDraft() bool {
 
 func (l eventLifecycle) IsPublished() bool {
 	return l.Status == eventStatusPublished
+}
+
+func (l eventLifecycle) IsCancelled() bool {
+	return l.Status == eventStatusCancelled
 }
 
 func (l eventLifecycle) IsClosed() bool {

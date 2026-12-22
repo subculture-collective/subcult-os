@@ -8,9 +8,10 @@ export const event: EventDTO = {
   id: 'event-1', workspaceId: 'workspace-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', endsAt: null,
   publicDescription: 'A late set.', locationDisplay: 'The Hall', imageUrl: null, ticketAllocation: 100, pricingMode: 'fixed',
   ticketPriceCents: 1800, ticketCurrency: 'usd', reservedCount: 0, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,
-  staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'draft', publicSlug: null, publicUrl: null,
+  staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'draft', publicSlug: null, cancelledAt: null, publicUrl: null,
 };
 export const publishedEvent: EventDTO = { ...event, status: 'published', publicSlug: 'night-market', publicUrl: '/e/night-market' };
+export const cancelledEvent: EventDTO = { ...publishedEvent, status: 'cancelled', cancelledAt: '2026-06-12T18:00:00Z', reservedCount: 26 };
 export const closedEvent: EventDTO = { ...publishedEvent, status: 'end_of_night', reservedCount: 26, checkedInCount: 20 };
 
 export function workspace(role: WorkspaceRole): CurrentWorkspaceDTO {

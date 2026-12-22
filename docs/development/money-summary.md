@@ -2,7 +2,9 @@
 
 An owner or finance member can publish where a closed show's money went (#120).
 It is off by default. Nothing is public until someone previews the summary and
-publishes it, and withdrawing it removes it from the next public read.
+publishes it, and withdrawing it removes it from the next public read. A
+[cancelled show](event-lifecycle-changes.md#cancelling-the-show) cannot have one: its
+refunds can come after closing and would not change these figures.
 
 ## What the public sees
 
