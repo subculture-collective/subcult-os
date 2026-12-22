@@ -69,6 +69,16 @@ it('warns before a different country starts a new account', async () => {
   expect(pageText()).toContain('starts again with a new account');
 });
 
+it('says what connecting changes, and when sales have stopped', async () => {
+  const { server, panel } = await openPanel({ [read]: ready });
+  expect((await panel()).textContent).toContain('refund the payment in Stripe');
+  expect((await panel()).textContent).not.toContain('not on sale');
+  server.routes[check] = { ...ready, status: 'blocked', salesStopped: true };
+  await userEvent.click(button(await panel(), 'Check with Stripe'));
+  await waitFor(() => expect(pageText()).toContain('Paid tickets are not on sale until'));
+  expect((await panel()).textContent).toContain('Tickets already sold stay valid');
+});
+
 it('lets finance see and check the account but not set it up', async () => {
   const { panel } = await openPanel({ [read]: started, [check]: ready }, { viewer: 'finance' });
   expect((await panel()).textContent).toContain('A workspace owner can set it up.');

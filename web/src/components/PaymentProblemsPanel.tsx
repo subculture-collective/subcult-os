@@ -25,6 +25,7 @@ const reasons: Record<PaymentProblemDTO['reason'], string> = {
   partly_refunded: 'Part of this payment was refunded in Stripe. The ticket is still valid for entry.',
   disputed: 'The guest disputed this payment with their bank. Respond to the dispute in Stripe.',
   refunded_after_close: 'This payment was refunded in Stripe after the event had closed. The ticket keeps its record.',
+  account_disconnected: 'The Stripe account was disconnected while this guest was at checkout, so we could not ask whether they paid. The ticket was released. If they did pay, refund them in Stripe.',
 };
 const ticketStates: Record<NonNullable<PaymentProblemDTO['ticket']>['paymentStatus'], string> = {
   free: 'free ticket', pending: 'waiting for payment', paid: 'paid', cancelled: 'cancelled', refunded: 'refunded',
@@ -44,7 +45,7 @@ export function PaymentProblemsPanel({ eventId, notices }: { eventId: string; no
       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Needs attention</p>
       <h2 className="mt-2 text-2xl font-bold text-fg-primary">Payment problems</h2>
       <p className="mt-2 text-sm leading-6 text-fg-secondary">
-        Subcult OS did not change these tickets or move any money. Find each payment in Stripe by its reference to decide what to do.
+        Subcult OS did not move any money. Find each payment in Stripe by its reference to decide what to do.
       </p>
       <ul className="mt-4 space-y-3">
         {problems.map((problem) => (
@@ -54,7 +55,7 @@ export function PaymentProblemsPanel({ eventId, notices }: { eventId: string; no
               <p className="font-semibold text-fg-primary">
                 {problem.amountReceivedCents !== null && problem.currency
                   ? `${formatMoney(problem.amountReceivedCents, problem.currency)} received`
-                  : 'No money received'}
+                  : problem.reason === 'account_disconnected' ? 'Payment not known' : 'No money received'}
               </p>
             </div>
             <p className="mt-1">

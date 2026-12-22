@@ -21,7 +21,7 @@ func TestPaidTicketsNeedAListedWorkspace(t *testing.T) {
 		"development, empty list": {"development", nil, other, true},
 		"development, not listed": {"development", []string{listed}, other, false},
 	} {
-		if got := (Config{AppEnv: tc.env, PaidTicketWorkspaceIDs: tc.ids}).maySellPaidTickets(tc.asking); got != tc.want {
+		if got := (Config{AppEnv: tc.env, PaidTicketWorkspaceIDs: tc.ids}).maySellOnPlatformAccount(tc.asking); got != tc.want {
 			t.Errorf("%s: got %v, want %v", name, got, tc.want)
 		}
 	}
@@ -66,7 +66,9 @@ func TestUnlistedWorkspaceCannotSellPaidTickets(t *testing.T) {
 	refused(patchJSON(t, fx.app, owner, "/api/events/"+freeDraft, map[string]any{"pricingMode": "fixed", "ticketPriceCents": 1500}, http.StatusConflict))
 	refused(postJSON(t, fx.app, owner, "/api/events/"+freeDraft+"/apply-template", map[string]any{"templateId": template}, http.StatusConflict))
 	refused(postJSON(t, fx.app, owner, "/api/events/"+paidDraft+"/publish", map[string]any{}, http.StatusConflict))
-	refused(postJSON(t, fx.app, nil, checkout, guest, http.StatusConflict))
+	if reply := postJSON(t, fx.app, nil, checkout, guest, http.StatusConflict); !strings.Contains(reply.Body, ticketsNotOnSale) {
+		t.Fatalf("reply = %s", reply.Body)
+	}
 	var tickets int
 	if err := fx.app.db.QueryRow(t.Context(), `select count(*) from tickets where event_id = $1`, onSale).Scan(&tickets); err != nil || tickets != 0 {
 		t.Fatalf("a refused checkout left %d tickets (%v)", tickets, err)

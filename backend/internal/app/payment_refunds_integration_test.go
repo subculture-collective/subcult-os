@@ -17,7 +17,7 @@ type refundingProvider struct {
 	outage    bool
 }
 
-func (p *refundingProvider) CheckoutForPayment(_ context.Context, paymentID string) (string, error) {
+func (p *refundingProvider) CheckoutForPayment(_ context.Context, _, paymentID string) (string, error) {
 	if p.outage {
 		return "", errors.New("outage")
 	}

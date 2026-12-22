@@ -37,9 +37,9 @@ type Config struct {
 	// StripeConnectWebhookSecret signs notices from organizers' own accounts.
 	// Without it no organizer can connect one.
 	StripeConnectWebhookSecret string
-	// PaidTicketWorkspaceIDs lists the workspaces that may sell paid tickets.
-	// Every sale is paid into the one Stripe account above, so in production an
-	// empty list means no workspace may sell. See paid_tickets.go.
+	// PaidTicketWorkspaceIDs lists the workspaces that may sell paid tickets on
+	// the Stripe account above. In production an empty list means none may; they
+	// can still sell on an account of their own. See paid_tickets.go.
 	PaidTicketWorkspaceIDs []string
 	MediaS3Endpoint        string
 	MediaS3AccessKey       string

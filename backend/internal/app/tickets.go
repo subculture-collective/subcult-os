@@ -7,6 +7,7 @@ import (
 	"encoding/base64"
 	"errors"
 	"fmt"
+	"log"
 	"net/http"
 	"strings"
 	"time"
@@ -260,8 +261,13 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeJSON(w, status, response)
 		return
 	}
-	if !a.config.maySellPaidTickets(event.WorkspaceID) {
-		writeError(w, http.StatusConflict, paidTicketsOff)
+	accountID, err := a.paidTicketAccount(r.Context(), tx, event.WorkspaceID)
+	if err != nil {
+		if errors.As(err, new(commandRefusal)) {
+			writeError(w, http.StatusConflict, ticketsNotOnSale)
+			return
+		}
+		writeError(w, http.StatusInternalServerError, "could not check the workspace's payments")
 		return
 	}
 	ticket, err := takeTicket(r.Context(), tx, event, paidTicket, email, displayName)
@@ -275,6 +281,7 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 	// its follow-up persistence is ambiguous.
 	ticketURL := a.publicTicketURL(ticket.Code)
 	request, err := openCheckoutAttempt(r.Context(), tx, checkoutSessionRequest{
+		AccountID:   accountID,
 		TicketID:    ticket.ID,
 		EventID:     event.ID,
 		EventTitle:  event.Title,
@@ -301,6 +308,12 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 	checkout, err := a.payments.CreateCheckoutSession(r.Context(), request)
 	if err != nil || strings.TrimSpace(checkout.ID) == "" || strings.TrimSpace(checkout.URL) == "" {
 		a.markCheckoutAttemptUnknown(r.Context(), attemptID, "provider_unknown")
+		if errors.Is(err, errAccountGone) {
+			// Stop selling now rather than when the provider's notice arrives.
+			if err := a.checkPaymentAccount(r.Context(), accountID); err != nil {
+				log.Print("could not check a payment account that refused a checkout")
+			}
+		}
 		writeError(w, http.StatusBadGateway, "could not create checkout session")
 		return
 	}

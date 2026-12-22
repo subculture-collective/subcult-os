@@ -35,9 +35,9 @@ type checkoutOutcome struct {
 }
 
 type dueCheckout struct {
-	AttemptID, TicketID, SessionID string
-	Request                        *checkoutSessionRequest
-	HoldEnded                      bool
+	AttemptID, TicketID, EventID, SessionID, AccountID string
+	Request                                            *checkoutSessionRequest
+	HoldEnded                                          bool
 }
 
 // RunCheckoutSettlement settles checkouts until ctx ends. Without a payment
@@ -101,8 +101,8 @@ func (a *App) claimDueCheckout(ctx context.Context) (*dueCheckout, error) {
 			for update of a skip locked
 			limit 1
 		)
-		returning id, ticket_id, coalesce(provider_session_id, ''), provider_request, hold_expires_at <= now()
-	`, checkoutSettleRetry.Seconds()).Scan(&due.AttemptID, &due.TicketID, &due.SessionID, &request, &due.HoldEnded)
+		returning id, ticket_id, (select event_id from tickets where id = ticket_id), coalesce(provider_session_id, ''), coalesce(provider_account_id, ''), provider_request, hold_expires_at <= now()
+	`, checkoutSettleRetry.Seconds()).Scan(&due.AttemptID, &due.TicketID, &due.EventID, &due.SessionID, &due.AccountID, &request, &due.HoldEnded)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return nil, nil
 	}
@@ -123,7 +123,9 @@ func (a *App) settleCheckout(ctx context.Context, due dueCheckout) error {
 		callCtx, cancel := context.WithTimeout(ctx, checkoutProviderWait)
 		checkout, err := a.payments.CreateCheckoutSession(callCtx, *due.Request)
 		cancel()
-		if errors.Is(err, errCheckoutNeverCreated) {
+		// Nobody was sent to a checkout that this app has no answer for, so with the
+		// account gone it cannot have been paid.
+		if errors.Is(err, errCheckoutNeverCreated) || errors.Is(err, errAccountGone) {
 			return a.releaseUncreatedCheckout(ctx, due)
 		}
 		if err != nil {
@@ -144,7 +146,10 @@ func (a *App) settleCheckout(ctx context.Context, due dueCheckout) error {
 	}
 	callCtx, cancel := context.WithTimeout(ctx, checkoutProviderWait)
 	defer cancel()
-	outcome, err := a.payments.EndCheckoutSession(callCtx, due.SessionID)
+	outcome, err := a.payments.EndCheckoutSession(callCtx, due.AccountID, due.SessionID)
+	if errors.Is(err, errAccountGone) {
+		return a.releaseUnreachableCheckout(ctx, due)
+	}
 	if err != nil {
 		return err
 	}
@@ -152,19 +157,22 @@ func (a *App) settleCheckout(ctx context.Context, due dueCheckout) error {
 		return errors.New("provider returned another checkout")
 	}
 	// From here the result is handled like the provider's own callback, which may
-	// also arrive. The checkout's ID stands in for the callback's.
+	// also arrive. The checkout's ID stands in for the callback's. What it is for
+	// comes from our own record: an organizer can edit the metadata of a checkout in
+	// their account, and could name another workspace's event there.
 	kind := stripe.EventTypeCheckoutSessionExpired
 	if outcome.Paid {
 		kind = stripe.EventTypeCheckoutSessionCompleted
 	}
 	raw, err := json.Marshal(map[string]any{
 		"id": outcome.Session.ID, "object": "checkout.session", "payment_status": outcome.Session.PaymentStatus,
-		"amount_total": outcome.Session.AmountTotal, "currency": outcome.Session.Currency, "metadata": outcome.Session.Metadata,
+		"amount_total": outcome.Session.AmountTotal, "currency": outcome.Session.Currency,
+		"metadata": map[string]string{"ticket_id": due.TicketID, "event_id": due.EventID, "checkout_attempt_id": due.AttemptID},
 	})
 	if err != nil {
 		return err
 	}
-	return a.processStripeWebhookEvent(ctx, stripe.Event{ID: outcome.Session.ID, Type: kind, Data: &stripe.EventData{Raw: raw}})
+	return a.processStripeWebhookEvent(ctx, stripe.Event{ID: outcome.Session.ID, Account: due.AccountID, Type: kind, Data: &stripe.EventData{Raw: raw}})
 }
 
 func (a *App) releaseUncreatedCheckout(ctx context.Context, due dueCheckout) error {
@@ -176,7 +184,35 @@ func (a *App) releaseUncreatedCheckout(ctx context.Context, due dueCheckout) err
 			return err
 		}
 		return a.audit(context.WithValue(ctx, txContextKey{}, tx), "", "ticket.payment_expired", "ticket", due.TicketID, map[string]any{
-			"eventId": due.Request.EventID, "paymentStatus": "cancelled", "checkoutCreated": false,
+			"eventId": due.EventID, "paymentStatus": "cancelled", "checkoutCreated": false,
+		})
+	})
+}
+
+// releaseUnreachableCheckout frees the place of a checkout whose hold is over and
+// whose account this app can no longer ask. The provider ended the checkout at the
+// same time as the hold. The guest may have paid before that, so it is listed for
+// the people who handle money.
+func (a *App) releaseUnreachableCheckout(ctx context.Context, due dueCheckout) error {
+	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if err := tx.QueryRow(ctx, `
+			select id from tickets
+			where id = $1 and payment_status = 'pending' and stripe_checkout_session_id = $2
+			for update
+		`, due.TicketID, due.SessionID).Scan(new(string)); err != nil {
+			return err
+		}
+		if err := cancelCheckout(ctx, tx, due.TicketID, due.AttemptID, due.SessionID); err != nil {
+			return err
+		}
+		if _, err := a.recordStripeWebhookEvent(ctx, tx, string(stripe.EventTypeCheckoutSessionExpired), due.SessionID); err != nil {
+			return err
+		}
+		if err := a.markPaymentProblem(ctx, tx, due.SessionID, "account_disconnected", due.TicketID, due.AttemptID, due.EventID, nil, ""); err != nil {
+			return err
+		}
+		return auditTx(ctx, tx, "", "ticket.payment_expired", "ticket", due.TicketID, map[string]any{
+			"eventId": due.EventID, "stripeCheckoutSessionId": due.SessionID, "paymentStatus": "cancelled", "accountDisconnected": true,
 		})
 	})
 }

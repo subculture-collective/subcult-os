@@ -29,6 +29,14 @@ it('says what went wrong, how much was received and for which ticket', async () 
   expect(text).toContain('Ticket: not known');
 });
 
+it('does not claim to know about a payment it could not ask for', async () => {
+  open([{ ...late, reason: 'account_disconnected', amountReceivedCents: null, currency: null }]);
+  const text = (await screen.findByRole('heading', { name: 'Payment problems' })).closest('section')!.textContent;
+  expect(text).toContain('The ticket was released.');
+  expect(text).toContain('Payment not known');
+  expect(text).not.toContain('No money received');
+});
+
 it('stays out of the way when there are no problems', async () => {
   const server = open([]);
   await screen.findByText('Settlement closeout');

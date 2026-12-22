@@ -15,7 +15,7 @@ const statusText: Record<PaymentAccountDTO['status'], string> = {
   checking: 'Stripe is checking the details. There is nothing to do until it answers.',
   ready: 'This Stripe account can take card payments.',
   blocked: 'Stripe has not turned on card payments for this account. Sign in to Stripe to see why.',
-  disconnected: 'This Stripe account was closed or disconnected.',
+  disconnected: 'This Stripe account was closed or disconnected. If you refund a guest there now, their ticket here stays valid.',
 };
 
 /** The workspace's own Stripe account. Shows nothing where accounts cannot be connected. */
@@ -72,6 +72,16 @@ export function PaymentAccountPanel({ workspaceId, canConnect, notices }: { work
           {account.accountId}{account.checkedAt ? `, checked ${new Date(account.checkedAt).toLocaleString()}` : ''}
         </p>
       ) : null}
+
+      {account.salesStopped ? (
+        <p className="mt-2 text-sm leading-6 text-status-warning">Paid tickets are not on sale until this workspace has a Stripe account that can take payments again. Tickets already sold stay valid.</p>
+      ) : (
+        <p className="mt-2 text-sm leading-6 text-fg-secondary">
+          {account.status === 'ready'
+            ? 'New paid tickets are charged on it. The money goes to this account, less Stripe’s fees. To refund a guest, refund the payment in Stripe: a full refund also cancels the ticket.'
+            : 'Once an account here can take card payments, paid tickets are charged on it and the money goes to that account, less Stripe’s fees.'}
+        </p>
+      )}
 
       {!canConnect && account.status !== 'ready' ? <p className="mt-2 text-sm leading-6 text-fg-secondary">A workspace owner can set it up.</p> : null}
       {canConnect && (starting || account.status === 'needs_details') ? (
