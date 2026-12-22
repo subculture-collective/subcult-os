@@ -40,13 +40,35 @@ There is no way back: a show that is on again needs a new event.
 | Reminders | Shift reminders stop. Reminders of commitments go on, because what was promised may still be owed. |
 | Announcements | Do not stop. They are not tied to an event, so cancel a scheduled one yourself. |
 | Payments | Nothing is refunded until someone asks. The event page then offers [Refund everyone](ticket-refunds.md#refunding-everyone). |
-| Guests and crew | Get no email. The page tells the owner so. |
+| Guests and crew | Get no email until an owner asks for it. The event page then offers [an email to each of them](#emailing-guests-and-crew). |
 | Listings (`event_occurrences`) | Do not change. Cancel each listing separately. |
 | Closing | The owner can still close the event, once no payment is pending. Its report counts no no-shows, but does not say that the show was cancelled. |
 | [Public money summary](money-summary.md) | Cannot be published. |
 
 `events.cancelled_at` stays set after the event is closed. The public page, the ticket
 page, the door and Refund everyone read it, not the status.
+
+### Emailing guests and crew
+
+An owner emails people from the event page of a cancelled show, also after it is closed
+(#232). `GET /api/events/{eventID}/cancellation-email` returns both messages and what
+became of them. A `POST` to the same address queues them. The page sends nothing until the
+owner has seen the messages and the number of people, and confirmed.
+
+- **Guests** are the addresses with a free, paid or refunded ticket. Each address gets one
+  email with a link to each of its tickets. For a paid show it says that the organizer
+  handles refunds and that the ticket page shows whether the money was sent back.
+- **Crew** are people with an open shift and people accepted for a role. Their email says
+  nothing about tickets or payments. Someone who is both a guest and crew gets both emails.
+- Asking again reaches only people who were not told, such as a guest whose payment went
+  through after the first emails.
+- The page counts what was sent and what still waits. It lists addresses whose email was
+  refused, bounced or never went out, so the owner can tell those people another way.
+- With `MAIL_DELIVERY_ENABLED` off the emails are held and never sent later. The page says so.
+
+The emails stay out of the event's list of notifications, because that list would show
+guests' addresses to people who may not see guests. The audit log records
+`event.cancellation_emailed` with a count.
 
 ## State matrix
 

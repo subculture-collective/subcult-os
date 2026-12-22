@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
-import { application, archive, cancelledEvent, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
 
 async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
@@ -93,7 +93,7 @@ describe('event details', () => {
     const server = await open(publishedEvent, 'owner', { [cancel]: cancelledEvent });
     await userEvent.click(await screen.findByRole('button', { name: 'Cancel the show…' }));
     const question = screen.getByRole('group', { name: 'Cancel the show' });
-    for (const said of ['Cancel Night Market? You cannot undo this.', 'Guests are not emailed', 'Nobody is refunded until you do that']) expect(text(question)).toContain(said);
+    for (const said of ['Cancel Night Market? You cannot undo this.', 'Nobody is emailed or refunded until you ask for it']) expect(text(question)).toContain(said);
     await userEvent.click(within(question).getByRole('button', { name: 'Keep the show' }));
     expect(server.sent(cancel)).toHaveLength(0);
 
@@ -101,7 +101,7 @@ describe('event details', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Cancel the show' }));
     expect(await screen.findByText('The show is cancelled. Tell your guests.')).toBeTruthy();
     expect(server.sent(cancel)).toHaveLength(1);
-    expect(text(screen.getByRole('heading', { name: 'This show is cancelled' }).closest('section')!)).toContain('Refund them under Paid tickets');
+    expect(text(screen.getByRole('heading', { name: 'This show is cancelled' }).closest('section')!)).toContain('Refund guests under Paid tickets');
     expect(screen.getByRole('button', { name: 'Close the event' })).toBeTruthy();
     for (const gone of ['Cancel the show…', 'End of night']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     for (const gone of ['Door', 'Open Door']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
@@ -110,8 +110,46 @@ describe('event details', () => {
   it('asks only people who handle money to refund the guests of a cancelled show', async () => {
     await open(cancelledEvent, 'organizer');
     const steps = (await screen.findByRole('heading', { name: 'This show is cancelled' })).closest('section')!;
-    expect(text(steps)).toContain('tell them yourself');
-    expect(text(steps)).not.toContain('Refund them');
+    expect(text(steps)).toContain('Guests are told when an owner emails them');
+    expect(text(steps)).not.toContain('Refund guests');
+    expect(screen.queryByRole('heading', { name: 'Tell your guests and crew' })).toBeNull();
+  });
+
+  it('emails guests and crew only after the owner has read the messages', async () => {
+    const path = '/api/events/event-1/cancellation-email';
+    const { guests, crew } = cancellationEmail;
+    const queued = { guests: { ...guests, toSend: 0, waiting: 26 }, crew: { ...crew, toSend: 0, waiting: 1 } };
+    const delivered = { guests: { ...queued.guests, waiting: 0, sent: 25, failed: ['gone@example.com'] }, crew: { ...queued.crew, waiting: 0, sent: 1 } };
+    let reply: unknown = cancellationEmail;
+    const server = await open(cancelledEvent, 'owner', { [`GET ${path}`]: () => reply, [`POST ${path}`]: queued });
+    await panel('Nobody has been emailed about the cancellation yet.');
+    await userEvent.click(screen.getByRole('button', { name: 'Email 26 guests and 1 crew member…' }));
+    const question = () => screen.getByRole('group', { name: 'Email about the cancellation' });
+    for (const said of ['Cancelled: Night Market', '[link to their ticket]', 'no longer needed']) expect(text(question())).toContain(said);
+    await userEvent.click(within(question()).getByRole('button', { name: 'Do not send' }));
+    expect(server.sent(`POST ${path}`)).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Email 26 guests and 1 crew member…' }));
+    await userEvent.click(within(question()).getByRole('button', { name: 'Send 27 emails' }));
+    const state = await panel('Guests:');
+    expect(text(state)).toContain('Guests: 26 waiting to be sent.');
+    expect(text(state)).toContain('Crew: 1 waiting to be sent.');
+    expect(within(state).queryByRole('button', { name: /^Email/ })).toBeNull();
+    expect(text()).toContain('The emails are on their way.');
+
+    reply = delivered;
+    await userEvent.click(within(state).getByRole('button', { name: 'Check again' }));
+    await waitFor(() => expect(text(state)).toContain('Guests: 25 sent, 1 may not have arrived.Tell these people another way: gone@example.com'));
+    expect(server.sent(`POST ${path}`)).toHaveLength(1);
+  });
+
+  it.each([
+    [{ toSend: 0 }, 'Nobody has a ticket or is on the crew'],
+    [{ toSend: 0, held: 3 }, 'Guests: 3 not sent, because this site does not send email.'],
+    [{ toSend: 2, sent: 3 }, 'Guests: 3 sent, 2 not emailed yet.'],
+  ])('says who was told about the cancellation %#', async (guests, said) => {
+    await open(cancelledEvent, 'owner', { 'GET /api/events/event-1/cancellation-email': { guests: { ...cancellationEmail.guests, ...guests }, crew: { ...cancellationEmail.crew, toSend: 0 } } });
+    await waitFor(() => expect(text(screen.getByRole('heading', { name: 'Tell your guests and crew' }).closest('section')!)).toContain(said));
   });
 
   it('says that a closed show was cancelled, and offers it no public money summary', async () => {

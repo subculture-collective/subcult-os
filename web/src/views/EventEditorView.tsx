@@ -24,6 +24,7 @@ import {
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { CancellationEmailPanel } from '../components/CancellationEmailPanel';
 import { CancelShowPanel } from '../components/CancelShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
@@ -692,8 +693,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   <h2 className="mt-2 text-2xl font-bold text-fg-primary">This show is cancelled</h2>
                   <div className="mt-4 space-y-3 text-sm leading-6 text-fg-secondary">
                     <p>
-                      Guests are not emailed, so tell them yourself.
-                      {event.pricingMode !== 'free' && canManageFinance ? ' Refund them under Paid tickets before you close the event, because a later refund does not change its report.' : ''}
+                      {canReviewApplications ? 'Email your guests and crew from this page.' : 'Guests are told when an owner emails them from this page.'}
+                      {event.pricingMode !== 'free' && canManageFinance ? ' Refund guests under Paid tickets before you close the event, because a later refund does not change its report.' : ''}
                     </p>
                     {canReviewApplications ? (
                       <>
@@ -706,6 +707,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   </div>
                 </section>
               ) : null}
+
+              {event?.cancelledAt && canReviewApplications ? <CancellationEmailPanel key={`cancellation-email:${event.id}`} eventId={event.id} notices={notices} /> : null}
 
               {!creating && effective && !isClosedEvent(effective.status) ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
