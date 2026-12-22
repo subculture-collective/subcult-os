@@ -58,6 +58,13 @@ describe('ticketJourney', () => {
 		expect(ticketJourneyArrivalNotes(ticket)).toContain('pay you back another way');
 	});
 
+	it('says that the organizer, not Stripe, paid a guest back', () => {
+		const ticket = { status: 'reserved', paymentStatus: 'refunded', refundFailed: false, paidBackOutside: true };
+		expect(ticketJourneyTicketBadge(ticket)).toBe('Paid back');
+		expect(ticketJourneyShowsCode(ticket)).toBe(false);
+		expect(ticketJourneyArrivalNotes(ticket)).toContain('but not to your card');
+	});
+
 	it.each([
 		['reserved', 'paid', 'show_cancelled', 'Show cancelled'],
 		['checked_in', 'free', 'show_cancelled', 'Show cancelled'],

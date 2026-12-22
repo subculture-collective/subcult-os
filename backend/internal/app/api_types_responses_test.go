@@ -63,6 +63,7 @@ var responseTypes = map[string]string{
 	"GET /api/events/{eventID}/participants":                                                               "EventParticipantDTO[]",
 	"GET /api/events/{eventID}/paid-tickets":                                                               "PaidTicketDTO[]",
 	"POST /api/events/{eventID}/paid-tickets/{ticketID}/refund":                                            "PaidTicketDTO",
+	"POST /api/events/{eventID}/paid-tickets/{ticketID}/paid-back":                                         "PaidTicketDTO",
 	"GET /api/events/{eventID}/payment-problems":                                                           "PaymentProblemDTO[]",
 	"GET /api/events/{eventID}/polls":                                                                      "AvailabilityPollDTO[]",
 	"GET /api/events/{eventID}/public-archive-items":                                                       "PublicArchiveItemDTO[]",

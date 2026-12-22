@@ -52,6 +52,8 @@ type ticketDTO struct {
 	EventCancelled bool `json:"eventCancelled"`
 	// RefundFailed means that the ticket was refunded, but the guest's card did not take the money.
 	RefundFailed bool `json:"refundFailed"`
+	// PaidBackOutside means that the organizer says they paid the guest back, but not through Stripe.
+	PaidBackOutside bool `json:"paidBackOutside"`
 	// RefundPolicy is what the guest read when they paid. Free tickets and those from before schema 47 have none.
 	RefundPolicy string `json:"refundPolicy"`
 }
@@ -91,9 +93,10 @@ type ticketRow struct {
 	Currency      string
 	CheckedInAt   sql.NullTime
 	// Only loadTicketByCode sets these.
-	EventCancelled bool
-	RefundFailed   bool
-	RefundPolicy   string
+	EventCancelled  bool
+	RefundFailed    bool
+	PaidBackOutside bool
+	RefundPolicy    string
 }
 
 type reservedTicketResponse struct {
@@ -769,15 +772,17 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		select t.id, t.event_id, t.email, t.display_name, t.code, t.status,
 		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
 		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null,
-		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents, false), t.refund_policy
+		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents and not r.paid_back, false),
+		       coalesce(r.paid_back, false), t.refund_policy
 		from tickets t
 		join events e on e.id = t.event_id
 		cross join lateral (
-			select case when count(*) > 0 then coalesce(sum(amount_cents) filter (where status = 'succeeded'), 0) end as settled
+			select case when count(*) > 0 then coalesce(sum(amount_cents) filter (where status = 'succeeded'), 0) end as settled,
+			       bool_or(status = 'paid_back') as paid_back
 			from ticket_refunds where ticket_id = t.id
 		) r
 		where t.code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.RefundPolicy); err != nil {
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy); err != nil {
 		return ticketRow{}, err
 	}
 	return row, nil
@@ -805,9 +810,10 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 		DisplayName:   nil,
 		CheckedInAt:   nil,
 
-		EventCancelled: row.EventCancelled,
-		RefundFailed:   row.RefundFailed,
-		RefundPolicy:   row.RefundPolicy,
+		EventCancelled:  row.EventCancelled,
+		RefundFailed:    row.RefundFailed,
+		PaidBackOutside: row.PaidBackOutside,
+		RefundPolicy:    row.RefundPolicy,
 	}
 	if row.DisplayName.Valid {
 		dto.DisplayName = &row.DisplayName.String

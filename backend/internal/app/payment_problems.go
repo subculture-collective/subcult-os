@@ -55,6 +55,7 @@ func (a *App) handleListPaymentProblems(w http.ResponseWriter, r *http.Request) 
 		from payment_webhook_events p
 		left join tickets t on t.id = p.ticket_id
 		where p.event_id = $1 and p.outcome = 'anomalous'
+		  and not (p.outcome_reason = 'refund_failed' and exists (select 1 from ticket_refunds r where r.ticket_id = t.id and r.status = 'paid_back'))
 		order by p.processed_at desc, p.id
 	`, event.ID)
 	if err != nil {

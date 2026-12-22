@@ -9,7 +9,7 @@ import { TicketView } from './TicketView';
 
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
-  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, refundPolicy: '',
+  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -58,6 +58,17 @@ describe('ticket', () => {
     expect(screen.getByRole('alert').textContent).toBe('This show is cancelled. The refund did not reach your card. Ask the organizer to pay you back another way.');
     for (const said of ['Refund failed', 'Payment: refund failed']) expect(pageText()).toContain(said);
     for (const claim of ['has been refunded', 'was refunded', 'Payment refunded']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('says that the organizer, not Stripe, paid a guest back', async () => {
+    const paidBack = { ...ticket, paymentStatus: 'refunded', amountCents: 1800, paidBackOutside: true };
+    const server = (await open({ 'GET /api/tickets/ABCD1234': paidBack })).server;
+    for (const said of ['Paid back by the organizer', 'but not to your card. If you do not have the money, contact them. This ticket is not valid for entry.', 'Payment: paid back by the organizer']) expect(pageText()).toContain(said);
+    for (const claim of ['has been refunded', 'was refunded', 'Payment refunded']) expect(pageText()).not.toContain(claim);
+
+    server.routes['GET /api/tickets/ABCD1234'] = { ...paidBack, eventCancelled: true };
+    await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('This show is cancelled. The organizer says they paid you back, but not to your card. If you do not have the money, contact them.');
   });
 
   it('keeps the refund policy the ticket was sold under', async () => {

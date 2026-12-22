@@ -12,6 +12,7 @@ export interface SavedTicket {
   paymentStatus: string;
   eventCancelled?: boolean;
   refundFailed?: boolean;
+  paidBackOutside?: boolean;
   ticketUrl?: string;
   checkoutSessionId?: string;
   savedAt: string;
@@ -46,6 +47,7 @@ export async function saveTicketToWallet(ticket: TicketDTO) {
     paymentStatus: ticket.paymentStatus,
     eventCancelled: ticket.eventCancelled,
     refundFailed: ticket.refundFailed,
+    paidBackOutside: ticket.paidBackOutside,
     ticketUrl: ticket.ticketUrl,
   });
   const next = [saved, ...current.filter((item) => item.code !== ticket.code)].slice(0, 50);

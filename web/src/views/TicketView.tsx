@@ -197,7 +197,7 @@ export function TicketView({ code }: { code: string }) {
                 <div className="ticket-perforation" aria-hidden="true" />
 
                 <div className="grid gap-3 px-6 pt-5 text-sm font-semibold text-fg-secondary sm:grid-cols-2">
-                  <p>Payment: {ticket.refundFailed ? 'refund failed' : ticket.paymentStatus}</p>
+                  <p>Payment: {ticket.refundFailed ? 'refund failed' : ticket.paidBackOutside ? 'paid back by the organizer' : ticket.paymentStatus}</p>
                   <p>Status: {ticket.status}</p>
                 </div>
 
