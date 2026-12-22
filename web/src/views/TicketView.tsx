@@ -229,6 +229,12 @@ export function TicketView({ code }: { code: string }) {
                   </div>
 
                   <p className="mt-3 text-sm leading-6 text-fg-secondary">{ticketJourneyPaymentSummary(ticket)}</p>
+                  {ticket.refundPolicy ? (
+                    <div className="mt-3 text-sm leading-6 text-fg-secondary">
+                      <p className="font-semibold text-fg-primary">Refunds</p>
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{ticket.refundPolicy}</p>
+                    </div>
+                  ) : null}
                 </div>
 
                 <div className={publicCardClass}>

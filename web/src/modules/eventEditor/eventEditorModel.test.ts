@@ -38,6 +38,8 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		pricingMode: 'free',
 		ticketPriceCents: 0,
 		ticketCurrency: 'usd',
+		refundNote: '',
+		refundPolicy: '',
 		reservedCount: 26,
 		checkedInCount: 20,
 		staffingOpenCount: 1,
@@ -141,7 +143,11 @@ describe('event editor model helpers', () => {
 			pricingMode: 'fixed',
 			ticketPriceCents: 1234,
 			ticketCurrency: 'usd',
+			refundNote: '',
 		});
+		expect(formsMatch(form, { ...form, refundNote: 'Write to us.' })).toBe(false);
+		expect(buildPayload({ ...form, refundNote: ' Write to us. ' }).refundNote).toBe('Write to us.');
+		expect(buildPayload({ ...form, pricingMode: 'free', refundNote: 'Write to us.' })).not.toHaveProperty('refundNote');
 		expect(emptyForm().pricingMode).toBe('free');
 		expect(toInputValue(source.startsAt)).toBe(form.startsAt);
 		expect(pricingSummary(source)).toContain('USD');

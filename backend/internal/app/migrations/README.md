@@ -222,3 +222,9 @@ Version 46 adds the event status `cancelled` and `events.cancelled_at` (#227). A
 can cancel a published show; no existing event changes. A version-45 binary refuses this
 schema, so a rollback needs a database restore. See
 [event-lifecycle-changes.md](../../../../docs/development/event-lifecycle-changes.md#cancelling-the-show).
+
+Version 47 adds `events.refund_note`, the organizer's note on refunds, and
+`tickets.refund_policy`, the policy a guest read when they paid (#227). Both are empty for
+existing rows. A version-46 binary refuses this schema, so a rollback needs a database
+restore. See
+[ticket-refunds.md](../../../../docs/development/ticket-refunds.md#what-guests-are-promised).

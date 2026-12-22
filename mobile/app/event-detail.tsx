@@ -342,6 +342,7 @@ export default function EventDetailScreen() {
                 />
               </>
             )}
+            {event.refundPolicy ? <Text style={styles.formHelp}>Refunds: {event.refundPolicy}</Text> : null}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
           </>}

@@ -9,7 +9,7 @@ import { PublicEventView } from './PublicEventView';
 
 const paid: PublicEventDTO = {
   id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
-  imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', status: 'published', publicSlug: 'night-market',
+  imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', refundPolicy: 'The refund rules.', status: 'published', publicSlug: 'night-market',
   publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
 };
 const closedShow: PublicClosedShowDTO = {
@@ -23,7 +23,7 @@ const closedShow: PublicClosedShowDTO = {
     remainder: 'next_show', publishedAt: '2026-06-15T18:00:00Z', outOfDate: true,
   },
 };
-const free: PublicEventDTO = { ...paid, pricingMode: 'free', ticketPriceCents: 0 };
+const free: PublicEventDTO = { ...paid, pricingMode: 'free', ticketPriceCents: 0, refundPolicy: '' };
 
 async function open(event: PublicEventDTO, replies: Record<string, unknown> = {}) {
   const server = fakeApi({ 'GET /api/public/events/night-market': event, 'GET /api/public/events/night-market/roles': [], ...replies });
@@ -38,6 +38,17 @@ describe('public event', () => {
     expect(screen.getByRole('button', { name: 'Buy ticket' })).toBeTruthy();
     for (const shown of ['$18.00', 'No account needed', 'Secure checkout']) expect(pageText()).toContain(shown);
     expect(pageText()).not.toContain('Stripe Checkout');
+  });
+
+  it('shows the refund policy right above the button that starts the payment', async () => {
+    await open(paid);
+    const policy = screen.getByRole('button', { name: 'Buy ticket' }).previousElementSibling;
+    expect(policy?.textContent).toBe('RefundsThe refund rules.');
+  });
+
+  it('promises nothing about refunds on a free event', async () => {
+    await open(free);
+    expect(screen.queryByText('Refunds')).toBeNull();
   });
 
   it('says that a show is cancelled and offers nothing', async () => {

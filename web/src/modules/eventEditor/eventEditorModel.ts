@@ -21,6 +21,7 @@ export type FormState = {
 	ticketAllocation: string;
 	pricingMode: 'free' | 'fixed';
 	ticketPriceDollars: string;
+	refundNote: string;
 };
 
 export type SettlementAdjustmentFormState = {
@@ -89,6 +90,7 @@ export function emptyForm(): FormState {
 		ticketAllocation: '1',
 		pricingMode: 'free',
 		ticketPriceDollars: '0.00',
+		refundNote: '',
 	};
 }
 
@@ -103,6 +105,7 @@ export function formFromEvent(event: EventDTO): FormState {
 		ticketAllocation: String(event.ticketAllocation),
 		pricingMode: event.pricingMode,
 		ticketPriceDollars: (event.ticketPriceCents / 100).toFixed(2),
+		refundNote: event.refundNote ?? '',
 	};
 }
 
@@ -115,7 +118,8 @@ export function formsMatch(left: FormState, right: FormState) {
 		left.locationDisplay === right.locationDisplay &&
 		left.ticketAllocation === right.ticketAllocation &&
 		left.pricingMode === right.pricingMode &&
-		left.ticketPriceDollars === right.ticketPriceDollars
+		left.ticketPriceDollars === right.ticketPriceDollars &&
+		left.refundNote === right.refundNote
 	);
 }
 
@@ -260,6 +264,7 @@ export function buildPayload(form: FormState) {
 		pricingMode: form.pricingMode,
 		ticketPriceCents: ticketPriceInCents(form),
 		ticketCurrency: 'usd',
+		...(form.pricingMode === 'fixed' ? { refundNote: form.refundNote.trim() } : {}),
 	};
 }
 

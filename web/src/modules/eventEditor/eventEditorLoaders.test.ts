@@ -28,6 +28,8 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		pricingMode: 'free',
 		ticketPriceCents: 0,
 		ticketCurrency: 'usd',
+		refundNote: '',
+		refundPolicy: '',
 		reservedCount: 26,
 		checkedInCount: 20,
 		staffingOpenCount: 1,
