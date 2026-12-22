@@ -1,4 +1,4 @@
-import type { ContactDTO, CurrentUserDTO, CurrentWorkspaceDTO, WorkspaceArchiveSummaryDTO, WorkspaceRole } from '../domain';
+import type { ContactDTO, CurrentUserDTO, CurrentWorkspaceDTO, PaymentAccountDTO, WorkspaceArchiveSummaryDTO, WorkspaceRole } from '../domain';
 import { fakeApi, refuse } from './dom';
 import { closedEvent, commitment, reminder, template, workspace } from './eventEditorApi';
 
@@ -10,6 +10,9 @@ export const archiveSummary: WorkspaceArchiveSummaryDTO = {
   id: 'archive-1', eventId: 'event-1', title: 'Night Market', startsAt: closedEvent.startsAt, locationDisplay: 'The Hall', noteCount: 1,
   reportId: 'report-1', settlementId: 'settlement-1', createdAt: '2026-06-14T03:00:00Z', updatedAt: '2026-06-14T03:10:00Z',
 };
+
+/** A server that cannot connect Stripe accounts, as most are. */
+export const noPaymentAccount: PaymentAccountDTO = { available: false, status: 'none', accountId: null, country: null, checkedAt: null, countryFixed: false };
 
 export function user(role: WorkspaceRole): CurrentUserDTO {
   return {
@@ -33,6 +36,7 @@ export function workspaceApi(viewer: WorkspaceRole, replies: Record<string, unkn
     'GET /api/workspaces/workspace-1/commitments': coordinator ? [commitment] : [],
     'GET /api/workspaces/workspace-1/event-templates': forCoordinators([template]),
     'GET /api/workspaces/workspace-1/reminders': forCoordinators([reminder]),
+    'GET /api/workspaces/workspace-1/payment-account': viewer === 'owner' || viewer === 'finance' ? noPaymentAccount : refuse(403, 'forbidden'),
     ...replies,
   });
 }

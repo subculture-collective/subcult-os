@@ -65,6 +65,7 @@ const (
 	permManageChannelBindings = "manage_channel_bindings"
 	permCloseEvents           = "close_events"       // run end of night
 	permManageCommitments     = "manage_commitments" // create and change workspace commitments
+	permConnectPayments       = "connect_payments"   // connect the organizer's own Stripe account
 )
 
 // rolePermissions is the least-privilege permission matrix. Every operator
@@ -86,6 +87,7 @@ var rolePermissions = map[string]map[string]bool{
 		permManageChannelBindings: true,
 		permCloseEvents:           true,
 		permManageCommitments:     true,
+		permConnectPayments:       true,
 	},
 	roleOrganizer: {
 		permOperate:               true,

@@ -43,6 +43,13 @@ type paymentProvider interface {
 	// CheckoutForPayment names the checkout that took a payment, or returns ""
 	// when no checkout did.
 	CheckoutForPayment(ctx context.Context, paymentID string) (string, error)
+	// CreateAccount opens an account for an organizer and returns its ID.
+	CreateAccount(ctx context.Context, req paymentAccountRequest) (string, error)
+	// AccountSetupURL returns a page where the organizer enters their details. It
+	// sends them to returnURL when they leave, or to expiredURL if it no longer
+	// works. Neither says that the account is ready.
+	AccountSetupURL(ctx context.Context, accountID, returnURL, expiredURL string) (string, error)
+	AccountStatus(ctx context.Context, accountID string) (paymentAccountStatus, error)
 }
 
 type webhookTicketRow struct {
@@ -158,10 +165,23 @@ func (p *stripePaymentProvider) CheckoutForPayment(ctx context.Context, paymentI
 }
 
 func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
-	secret := strings.TrimSpace(a.config.StripeWebhookSecret)
+	event, ok := a.readStripeNotice(w, r, a.config.StripeWebhookSecret)
+	if !ok {
+		return
+	}
+	if err := a.processStripeWebhookEvent(r.Context(), event); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not process webhook")
+		return
+	}
+	w.WriteHeader(http.StatusOK)
+}
+
+// readStripeNotice returns a notice signed with secret, or answers the request.
+func (a *App) readStripeNotice(w http.ResponseWriter, r *http.Request, secret string) (stripe.Event, bool) {
+	secret = strings.TrimSpace(secret)
 	if secret == "" {
 		writeError(w, http.StatusServiceUnavailable, "webhook secret unavailable")
-		return
+		return stripe.Event{}, false
 	}
 
 	payload, err := io.ReadAll(http.MaxBytesReader(w, r.Body, 1<<20))
@@ -169,10 +189,10 @@ func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 		var maxBytesErr *http.MaxBytesError
 		if errors.As(err, &maxBytesErr) {
 			writeError(w, http.StatusRequestEntityTooLarge, "webhook payload too large")
-			return
+			return stripe.Event{}, false
 		}
 		writeError(w, http.StatusBadRequest, "invalid webhook payload")
-		return
+		return stripe.Event{}, false
 	}
 
 	// Events carry the Stripe account's API version, which moves ahead of this
@@ -182,17 +202,13 @@ func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 		webhook.ConstructEventOptions{IgnoreAPIVersionMismatch: true})
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid stripe webhook signature")
-		return
+		return stripe.Event{}, false
 	}
 	if a.db == nil {
 		writeError(w, http.StatusServiceUnavailable, "database unavailable")
-		return
+		return stripe.Event{}, false
 	}
-	if err := a.processStripeWebhookEvent(r.Context(), event); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not process webhook")
-		return
-	}
-	w.WriteHeader(http.StatusOK)
+	return event, true
 }
 
 func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event) error {

@@ -49,6 +49,14 @@ To sell paid tickets, production must also set:
 - `PAID_TICKET_WORKSPACE_IDS` with the workspaces that may sell. Every sale goes to the one
   Stripe account, so while the list is empty no workspace can price, publish or sell a paid event
 
+To let workspace owners connect their own Stripe account, also set:
+
+- `STRIPE_CONNECT_WEBHOOK_SECRET` for a second endpoint, on connected accounts, at
+  `<PUBLIC_WEB_URL>/api/stripe/connect/webhook` with the events `account.updated` and
+  `account.application.deauthorized`. A restricted `STRIPE_SECRET_KEY` must then also be allowed
+  to create and read connected accounts and account links. Live mode waits for the decisions in
+  [ADR 0009](../adr/0009-organizers-own-stripe-accounts.md)
+
 When AT OAuth is enabled, production must also set:
 
 - `ATPROTO_OAUTH_ENABLED=true`

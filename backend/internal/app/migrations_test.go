@@ -14,6 +14,10 @@ import (
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
+// undoNewestMigrations removes what migrations 42 and later added, for the tests
+// that take the schema back to an older version by hand.
+const undoNewestMigrations = `drop table workspace_payment_accounts; drop table event_money_summaries; `
+
 func TestLoadMigrationsValidatesSequence(t *testing.T) {
 	tests := []struct {
 		name    string

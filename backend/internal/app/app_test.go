@@ -176,6 +176,13 @@ func TestConfigValidateRejectsPartialStripeConfig(t *testing.T) {
 	}
 }
 
+func TestConfigValidateRequiresAKeyForConnectNotices(t *testing.T) {
+	config := Config{AppEnv: "production", Addr: ":8080", StripeConnectWebhookSecret: "whsec_123"}
+	if err := config.Validate(); err == nil || !strings.Contains(err.Error(), "STRIPE_SECRET_KEY is required when STRIPE_CONNECT_WEBHOOK_SECRET is set") {
+		t.Fatalf("err = %v", err)
+	}
+}
+
 func TestConfigValidateAllowsCompleteStripeConfig(t *testing.T) {
 	config := Config{
 		AppEnv:                "production",
