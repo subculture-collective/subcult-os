@@ -217,3 +217,8 @@ for on the event page or reported by Stripe, and what became of it (#226). Refun
 made before this version get no row, and no ticket changes. A version-44 binary
 refuses this schema, so a rollback needs a database restore. See
 [ticket-refunds.md](../../../../docs/development/ticket-refunds.md).
+
+Version 46 adds the event status `cancelled` and `events.cancelled_at` (#227). An owner
+can cancel a published show; no existing event changes. A version-45 binary refuses this
+schema, so a rollback needs a database restore. See
+[event-lifecycle-changes.md](../../../../docs/development/event-lifecycle-changes.md#cancelling-the-show).

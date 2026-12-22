@@ -36,6 +36,8 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 		switch {
 		case lifecycle.IsClosed():
 			return refuse(http.StatusConflict, "event is closed")
+		case lifecycle.IsCancelled():
+			return refuse(http.StatusConflict, "event is cancelled")
 		case !lifecycle.IsDraft():
 			return refuse(http.StatusConflict, "event is already published")
 		case !lifecycle.ReadyToPublish():
@@ -60,6 +62,27 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 	}
 	e.Status = eventStatusPublished
 	return nil
+}
+
+// cancel calls the event off and reports whether it was still on.
+func (e *lockedEvent) cancel(ctx context.Context) (bool, error) {
+	switch lifecycle := e.lifecycle(); {
+	case lifecycle.IsCancelled():
+		return false, nil
+	case lifecycle.IsClosed():
+		return false, refuse(http.StatusConflict, "event is closed")
+	case !lifecycle.IsPublished():
+		return false, refuse(http.StatusConflict, "event must be published first")
+	}
+	if err := e.tx.QueryRow(ctx, `
+		update events set status = 'cancelled', cancelled_at = now(), updated_at = now()
+		where id = $1
+		returning cancelled_at
+	`, e.ID).Scan(&e.CancelledAt); err != nil {
+		return false, err
+	}
+	e.Status = eventStatusCancelled
+	return true, nil
 }
 
 // close ends the event and reports whether it was still open.

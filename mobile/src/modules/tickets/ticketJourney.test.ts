@@ -51,6 +51,25 @@ describe('ticketJourney', () => {
 		expect(ticketJourneyShowsCode(ticket)).toBe(state === 'ready' || state === 'checked_in');
 	});
 
+	it('sends a guest whose card did not take the refund to the organizer', () => {
+		const ticket = { status: 'reserved', paymentStatus: 'refunded', refundFailed: true };
+		expect(ticketJourneyTicketBadge(ticket)).toBe('Refund failed');
+		expect(ticketJourneyShowsCode(ticket)).toBe(false);
+		expect(ticketJourneyArrivalNotes(ticket)).toContain('pay you back another way');
+	});
+
+	it.each([
+		['reserved', 'paid', 'show_cancelled', 'Show cancelled'],
+		['checked_in', 'free', 'show_cancelled', 'Show cancelled'],
+		['reserved', 'refunded', 'refunded', 'Refunded'],
+	])('admits nobody with a %s ticket and %s payment to a cancelled show', (status, paymentStatus, state, badge) => {
+		const ticket = { status, paymentStatus, eventCancelled: true };
+		expect(ticketState(ticket)).toBe(state);
+		expect(ticketJourneyTicketBadge(ticket)).toBe(badge);
+		expect(ticketJourneyShowsCode(ticket)).toBe(false);
+		expect(ticketJourneyArrivalNotes(ticket)).toContain('no longer gives entry');
+	});
+
 	it('labels saved tickets by their real state', () => {
 		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'pending' })).toBe('payment pending');
 		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'cancelled' })).toBe('cancelled or expired');

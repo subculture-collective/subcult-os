@@ -33,15 +33,15 @@ describe('ticketJourney helpers', () => {
 	});
 
 	it('says a refunded ticket no longer gives entry', () => {
-		const ticket = { paymentStatus: 'refunded' as const, amountCents: 1500, currency: 'usd' };
-		expect(ticketJourneyPaymentLabel(ticket.paymentStatus)).toBe('Payment refunded');
+		const ticket = { paymentStatus: 'refunded' as const, amountCents: 1500, currency: 'usd', refundFailed: false };
+		expect(ticketJourneyPaymentLabel(ticket)).toBe('Payment refunded');
 		expect(ticketJourneyPaymentBadge(ticket)).toBe('Not valid for entry');
 		expect(ticketJourneyPaymentSummary(ticket)).toContain('no longer valid for entry');
 	});
 
 	it('does not invent payment confirmation for an unknown response status', () => {
-		const ticket = { paymentStatus: 'unknown' as TicketDTO['paymentStatus'], amountCents: 0, currency: 'usd' };
-		expect(ticketJourneyPaymentLabel(ticket.paymentStatus)).toBe('Payment unavailable');
+		const ticket = { paymentStatus: 'unknown' as TicketDTO['paymentStatus'], amountCents: 0, currency: 'usd', refundFailed: false };
+		expect(ticketJourneyPaymentLabel(ticket)).toBe('Payment unavailable');
 		expect(ticketJourneyPaymentBadge(ticket)).toBe('Unverified');
 		expect(ticketJourneyPaymentSummary(ticket)).toContain('unavailable');
 	});
@@ -54,11 +54,11 @@ describe('ticketJourney helpers', () => {
 	});
 
 	it('formats payment labels and summaries', () => {
-		const ticket = { paymentStatus: 'paid' as const, amountCents: 1500, currency: 'usd' };
-		expect(ticketJourneyPaymentLabel(ticket.paymentStatus)).toBe('Paid ticket');
+		const ticket = { paymentStatus: 'paid' as const, amountCents: 1500, currency: 'usd', refundFailed: false };
+		expect(ticketJourneyPaymentLabel(ticket)).toBe('Paid ticket');
 		expect(ticketJourneyPaymentBadge(ticket)).toContain('15');
 		expect(ticketJourneyPaymentSummary(ticket)).toContain('Paid');
-		expect(ticketJourneyPaymentSummary({ paymentStatus: 'pending', amountCents: 1500, currency: 'usd' })).toContain('processing');
+		expect(ticketJourneyPaymentSummary({ paymentStatus: 'pending', amountCents: 1500, currency: 'usd', refundFailed: false })).toContain('processing');
 	});
 
 	it('chunks codes consistently', () => {

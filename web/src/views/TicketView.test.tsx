@@ -9,7 +9,7 @@ import { TicketView } from './TicketView';
 
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
-  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null,
+  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false,
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -40,6 +40,24 @@ describe('ticket', () => {
     }
     expect(pageText()).toContain('Not ready for entry');
     for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
+  });
+
+  it.each<[TicketDTO['paymentStatus'], string]>([
+    ['free', 'This show is cancelled.'],
+    ['paid', 'This show is cancelled. Your payment has not been refunded yet.'],
+    ['refunded', 'This show is cancelled. Your payment has been refunded.'],
+  ])('tells a guest with a %s ticket that the show is cancelled', async (paymentStatus, alert) => {
+    await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents: paymentStatus === 'free' ? 0 : 1800, eventCancelled: true } });
+    expect(screen.getByRole('alert').textContent?.trim()).toBe(alert);
+    expect(pageText()).toContain('This ticket no longer gets you in.');
+    for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('tells a guest whose card did not take the refund to ask for the money', async () => {
+    await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus: 'refunded', amountCents: 1800, eventCancelled: true, refundFailed: true } });
+    expect(screen.getByRole('alert').textContent).toBe('This show is cancelled. The refund did not reach your card. Ask the organizer to pay you back another way.');
+    for (const said of ['Refund failed', 'Payment: refund failed']) expect(pageText()).toContain(said);
+    for (const claim of ['has been refunded', 'was refunded', 'Payment refunded']) expect(pageText()).not.toContain(claim);
   });
 
   it('falls back to the code when the QR image cannot be made', async () => {

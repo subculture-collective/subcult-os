@@ -191,8 +191,8 @@ func (a *App) releaseUncreatedCheckout(ctx context.Context, due dueCheckout) err
 
 // releaseUnreachableCheckout frees the place of a checkout whose hold is over and
 // whose account this app can no longer ask. The provider ended the checkout at the
-// same time as the hold. The guest may have paid before that, so it is listed for
-// the people who handle money.
+// same time as the hold, or within the hour if cancelling the show cut the hold short.
+// The guest may have paid before that, so it is listed for the people who handle money.
 func (a *App) releaseUnreachableCheckout(ctx context.Context, due dueCheckout) error {
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
 		if err := tx.QueryRow(ctx, `

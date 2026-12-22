@@ -28,7 +28,7 @@ type publicEventDTO struct {
 	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents  int     `json:"ticketPriceCents"`
 	TicketCurrency    string  `json:"ticketCurrency"`
-	Status            string  `json:"status" enum:"published"`
+	Status            string  `json:"status" enum:"published,cancelled"`
 	PublicSlug        string  `json:"publicSlug"`
 	PublicURL         string  `json:"publicUrl"`
 	RemainingTickets  int     `json:"remainingTickets"`
@@ -47,6 +47,10 @@ type ticketDTO struct {
 	AmountCents   int     `json:"amountCents"`
 	Currency      string  `json:"currency"`
 	CheckedInAt   *string `json:"checkedInAt"`
+	// EventCancelled means that the show is off, whatever the payment says.
+	EventCancelled bool `json:"eventCancelled"`
+	// RefundFailed means that the ticket was refunded, but the guest's card did not take the money.
+	RefundFailed bool `json:"refundFailed"`
 }
 
 // doorTicketDTO contains only the fields needed to identify an attendee and
@@ -83,6 +87,9 @@ type ticketRow struct {
 	AmountCents   int
 	Currency      string
 	CheckedInAt   sql.NullTime
+	// Only loadTicketByCode sets these.
+	EventCancelled bool
+	RefundFailed   bool
 }
 
 type reservedTicketResponse struct {
@@ -104,7 +111,7 @@ func (a *App) handlePublicEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
 		return
 	}
-	event, err := a.loadPublishedEventBySlug(r.Context(), r.PathValue("slug"))
+	event, err := a.loadPublicEvent(r.Context(), r.PathValue("slug"), true)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "event not found")
@@ -117,7 +124,12 @@ func (a *App) handlePublicEvent(w http.ResponseWriter, r *http.Request) {
 }
 
 func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
+	status := event.Status
 	remaining := ticketJourneyCapacity(event.TicketAllocation, event.ReservedCount)
+	full := ticketJourneyIsFull(event.TicketAllocation, event.ReservedCount)
+	if event.CancelledAt.Valid {
+		status, remaining, full = eventStatusCancelled, 0, true // Nothing is on sale.
+	}
 	slug := event.PublicSlug.String
 	return publicEventDTO{
 		EndsAt:            nullableTimeString(event.EndsAt),
@@ -130,11 +142,11 @@ func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
 		PricingMode:       event.PricingMode,
 		TicketPriceCents:  event.TicketPriceCents,
 		TicketCurrency:    event.TicketCurrency,
-		Status:            eventStatusPublished,
+		Status:            status,
 		PublicSlug:        slug,
 		PublicURL:         a.publicEventURL(slug),
 		RemainingTickets:  remaining,
-		IsFull:            ticketJourneyIsFull(event.TicketAllocation, event.ReservedCount),
+		IsFull:            full,
 	}
 }
 
@@ -566,7 +578,7 @@ func (a *App) handleDoorTicketSearch(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not search tickets")
 			return
 		}
-		tickets = append(tickets, a.doorTicketDTOFromRow(ticket, isLink))
+		tickets = append(tickets, a.doorTicketDTOFromRow(event, ticket, isLink))
 	}
 	if err := rows.Err(); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not search tickets")
@@ -652,6 +664,15 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	// Read again under a lock, because the owner may have cancelled the show since.
+	if err := tx.QueryRow(r.Context(), `select cancelled_at from events where id = $1 for share`, event.ID).Scan(&event.CancelledAt); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load event")
+		return
+	}
+	if event.CancelledAt.Valid {
+		writeError(w, http.StatusConflict, "This show was cancelled, so nobody can be checked in.")
+		return
+	}
 	if !ticketJourneyCanCheckIn(ticket.PaymentStatus) {
 		writeError(w, http.StatusConflict, "ticket is not eligible for check-in")
 		return
@@ -665,7 +686,7 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusInternalServerError, "could not save check-in")
 			return
 		}
-		writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket, isLink))
+		writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(event, ticket, isLink))
 		return
 	}
 
@@ -701,7 +722,7 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(ticket, isLink))
+	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(event, ticket, isLink))
 }
 
 // publicEventMatch finds the event e a public link names in $1: by its readable
@@ -709,35 +730,48 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 const publicEventMatch = `(e.public_slug = $1::text or e.id = (case
 	when $1::text ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then $1::text::uuid end))`
 
-func (a *App) loadPublishedEventBySlug(ctx context.Context, slug string) (eventRow, error) {
+// loadPublicEvent finds a published event by its public address. With orCancelled it also
+// finds a cancelled one, even after its owner closed it: guests may still look for it.
+func (a *App) loadPublicEvent(ctx context.Context, slug string, orCancelled bool) (eventRow, error) {
 	var row eventRow
 	if slug == "" {
 		return row, pgx.ErrNoRows
 	}
 	if err := a.db.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.public_slug,
+		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where `+publicEventMatch+`
-		  and e.status = 'published'
-	`, slug).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
+		  and (e.status = 'published' or ($2 and e.cancelled_at is not null))
+	`, slug, orCancelled).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
 }
 
+// loadTicketByCode loads a ticket for its guest. A refund after the event closed does not
+// change the ticket, and one can still fail after it did, so what the guest reads about the
+// money comes from the refunds themselves. Refunds from before schema 45 have no row.
 func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, error) {
 	var row ticketRow
 	if code == "" {
 		return row, pgx.ErrNoRows
 	}
 	if err := a.db.QueryRow(ctx, `
-		select id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
-		from tickets
-		where code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt); err != nil {
+		select t.id, t.event_id, t.email, t.display_name, t.code, t.status,
+		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
+		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null,
+		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents, false)
+		from tickets t
+		join events e on e.id = t.event_id
+		cross join lateral (
+			select case when count(*) > 0 then coalesce(sum(amount_cents) filter (where status = 'succeeded'), 0) end as settled
+			from ticket_refunds where ticket_id = t.id
+		) r
+		where t.code = $1
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed); err != nil {
 		return ticketRow{}, err
 	}
 	return row, nil
@@ -764,6 +798,9 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 		Currency:      row.Currency,
 		DisplayName:   nil,
 		CheckedInAt:   nil,
+
+		EventCancelled: row.EventCancelled,
+		RefundFailed:   row.RefundFailed,
 	}
 	if row.DisplayName.Valid {
 		dto.DisplayName = &row.DisplayName.String
@@ -777,7 +814,7 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 
 // doorTicketDTOFromRow leaves the code out for a door link. The code is the
 // guest's own credential: GET /api/tickets/{code} answers with their email.
-func (a *App) doorTicketDTOFromRow(row ticketRow, isLink bool) doorTicketDTO {
+func (a *App) doorTicketDTOFromRow(event eventRow, row ticketRow, isLink bool) doorTicketDTO {
 	code := row.Code
 	if isLink {
 		code = ""
@@ -786,7 +823,7 @@ func (a *App) doorTicketDTOFromRow(row ticketRow, isLink bool) doorTicketDTO {
 		ID:                row.ID,
 		Code:              code,
 		DisplayName:       nullableString(row.DisplayName),
-		AdmissionEligible: ticketJourneyCanCheckIn(row.PaymentStatus),
+		AdmissionEligible: ticketJourneyCanCheckIn(row.PaymentStatus) && !event.CancelledAt.Valid,
 		Status:            row.Status,
 		CheckedInAt:       nullableTimeString(row.CheckedInAt),
 	}

@@ -15,6 +15,7 @@ import {
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
 import {
+  cancelledShowPaymentCopy,
   formatTicketCode,
   ticketJourneyCodeCopy,
   ticketJourneyDisplayName,
@@ -42,6 +43,7 @@ function formatHumanTime(value: string | null) {
 }
 
 function ticketStatusTone(ticket: TicketDTO) {
+  if (ticket.eventCancelled) return 'danger';
   if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticket.paymentStatus === 'cancelled' || ticket.paymentStatus === 'refunded' ? 'danger' : 'warning';
   return ticket.status === 'checked_in' ? 'success' : 'warning';
 }
@@ -60,7 +62,8 @@ function ticketPaymentTone(paymentStatus: TicketDTO['paymentStatus']) {
   }
 }
 
-function ticketArrivalNotes(paymentStatus: TicketDTO['paymentStatus']) {
+function ticketArrivalNotes({ paymentStatus, eventCancelled }: TicketDTO) {
+  if (eventCancelled) return `The show is cancelled, so there is no door to come to.${paymentStatus === 'paid' ? ' The organizer handles your refund. This page shows when it has been made.' : ''}`;
   if (paymentStatus === 'pending') return 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.';
   if (!ticketPaymentAllowsAdmission(paymentStatus)) return 'This ticket is not ready for entry. Contact the organizer if you need help with payment.';
   return 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.';
@@ -177,6 +180,11 @@ export function TicketView({ code }: { code: string }) {
 
           {ticket ? (
             <>
+              {ticket.eventCancelled ? (
+                <p role="alert" className="border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm font-bold text-status-danger">
+                  This show is cancelled. {cancelledShowPaymentCopy(ticket)}
+                </p>
+              ) : null}
               <div className="overflow-hidden rounded-hero border border-stroke-subtle bg-surface-panel">
                 <TicketStub kicker="Subcult OS / Admit one" className="rounded-b-none">
                   <div className="mt-4 flex items-start justify-between gap-3">
@@ -189,7 +197,7 @@ export function TicketView({ code }: { code: string }) {
                 <div className="ticket-perforation" aria-hidden="true" />
 
                 <div className="grid gap-3 px-6 pt-5 text-sm font-semibold text-fg-secondary sm:grid-cols-2">
-                  <p>Payment: {ticket.paymentStatus}</p>
+                  <p>Payment: {ticket.refundFailed ? 'refund failed' : ticket.paymentStatus}</p>
                   <p>Status: {ticket.status}</p>
                 </div>
 
@@ -215,7 +223,7 @@ export function TicketView({ code }: { code: string }) {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className={publicEyebrowClass}>Payment status</p>
-                      <p className="mt-2 text-2xl font-bold tracking-[-0.03em] text-fg-primary">{ticketJourneyPaymentLabel(ticket.paymentStatus)}</p>
+                      <p className="mt-2 text-2xl font-bold tracking-[-0.03em] text-fg-primary">{ticketJourneyPaymentLabel(ticket)}</p>
                     </div>
                     <span className={publicStatusPillClass(ticketPaymentTone(ticket.paymentStatus))}>{ticketJourneyPaymentBadge(ticket)}</span>
                   </div>
@@ -240,7 +248,7 @@ export function TicketView({ code }: { code: string }) {
 
               <div className={publicCardClass}>
                 <p className="text-xl font-bold tracking-[-0.03em] text-fg-primary">Arrival notes</p>
-                <p className="mt-2 text-sm leading-6 text-fg-secondary">{ticketArrivalNotes(ticket.paymentStatus)}</p>
+                <p className="mt-2 text-sm leading-6 text-fg-secondary">{ticketArrivalNotes(ticket)}</p>
                 <div className="mt-5 grid gap-3 sm:grid-cols-2">
                   <div className="border border-stroke-subtle bg-surface-inset p-4">
                     <p className={publicFieldLabelClass}>Name</p>

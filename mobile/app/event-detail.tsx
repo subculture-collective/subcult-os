@@ -88,7 +88,7 @@ export default function EventDetailScreen() {
   }, [slug]);
 
   useEffect(() => {
-    if (!event || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
+    if (!event || event.status === 'cancelled' || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
       return;
     }
 
@@ -226,7 +226,8 @@ export default function EventDetailScreen() {
   const price = pricingLabel(event.pricingMode, event.ticketPriceCents, event.ticketCurrency);
   const stickyCtaLabel = publicEventPrimaryActionLabel(event, reserving);
   const stickyCtaHint = publicEventStickyCtaHint(event, price);
-  const stickyCtaDisabled = event.isFull || reserving;
+  const cancelledShow = event.status === 'cancelled';
+  const stickyCtaDisabled = event.isFull || cancelledShow || reserving;
 
   return (
     <View style={styles.screen}>
@@ -245,7 +246,7 @@ export default function EventDetailScreen() {
         </View>
         <View style={styles.content}>
           <View style={styles.titleCard}>
-            <Text style={styles.organizer}>{price}</Text>
+            <Text style={styles.organizer}>{cancelledShow ? 'Cancelled' : price}</Text>
             <Text style={styles.title}>{event.title}</Text>
             <Text style={styles.subtitle}>{event.publicDescription || 'Published event'}</Text>
           </View>
@@ -257,6 +258,12 @@ export default function EventDetailScreen() {
             <Text style={styles.aboutTitle}>About</Text>
             <Text style={styles.aboutText}>{event.publicDescription || 'More details soon.'}</Text>
           </View>
+          {cancelledShow ? (
+            <View style={styles.formCard}>
+              <Text style={styles.aboutTitle}>This show is cancelled</Text>
+              <Text style={styles.formHelp}>Tickets no longer get you in.{event.pricingMode === 'fixed' ? ' If you bought one, the organizer handles your refund.' : ''}</Text>
+            </View>
+          ) : <>
           <View style={styles.participationCard}>
             <Text style={styles.aboutTitle}>Participation</Text>
             <Text style={styles.formHelp}>Public roles are open for applications. Applying does not affect your ticket.</Text>
@@ -337,16 +344,17 @@ export default function EventDetailScreen() {
             )}
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
+          </>}
         </View>
       </ScrollView>
       <View style={[styles.stickyBar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         <View>
           <Text style={styles.priceLabel}>{event.isFull ? 'Status' : 'Starting from'}</Text>
-          <Text style={styles.price}>{event.isFull ? 'Sold out' : price}</Text>
+          <Text style={styles.price}>{cancelledShow ? 'Cancelled' : event.isFull ? 'Sold out' : price}</Text>
           <Text style={styles.remaining}>{stickyCtaHint}</Text>
         </View>
         <View style={styles.stickyAction}>
-          {event.isFull ? <Text style={styles.stickyWarning}>No tickets remain.</Text> : null}
+          {event.isFull && !cancelledShow ? <Text style={styles.stickyWarning}>No tickets remain.</Text> : null}
           <PrimaryButton disabled={stickyCtaDisabled} onPress={handleReserve} icon={<TicketIcon size={20} color={tokens.color.text.inverse} />} label={stickyCtaLabel} />
         </View>
       </View>

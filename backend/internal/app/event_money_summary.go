@@ -337,6 +337,10 @@ func (a *App) handlePublishMoneySummary(w http.ResponseWriter, r *http.Request) 
 	}
 	var draft moneySummaryDraftDTO
 	if a.moneySummaryCommand(w, r, "could not publish the money summary", func(tx pgx.Tx, event *lockedEvent, actorID string) error {
+		if event.CancelledAt.Valid {
+			// Refunds after closing do not change these figures, so they could show ticket money that guests have back.
+			return refuse(http.StatusConflict, "This show was cancelled, so it has no public money summary.")
+		}
 		ctx := r.Context()
 		source, err := loadMoneySummarySource(ctx, tx, event.ID)
 		if err != nil {

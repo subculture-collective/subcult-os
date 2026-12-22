@@ -112,7 +112,7 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
               {!isDraftEvent(event.status) ? <p className="mt-3 text-sm leading-6 text-fg-secondary">{staffingStatusCopy(event)}</p> : null}
               <div className="mt-4 flex flex-wrap gap-2 text-sm">
                 <a className="btn-primary px-3" href={`/events/${event.id}`}>
-                  {isDraftEvent(event.status) ? 'Finish draft' : isPublishedEvent(event.status) ? 'View editor' : 'Open archive'}
+                  {isDraftEvent(event.status) ? 'Finish draft' : isClosedEvent(event.status) ? 'Open archive' : 'View editor'}
                 </a>
                 {isDraftEvent(event.status) ? (
                   <a className="btn-secondary px-3" href={`/events/${event.id}`}>

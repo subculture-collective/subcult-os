@@ -40,6 +40,16 @@ describe('public event', () => {
     expect(pageText()).not.toContain('Stripe Checkout');
   });
 
+  it('says that a show is cancelled and offers nothing', async () => {
+    const server = await open({ ...paid, status: 'cancelled', remainingTickets: 0, isFull: true });
+    expect(screen.getByRole('heading', { name: 'This show is cancelled' })).toBeTruthy();
+    expect(pageText()).toContain('the organizer handles your refund');
+    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate']) expect(pageText()).not.toContain(shown);
+    expect(document.querySelector('form')).toBeNull();
+    expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
+    expect(document.title).toBe('Cancelled: Night Market | Subcult OS');
+  });
+
   it('opens an event by its ID and gives its readable address as the canonical one', async () => {
     fakeApi({ 'GET /api/public/events/event-1': { ...paid, id: 'event-1' }, 'GET /api/public/events/event-1/roles': [] });
     renderAt('/e/event-1', <PublicEventView slug="event-1" />);
