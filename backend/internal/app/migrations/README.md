@@ -191,3 +191,9 @@ Version 41 adds the ticket payment state `refunded` and the webhook outcome
 `refunded`. A full refund made in Stripe sets it (#219). A refunded ticket admits
 nobody and no longer holds a place. A version-40 binary refuses this schema, so a
 rollback needs a database restore.
+
+Version 42 adds `event_money_summaries`, one row for each closed show whose money
+summary is public now (#120). Withdrawing the summary deletes the row, and no
+existing event gets one. A version-41 binary refuses this schema, so a rollback
+needs a database restore. See
+[money-summary.md](../../../../docs/development/money-summary.md).

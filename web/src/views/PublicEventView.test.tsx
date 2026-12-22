@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { PublicEventDTO } from '../domain';
+import type { PublicClosedShowDTO, PublicEventDTO } from '../domain';
 import { fakeApi, pageText, refuse, renderAt } from '../test/dom';
 import { role } from '../test/eventEditorApi';
 import { PublicEventView } from './PublicEventView';
@@ -11,6 +11,17 @@ const paid: PublicEventDTO = {
   id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
   imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', status: 'published', publicSlug: 'night-market',
   publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
+};
+const closedShow: PublicClosedShowDTO = {
+  title: 'Night Market', startsAt: paid.startsAt, publicSlug: 'night-market',
+  moneySummary: {
+    currencies: [{
+      currency: 'usd', in: [{ category: 'tickets', amountCents: 64000 }],
+      out: [{ category: 'performers', amountCents: 48000 }, { category: 'venue', amountCents: 12000 }],
+      inCents: 64000, outCents: 60000, remainderCents: 4000,
+    }],
+    remainder: 'next_show', publishedAt: '2026-06-15T18:00:00Z', outOfDate: true,
+  },
 };
 const free: PublicEventDTO = { ...paid, pricingMode: 'free', ticketPriceCents: 0 };
 
@@ -44,6 +55,22 @@ describe('public event', () => {
     expect(document.querySelector('form')).toBeNull();
     expect(pageText()).toContain('Pricing unavailable');
     expect(pageText()).toContain('Availability unavailable');
+  });
+
+  it('shows a closed show only through its published money summary', async () => {
+    fakeApi({ 'GET /api/public/events/night-market/money-summary': closedShow });
+    renderAt('/e/night-market', <PublicEventView slug="night-market" />);
+    expect(await screen.findByRole('heading', { level: 1, name: 'Night Market' })).toBeTruthy();
+    for (const shown of ['This show is over', 'Money in$640.00 USD', 'Performers$480.00 USD', 'Kept for the next show$40.00 USD', 'totals may be out of date']) expect(pageText()).toContain(shown);
+    expect(document.querySelector('form')).toBeNull();
+    expect(document.title).toBe('Night Market | Subcult OS');
+    expect(document.querySelector('meta[name="robots"]')?.getAttribute('content')).toContain('noindex');
+  });
+
+  it('says an event is unavailable when it has neither', async () => {
+    fakeApi({});
+    renderAt('/e/night-market', <PublicEventView slug="night-market" />);
+    expect(await screen.findByRole('heading', { name: 'Event unavailable' })).toBeTruthy();
   });
 
   it('drops the last event, its guest and its ticket when the address changes', async () => {

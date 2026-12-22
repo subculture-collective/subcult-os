@@ -16,6 +16,7 @@ import {
 import { downloadSettlementExport, downloadSettlementReport } from '../modules/eventEditor/settlementExport';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import { MoneyField } from './MoneyField';
+import { MoneySummaryPanel } from './MoneySummaryPanel';
 
 type SettlementPanelProps = {
   eventId: string;
@@ -70,134 +71,137 @@ export function SettlementPanel({ eventId, canManage, notices, onDenied }: Settl
   }
 
   return (
-    <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Settlement closeout</p>
-      <h2 className="mt-2 text-2xl font-bold text-fg-primary">Review adjustments</h2>
-      <p className="mt-2 text-sm text-fg-secondary">Status: {settlementStatusLabel(settlement.status)}</p>
+    <>
+      <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
+        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Settlement closeout</p>
+        <h2 className="mt-2 text-2xl font-bold text-fg-primary">Review adjustments</h2>
+        <p className="mt-2 text-sm text-fg-secondary">Status: {settlementStatusLabel(settlement.status)}</p>
 
-      {canManage ? (
-        <div className="mt-4 flex flex-wrap gap-3">
-          <button
-            className="btn-primary px-4"
-            type="button"
-            onClick={() => download(() => downloadSettlementExport(eventId), 'Unable to download settlement CSV')}
-            disabled={busy !== null}
-          >
-            {busy === 'export' ? 'Preparing export…' : 'Download settlement CSV'}
-          </button>
-          <button
-            className="btn-secondary px-4 text-sm"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => download(() => downloadSettlementReport(eventId, 'markdown'), 'Unable to download settlement report')}
-          >
-            Download Markdown report
-          </button>
-          <button
-            className="btn-secondary px-4 text-sm"
-            type="button"
-            disabled={busy !== null}
-            onClick={() => download(() => downloadSettlementReport(eventId, 'print'), 'Unable to download settlement report')}
-          >
-            Download printable HTML
-          </button>
-        </div>
-      ) : null}
-
-      {settlement.status === 'finalized' ? (
-        <div className="mt-4 rounded-2xl border border-status-success/20 bg-status-surface-success p-4 text-sm text-status-success">
-          <p className="font-medium">Settlement locked</p>
-          <p className="mt-2 leading-6">{settlementLockedCopy(settlement.finalizedAt, settlement.finalizedByPersonId)}</p>
-        </div>
-      ) : null}
-
-      <div className="mt-4 grid gap-3 sm:grid-cols-3">
-        <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Gross revenue</p>
-          <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.grossPaidRevenueCents, settlement.currency)}</p>
-        </div>
-        <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustment total</p>
-          <p className="mt-2 text-lg font-bold text-fg-primary">{formatSignedMoney(settlement.adjustmentTotalCents, settlement.currency)}</p>
-        </div>
-        <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Net total</p>
-          <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.netTotalCents, settlement.currency)}</p>
-        </div>
-      </div>
-
-      <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustments</p>
-        {settlement.adjustments.length > 0 ? (
-          <div className="mt-3 space-y-3">
-            {settlement.adjustments.map((adjustment) => (
-              <div key={adjustment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                <div className="flex flex-wrap items-start justify-between gap-3">
-                  <div>
-                    <p className="text-sm font-semibold text-fg-primary">{adjustment.label}</p>
-                    <p className="mt-1 text-sm leading-6 text-fg-secondary">{adjustment.reason}</p>
-                  </div>
-                  <p className="text-sm font-semibold text-fg-primary">{formatSignedMoney(adjustment.amountCents, settlement.currency)}</p>
-                </div>
-              </div>
-            ))}
+        {canManage ? (
+          <div className="mt-4 flex flex-wrap gap-3">
+            <button
+              className="btn-primary px-4"
+              type="button"
+              onClick={() => download(() => downloadSettlementExport(eventId), 'Unable to download settlement CSV')}
+              disabled={busy !== null}
+            >
+              {busy === 'export' ? 'Preparing export…' : 'Download settlement CSV'}
+            </button>
+            <button
+              className="btn-secondary px-4 text-sm"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => download(() => downloadSettlementReport(eventId, 'markdown'), 'Unable to download settlement report')}
+            >
+              Download Markdown report
+            </button>
+            <button
+              className="btn-secondary px-4 text-sm"
+              type="button"
+              disabled={busy !== null}
+              onClick={() => download(() => downloadSettlementReport(eventId, 'print'), 'Unable to download settlement report')}
+            >
+              Download printable HTML
+            </button>
           </div>
-        ) : (
-          <p className="mt-3 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsEmptyCopy()}</p>
-        )}
-      </div>
-
-      <div className="mt-4 flex flex-wrap gap-3 text-sm">
-        {open && canManage ? (
-          <button
-            className="btn-primary px-4"
-            type="button"
-            onClick={finalize}
-            disabled={busy !== null}
-          >
-            {busy === 'finalize' ? 'Finalizing…' : 'Finalize settlement'}
-          </button>
         ) : null}
-      </div>
 
-      {open && canManage ? (
-        <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={addAdjustment}>
-          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add adjustment</p>
-          <MoneyField
-            label="Amount in USD"
-            value={form.amountDollars}
-            onChange={(amountDollars) => setForm((current) => ({ ...current, amountDollars }))}
-            error={adjustmentAmountError(form.amountDollars)}
-            placeholder="-2.00"
-            disabled={busy !== null}
-          />
-          <label className="block space-y-2 text-sm">
-            <span className="text-fg-secondary">Label</span>
-            <input
-              className="field py-3"
-              value={form.label}
-              onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))}
-              required
+        {settlement.status === 'finalized' ? (
+          <div className="mt-4 rounded-2xl border border-status-success/20 bg-status-surface-success p-4 text-sm text-status-success">
+            <p className="font-medium">Settlement locked</p>
+            <p className="mt-2 leading-6">{settlementLockedCopy(settlement.finalizedAt, settlement.finalizedByPersonId)}</p>
+          </div>
+        ) : null}
+
+        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+          <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Gross revenue</p>
+            <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.grossPaidRevenueCents, settlement.currency)}</p>
+          </div>
+          <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustment total</p>
+            <p className="mt-2 text-lg font-bold text-fg-primary">{formatSignedMoney(settlement.adjustmentTotalCents, settlement.currency)}</p>
+          </div>
+          <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Net total</p>
+            <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.netTotalCents, settlement.currency)}</p>
+          </div>
+        </div>
+
+        <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Adjustments</p>
+          {settlement.adjustments.length > 0 ? (
+            <div className="mt-3 space-y-3">
+              {settlement.adjustments.map((adjustment) => (
+                <div key={adjustment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+                  <div className="flex flex-wrap items-start justify-between gap-3">
+                    <div>
+                      <p className="text-sm font-semibold text-fg-primary">{adjustment.label}</p>
+                      <p className="mt-1 text-sm leading-6 text-fg-secondary">{adjustment.reason}</p>
+                    </div>
+                    <p className="text-sm font-semibold text-fg-primary">{formatSignedMoney(adjustment.amountCents, settlement.currency)}</p>
+                  </div>
+                </div>
+              ))}
+            </div>
+          ) : (
+            <p className="mt-3 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsEmptyCopy()}</p>
+          )}
+        </div>
+
+        <div className="mt-4 flex flex-wrap gap-3 text-sm">
+          {open && canManage ? (
+            <button
+              className="btn-primary px-4"
+              type="button"
+              onClick={finalize}
+              disabled={busy !== null}
+            >
+              {busy === 'finalize' ? 'Finalizing…' : 'Finalize settlement'}
+            </button>
+          ) : null}
+        </div>
+
+        {open && canManage ? (
+          <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={addAdjustment}>
+            <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Add adjustment</p>
+            <MoneyField
+              label="Amount in USD"
+              value={form.amountDollars}
+              onChange={(amountDollars) => setForm((current) => ({ ...current, amountDollars }))}
+              error={adjustmentAmountError(form.amountDollars)}
+              placeholder="-2.00"
               disabled={busy !== null}
             />
-          </label>
-          <label className="block space-y-2 text-sm">
-            <span className="text-fg-secondary">Reason</span>
-            <textarea
-              className="field min-h-28 py-3"
-              value={form.reason}
-              onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
-              required
-              disabled={busy !== null}
-            />
-          </label>
-          <button className="btn-primary px-4" type="submit" disabled={busy !== null}>
-            {busy === 'adjust' ? 'Saving…' : 'Add adjustment'}
-          </button>
-        </form>
-      ) : !open ? (
-        <p className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsLockedCopy()}</p>
-      ) : null}
-    </section>
+            <label className="block space-y-2 text-sm">
+              <span className="text-fg-secondary">Label</span>
+              <input
+                className="field py-3"
+                value={form.label}
+                onChange={(event) => setForm((current) => ({ ...current, label: event.target.value }))}
+                required
+                disabled={busy !== null}
+              />
+            </label>
+            <label className="block space-y-2 text-sm">
+              <span className="text-fg-secondary">Reason</span>
+              <textarea
+                className="field min-h-28 py-3"
+                value={form.reason}
+                onChange={(event) => setForm((current) => ({ ...current, reason: event.target.value }))}
+                required
+                disabled={busy !== null}
+              />
+            </label>
+            <button className="btn-primary px-4" type="submit" disabled={busy !== null}>
+              {busy === 'adjust' ? 'Saving…' : 'Add adjustment'}
+            </button>
+          </form>
+        ) : !open ? (
+          <p className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">{settlementAdjustmentsLockedCopy()}</p>
+        ) : null}
+      </section>
+      {!open && canManage ? <MoneySummaryPanel key={`money-summary:${eventId}`} eventId={eventId} notices={notices} /> : null}
+    </>
   );
 }
