@@ -68,6 +68,10 @@ the content of a notice, never does.
 - Stripe signs notices about connected accounts with a different secret, so they have
   their own endpoint.
 
+- Organizers refund on the event page or in their own Dashboard. The platform's owner
+  refunds there too once a workspace adds them as a finance member; there is no
+  platform-wide role (#226, [ticket-refunds.md](../development/ticket-refunds.md)).
+
 ## Before live payments
 
 The owner has to confirm:

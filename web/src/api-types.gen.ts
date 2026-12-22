@@ -801,6 +801,18 @@ export interface PaidReservationDTO {
   checkoutStatus: 'ready' | 'paid' | 'pending_reconciliation' | 'expired' | 'reconciliation_required';
 }
 
+export interface PaidTicketDTO {
+  id: string;
+  displayName: string | null;
+  email: string;
+  amountCents: number;
+  currency: string;
+  paymentStatus: 'paid' | 'refunded';
+  checkedInAt: string | null;
+  refund: TicketRefundDTO | null;
+  canRefund: boolean;
+}
+
 export interface ParticipantAssignmentDTO {
   eventId: string;
   eventTitle: string;
@@ -858,7 +870,7 @@ export interface PaymentAccountSetupDTO {
 
 export interface PaymentProblemDTO {
   id: string;
-  reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending' | 'paid_after_release' | 'partly_refunded' | 'disputed' | 'refunded_after_close' | 'account_disconnected';
+  reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending' | 'paid_after_release' | 'partly_refunded' | 'refund_failed' | 'disputed' | 'refunded_after_close' | 'account_disconnected';
   receivedAt: string;
   amountReceivedCents: number | null;
   currency: string | null;
@@ -1025,6 +1037,13 @@ export interface TicketDTO {
   amountCents: number;
   currency: string;
   checkedInAt: string | null;
+}
+
+export interface TicketRefundDTO {
+  status: 'requested' | 'held' | 'succeeded' | 'failed' | 'partly_refunded';
+  reason: 'low_balance' | 'processing' | 'disputed' | 'already_refunded' | 'partly_refunded' | 'account_disconnected' | 'card_unavailable' | 'cancelled' | 'refused' | null;
+  amountCents: number;
+  updatedAt: string;
 }
 
 export interface TicketReservationDTO {

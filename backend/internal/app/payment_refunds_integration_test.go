@@ -7,12 +7,13 @@ import (
 	"net/http"
 	"testing"
 
+	"github.com/google/uuid"
 	"github.com/stripe/stripe-go/v85"
 )
 
 // refundingProvider knows which checkout took each payment, as Stripe would.
 type refundingProvider struct {
-	paymentProvider
+	refundLedger
 	checkouts map[string]string
 	outage    bool
 }
@@ -32,6 +33,7 @@ type refundFixture struct {
 	ticketID  string
 	code      string
 	paymentID string
+	sessionID string
 	provider  *refundingProvider
 }
 
@@ -49,17 +51,23 @@ func newRefundFixture(t *testing.T) refundFixture {
 	provider := &refundingProvider{checkouts: map[string]string{paymentID: sessionID}}
 	fx.app.payments = provider
 	grantFixtureDoorPermission(t, fx)
-	return refundFixture{fx, t, eventID, slug, ticketID, code, paymentID, provider}
+	return refundFixture{fx, t, eventID, slug, ticketID, code, paymentID, sessionID, provider}
 }
 
-// notice builds a charge.refunded or charge.dispute.created event for the payment.
-func (r refundFixture) notice(kind stripe.EventType, paymentID string, fully bool) stripe.Event {
+// inStripe makes a refund in Stripe's Dashboard.
+func (r refundFixture) inStripe(amountCents int64) {
+	r.provider.add(r.sessionID, paymentRefund{ID: testStripeID(r.t, "re_dashboard"), Status: refundSucceeded, AmountCents: amountCents})
+}
+
+// notice builds an event about the payment. A refund's says no more than Stripe does:
+// charge.refunded reads the same whether the money has moved or not.
+func (r refundFixture) notice(kind stripe.EventType, paymentID string) stripe.Event {
 	r.t.Helper()
-	object := map[string]any{"id": testStripeID(r.t, "ch_refund"), "object": "charge", "amount": 1500, "currency": "usd", "refunded": fully, "amount_refunded": 500}
-	if fully {
-		object["amount_refunded"] = 1500
-	}
-	if kind == stripe.EventTypeChargeDisputeCreated {
+	object := map[string]any{"id": testStripeID(r.t, "ch_refund"), "object": "charge", "amount": 1500, "currency": "usd", "refunded": true, "amount_refunded": 1500}
+	switch kind {
+	case stripe.EventTypeRefundUpdated, stripe.EventTypeRefundFailed:
+		object = map[string]any{"id": testStripeID(r.t, "re_refund"), "object": "refund", "amount": 1500, "currency": "usd"}
+	case stripe.EventTypeChargeDisputeCreated:
 		object = map[string]any{"id": testStripeID(r.t, "dp_refund"), "object": "dispute", "amount": 1500, "currency": "usd", "status": "needs_response"}
 	}
 	if paymentID != "" {
@@ -69,7 +77,7 @@ func (r refundFixture) notice(kind stripe.EventType, paymentID string, fully boo
 	if err != nil {
 		r.t.Fatal(err)
 	}
-	return stripe.Event{ID: testStripeEventID(r.t, "evt_"+string(kind)), Type: kind, Data: &stripe.EventData{Raw: raw}}
+	return stripe.Event{ID: testStripeEventID(r.t, "evt_"+uuid.NewString()), Type: kind, Data: &stripe.EventData{Raw: raw}}
 }
 
 func (r refundFixture) send(event stripe.Event) {
@@ -118,7 +126,8 @@ func TestFullRefundInStripeStopsTheTicketAndFreesItsPlace(t *testing.T) {
 		t.Fatalf("before the refund: remaining=%d door=%d", r.remaining(), r.doorFinds())
 	}
 
-	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, true)
+	r.inStripe(1500)
+	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
 	for range 2 { // Stripe can deliver the same notice twice.
 		r.send(refund)
 	}
@@ -142,7 +151,7 @@ func TestFullRefundInStripeStopsTheTicketAndFreesItsPlace(t *testing.T) {
 	}
 
 	// A second notice for the same refund changes nothing.
-	again := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, true)
+	again := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
 	r.send(again)
 	if outcome, reason := r.outcome(again); outcome != "ignored" || reason != "duplicate_refund" {
 		t.Fatalf("second notice outcome = %s %s", outcome, reason)
@@ -163,7 +172,8 @@ func TestRefundBeforeThePaymentIsRecordedIsSentAgain(t *testing.T) {
 	if _, err := r.app.db.Exec(t.Context(), `update tickets set payment_status = 'pending', paid_at = null where id = $1`, r.ticketID); err != nil {
 		t.Fatal(err)
 	}
-	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, true)
+	r.inStripe(1500)
+	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
 	if err := r.app.processStripeWebhookEvent(t.Context(), refund); !errors.Is(err, errPaymentNotRecorded) {
 		t.Fatalf("err = %v", err)
 	}
@@ -180,9 +190,11 @@ func TestRefundBeforeThePaymentIsRecordedIsSentAgain(t *testing.T) {
 
 func TestPartialRefundAndDisputeAreShownWithoutChangingTheTicket(t *testing.T) {
 	r := newRefundFixture(t)
-	partial := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, false)
-	dispute := r.notice(stripe.EventTypeChargeDisputeCreated, r.paymentID, false)
+	r.inStripe(500)
+	partial := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
+	dispute := r.notice(stripe.EventTypeChargeDisputeCreated, r.paymentID)
 	r.send(partial)
+	r.send(r.notice(stripe.EventTypeRefundUpdated, r.paymentID)) // Says nothing new.
 	r.send(dispute)
 
 	if got := r.paymentStatus(); got != "paid" {
@@ -211,7 +223,8 @@ func TestRefundAfterCloseIsShownAndTheTicketKeepsItsRecord(t *testing.T) {
 	r := newRefundFixture(t)
 	postJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/end-of-night", map[string]any{}, http.StatusOK)
 
-	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, true)
+	r.inStripe(1500)
+	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
 	r.send(refund)
 	if got := r.paymentStatus(); got != "paid" {
 		t.Fatalf("ticket payment status after close = %s", got)
@@ -225,7 +238,7 @@ func TestRefundAfterCloseIsShownAndTheTicketKeepsItsRecord(t *testing.T) {
 func TestRefundOfAPaymentFromElsewhereIsIgnored(t *testing.T) {
 	r := newRefundFixture(t)
 	for _, paymentID := range []string{testStripeID(t, "pi_elsewhere"), ""} {
-		refund := r.notice(stripe.EventTypeChargeRefunded, paymentID, true)
+		refund := r.notice(stripe.EventTypeChargeRefunded, paymentID)
 		r.send(refund)
 		if outcome, reason := r.outcome(refund); outcome != "ignored" || reason != "unknown_payment" {
 			t.Fatalf("payment %q outcome = %s %s", paymentID, outcome, reason)
@@ -239,7 +252,8 @@ func TestRefundOfAPaymentFromElsewhereIsIgnored(t *testing.T) {
 func TestRefundNoticeIsRetriedWhenStripeCannotBeAsked(t *testing.T) {
 	r := newRefundFixture(t)
 	r.provider.outage = true
-	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID, true)
+	r.inStripe(1500)
+	refund := r.notice(stripe.EventTypeChargeRefunded, r.paymentID)
 	if err := r.app.processStripeWebhookEvent(t.Context(), refund); err == nil {
 		t.Fatal("notice accepted while Stripe could not be asked")
 	}

@@ -71,7 +71,7 @@ it('warns before a different country starts a new account', async () => {
 
 it('says what connecting changes, and when sales have stopped', async () => {
   const { server, panel } = await openPanel({ [read]: ready });
-  expect((await panel()).textContent).toContain('refund the payment in Stripe');
+  expect((await panel()).textContent).toContain('under Paid tickets');
   expect((await panel()).textContent).not.toContain('not on sale');
   server.routes[check] = { ...ready, status: 'blocked', salesStopped: true };
   await userEvent.click(button(await panel(), 'Check with Stripe'));

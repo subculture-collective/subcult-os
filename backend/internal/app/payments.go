@@ -48,6 +48,11 @@ type paymentProvider interface {
 	// CheckoutForPayment names the checkout that took a payment on an account, or
 	// returns "" when no checkout did.
 	CheckoutForPayment(ctx context.Context, accountID, paymentID string) (string, error)
+	// RefundCheckout returns a checkout's whole payment to the guest. It answers a
+	// refundRefusal when no refund was made; after any other error one may exist.
+	RefundCheckout(ctx context.Context, req refundRequest) error
+	// CheckoutRefunds lists every refund of a checkout's payment, newest first.
+	CheckoutRefunds(ctx context.Context, accountID, sessionID string) ([]paymentRefund, error)
 	// CreateAccount opens an account for an organizer and returns its ID.
 	CreateAccount(ctx context.Context, req paymentAccountRequest) (string, error)
 	// AccountSetupURL returns a page where the organizer enters their details. It
@@ -236,7 +241,8 @@ func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event)
 	// A refund or dispute names the payment, not the checkout. Stripe is asked
 	// which checkout took it before any row is locked.
 	var change paymentChange
-	if event.Type == stripe.EventTypeChargeRefunded || event.Type == stripe.EventTypeChargeDisputeCreated {
+	paymentChanged := isPaymentChange(event.Type)
+	if paymentChanged {
 		var err error
 		if change, err = a.readPaymentChange(ctx, event); err != nil {
 			return err
@@ -253,16 +259,16 @@ func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event)
 		return err
 	}
 
-	switch event.Type {
-	case stripe.EventTypeCheckoutSessionCompleted:
+	switch {
+	case event.Type == stripe.EventTypeCheckoutSessionCompleted:
 		if err := a.fulfillCheckoutSessionCompleted(ctx, tx, event); err != nil {
 			return err
 		}
-	case stripe.EventTypeCheckoutSessionExpired:
+	case event.Type == stripe.EventTypeCheckoutSessionExpired:
 		if err := a.expireCheckoutSession(ctx, tx, event); err != nil {
 			return err
 		}
-	case stripe.EventTypeChargeRefunded, stripe.EventTypeChargeDisputeCreated:
+	case paymentChanged:
 		if err := a.applyPaymentChange(ctx, tx, event.ID, change); err != nil {
 			return err
 		}

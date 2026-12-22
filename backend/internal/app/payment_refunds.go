@@ -15,20 +15,27 @@ import (
 // recorded, so Stripe delivers the notice again later.
 var errPaymentNotRecorded = errors.New("refund arrived before its payment was recorded")
 
-// paymentChange is a refund or dispute that Stripe reports for a payment made
-// outside this app's control, usually from the Stripe dashboard.
+// paymentChange is what Stripe says about a payment after a refund or dispute.
 type paymentChange struct {
-	// kind is "refunded", "partly_refunded" or "disputed".
-	kind string
-	// amountCents is what the guest paid, or the disputed amount.
-	amountCents int64
-	currency    string
 	// checkoutID is empty when no checkout of ours took the payment.
 	checkoutID string
+	// dispute is nil when the notice is about a refund.
+	dispute *stripe.Dispute
+	refunds []paymentRefund
 }
 
-// readPaymentChange reads a charge.refunded or charge.dispute.created notice and
-// asks the provider which checkout took the payment.
+func isPaymentChange(event stripe.EventType) bool {
+	switch event {
+	case stripe.EventTypeChargeRefunded, stripe.EventTypeRefundUpdated, stripe.EventTypeRefundFailed, stripe.EventTypeChargeDisputeCreated:
+		return true
+	}
+	return false
+}
+
+// readPaymentChange asks the provider which checkout took the payment that a notice
+// is about, and what became of its refunds. charge.refunded also arrives for a
+// refund that the provider has not paid out, so the notice alone does not say
+// whether the guest has the money.
 func (a *App) readPaymentChange(ctx context.Context, event stripe.Event) (paymentChange, error) {
 	var change paymentChange
 	var payment *stripe.PaymentIntent
@@ -38,17 +45,19 @@ func (a *App) readPaymentChange(ctx context.Context, event stripe.Event) (paymen
 		if err := json.Unmarshal(event.Data.Raw, &charge); err != nil {
 			return change, err
 		}
-		change.kind = "partly_refunded"
-		if charge.Refunded {
-			change.kind = "refunded"
-		}
-		change.amountCents, change.currency, payment = charge.Amount, string(charge.Currency), charge.PaymentIntent
-	case stripe.EventTypeChargeDisputeCreated:
-		var dispute stripe.Dispute
-		if err := json.Unmarshal(event.Data.Raw, &dispute); err != nil {
+		payment = charge.PaymentIntent
+	case stripe.EventTypeRefundUpdated, stripe.EventTypeRefundFailed:
+		var refund stripe.Refund
+		if err := json.Unmarshal(event.Data.Raw, &refund); err != nil {
 			return change, err
 		}
-		change.kind, change.amountCents, change.currency, payment = "disputed", dispute.Amount, string(dispute.Currency), dispute.PaymentIntent
+		payment = refund.PaymentIntent
+	case stripe.EventTypeChargeDisputeCreated:
+		change.dispute = &stripe.Dispute{}
+		if err := json.Unmarshal(event.Data.Raw, change.dispute); err != nil {
+			return change, err
+		}
+		payment = change.dispute.PaymentIntent
 	default:
 		return change, fmt.Errorf("not a payment change: %s", event.Type)
 	}
@@ -60,6 +69,10 @@ func (a *App) readPaymentChange(ctx context.Context, event stripe.Event) (paymen
 	}
 	checkoutID, err := a.payments.CheckoutForPayment(ctx, event.Account, payment.ID)
 	change.checkoutID = strings.TrimSpace(checkoutID)
+	if err != nil || change.checkoutID == "" || change.dispute != nil {
+		return change, err
+	}
+	change.refunds, err = a.payments.CheckoutRefunds(ctx, event.Account, change.checkoutID)
 	return change, err
 }
 
@@ -69,48 +82,39 @@ func (a *App) readPaymentChange(ctx context.Context, event stripe.Event) (paymen
 func (a *App) applyPaymentChange(ctx context.Context, tx pgx.Tx, webhookEventID string, change paymentChange) error {
 	var ticket webhookTicketRow
 	if change.checkoutID != "" {
-		err := tx.QueryRow(ctx, `
-			select t.id, t.event_id, t.payment_status, e.status
-			from tickets t join events e on e.id = t.event_id
-			where t.stripe_checkout_session_id = $1
-			for update of t
-		`, change.checkoutID).Scan(&ticket.ID, &ticket.EventID, &ticket.PaymentStatus, &ticket.EventStatus)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
+		var err error
+		if ticket, err = lockPaidTicket(ctx, tx, change.checkoutID); err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return err
 		}
 	}
 	if ticket.ID == "" {
 		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "ignored", "unknown_payment", "", "")
 	}
-	problem := func(reason string) error {
-		return a.markPaymentProblem(ctx, tx, webhookEventID, reason, ticket.ID, "", ticket.EventID, &change.amountCents, change.currency)
+	if change.dispute != nil {
+		return a.markPaymentProblem(ctx, tx, webhookEventID, "disputed", ticket.ID, "", ticket.EventID, &change.dispute.Amount, string(change.dispute.Currency))
 	}
-	switch {
-	case change.kind == "disputed":
-		return problem("disputed")
-	case change.kind == "partly_refunded":
-		return problem("partly_refunded")
-	case ticket.PaymentStatus == "pending":
+	switch ticket.PaymentStatus {
+	case "paid", "refunded":
+	case "pending":
 		// The refund overtook the payment's own notice. Failing makes Stripe send
 		// it again; by then the payment is recorded or the hold has been settled.
 		return errPaymentNotRecorded
-	case ticket.PaymentStatus == "refunded":
-		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "ignored", "duplicate_refund", ticket.ID, "")
-	case ticket.PaymentStatus != "paid":
+	default:
 		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "ignored", "ticket_not_paid", ticket.ID, "")
-	case eventStatusIsClosed(ticket.EventStatus):
-		return problem("refunded_after_close")
 	}
-	if _, err := tx.Exec(ctx, `update tickets set payment_status = 'refunded' where id = $1 and payment_status = 'paid'`, ticket.ID); err != nil {
+	result, err := recordRefunds(ctx, tx, ticket, change.refunds, webhookEventID)
+	if err != nil {
 		return err
 	}
-	if err := auditTx(ctx, tx, "", "ticket.payment_refunded", "ticket", ticket.ID, map[string]any{
-		"eventId":                 ticket.EventID,
-		"stripeEventId":           webhookEventID,
-		"stripeCheckoutSessionId": change.checkoutID,
-		"paymentStatus":           "refunded",
-	}); err != nil {
-		return err
+	switch result {
+	case "refunded":
+		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "refunded", "", ticket.ID, "")
+	case "":
+		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "ignored", "duplicate_refund", ticket.ID, "")
+	case "refund_held":
+		return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "ignored", "refund_held", ticket.ID, "")
+	default:
+		paid := int64(ticket.AmountCents)
+		return a.markPaymentProblem(ctx, tx, webhookEventID, result, ticket.ID, "", ticket.EventID, &paid, ticket.Currency)
 	}
-	return a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "refunded", "", ticket.ID, "")
 }

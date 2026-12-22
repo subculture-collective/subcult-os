@@ -130,10 +130,30 @@ func TestTicketIsPaidAndRefundedOnTheOrganizersAccount(t *testing.T) {
 
 	s.notice(other, stripe.EventTypeChargeRefunded, payment)
 	s.expect("paid", "fulfilled")
+	s.provider.add(s.provider.id(request), paymentRefund{ID: "re_dashboard", Status: refundSucceeded, AmountCents: 1500})
 	s.notice(s.accountID, stripe.EventTypeChargeRefunded, payment)
 	s.expect("refunded", "fulfilled")
 	if s.remaining() != 1 || len(s.problems()) != 0 {
 		t.Fatalf("after the refund: remaining=%v problems=%v", s.remaining(), s.problems())
+	}
+}
+
+// The money goes back from the account that took it, whichever one sells now.
+func TestEventPageRefundUsesTheAccountThatTookThePayment(t *testing.T) {
+	s := newConnectedSaleFixture(t, accountReady)
+	s.buy(http.StatusOK)
+	request := s.sold()
+	s.notice(s.accountID, stripe.EventTypeCheckoutSessionCompleted, s.paidSession(request))
+	s.connect(accountReady)
+	postJSON(t, s.app, s.ownerCookie, "/api/events/"+s.eventID+"/paid-tickets/"+request.TicketID+"/refund", map[string]any{}, http.StatusOK)
+	s.expect("refunded", "fulfilled")
+	if len(s.provider.requests) != 1 {
+		t.Fatalf("refund requests = %v", s.provider.requests)
+	}
+	for _, refund := range s.provider.requests {
+		if refund.AccountID != s.accountID || refund.SessionID != s.provider.id(request) || refund.AmountCents != 1500 {
+			t.Fatalf("refund request = %+v, want account %q", refund, s.accountID)
+		}
 	}
 }
 

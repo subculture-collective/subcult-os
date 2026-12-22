@@ -33,8 +33,11 @@ Copy the printed `whsec_...` value into `STRIPE_WEBHOOK_SECRET`.
 ```
 
 4. Confirm the ticket becomes paid only after the webhook arrives.
-5. To test a refund, refund the payment in full from the Stripe dashboard. The ticket's payment
-   status becomes `refunded`, the door no longer finds it and its place is free again.
+5. To test a refund, press **Refund** next to the ticket on the event page, or refund the payment
+   in full from the Stripe dashboard. The ticket's payment status becomes `refunded`, the door no
+   longer finds it and its place is free again. New sandbox payments are not available for refunds
+   at once, so Stripe may hold the refund. Pay with `4000 0000 0000 0077` first to add money that is
+   available immediately, or with `4000 0000 0000 5126` to see a refund that fails.
 
 ## Connected accounts
 
@@ -58,7 +61,7 @@ See [payment-accounts.md](../development/payment-accounts.md).
 - A paid reservation first records a local checkout attempt and its Stripe idempotency key. If the provider request times out or saving its response fails, the ticket stays pending and the attempt is marked `unknown`; do not create a second checkout session by hand. The API settles it by repeating the stored request under its idempotency key.
 - A ticket is held for 45 minutes. After that the API ends the checkout in Stripe and frees the place. If Stripe says the guest already paid, the ticket is marked paid instead. While Stripe does not answer, the ticket stays held and the API tries again every five minutes.
 - A payment that arrives after its ticket was released is listed under the event's payment problems. It is never refunded automatically.
-- Refunds are made in the Stripe dashboard; Subcult OS never refunds. On `charge.refunded` the API asks Stripe which checkout took the payment. A full refund before the event closes marks the ticket `refunded`, so the door no longer admits it and its place is free again. A partial refund, a dispute (`charge.dispute.created`) or a refund after the event closed is listed under payment problems and the ticket is not changed. A refund of a payment no checkout of ours took is recorded as `ignored`. While Stripe cannot be asked, or when the refund arrives before the payment itself is recorded, the API answers with an error so that Stripe sends the notice again.
+- Subcult OS refunds a ticket only when an owner or finance member asks for it on the event page. Refunds can also be made in the Stripe dashboard. On `charge.refunded`, `refund.updated` or `refund.failed` the API asks Stripe which checkout took the payment and what became of its refunds. Once the whole payment has gone back, and the event has not closed, the ticket is marked `refunded`; see [ticket-refunds.md](../development/ticket-refunds.md). A partial or failed refund, a dispute (`charge.dispute.created`) or a refund made in Stripe after the event closed is listed under payment problems and the ticket is not changed. A refund of a payment no checkout of ours took is recorded as `ignored`. While Stripe cannot be asked, or when the refund arrives before the payment itself is recorded, the API answers with an error so that Stripe sends the notice again.
 - The public checkout form sends one opaque purchase-intent key while its purchaser details stay unchanged. A repeat request finds the same durable attempt: a ready attempt returns its saved Checkout URL, while `creating` or `unknown` returns a pending-reconciliation result and makes no provider request. Changing the form starts a new intent.
 - The browser keeps that key only for its current page session. Reload recovery, provider idempotency retention windows, and an operator recovery policy remain separate work; a reload must not be presented as a safe automatic retry.
 - A signed callback is accepted only when its ticket, checkout attempt, provider session, amount, and currency agree with the durable record. The webhook ledger retains an `anomalous` outcome for mismatches.

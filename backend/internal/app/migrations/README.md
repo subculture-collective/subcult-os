@@ -211,3 +211,9 @@ platform's account, where every earlier checkout was made. It also adds
 account has been ready and then stays true. A version-43 binary refuses this
 schema, so a rollback needs a database restore. A binary that old would also ask
 the wrong account about tickets sold on an organizer's account.
+
+Version 45 adds `ticket_refunds`: every refund of a ticket's payment that was asked
+for on the event page or reported by Stripe, and what became of it (#226). Refunds
+made before this version get no row, and no ticket changes. A version-44 binary
+refuses this schema, so a rollback needs a database restore. See
+[ticket-refunds.md](../../../../docs/development/ticket-refunds.md).
