@@ -75,6 +75,7 @@ of the permissions below; it carries only `participate`:
 | `manage_channel_bindings` (connect/revoke an announcement channel binding) | yes | yes | no | no | no |
 | `close_events` (run end of night) | yes | no | no | no | no |
 | `manage_commitments` (create and change commitments) | yes | no | no | no | no |
+| `connect_payments` (connect the workspace's Stripe account) | yes | no | no | no | no |
 
 `manage_members` is owner-only rather than owner-and-organizer: an organizer
 who could grant themselves or an ally the owner role, or revoke the owner,
@@ -105,6 +106,11 @@ choose an external destination can later be narrowed without changing who
 drafts announcements. Handing off still requires `manage_announcements` and an
 already scheduled announcement. See
 [`backline-handoff.md`](backline-handoff.md).
+
+`connect_payments` is owner-only because the account decides who receives the
+workspace's ticket money. Finance members can see the account's state with
+`finance` and cannot connect or replace it. See
+[`payment-accounts.md`](payment-accounts.md).
 
 ## Crew scope
 

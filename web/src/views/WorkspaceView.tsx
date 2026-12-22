@@ -10,6 +10,7 @@ import { WorkspaceEventsPanel } from '../components/WorkspaceEventsPanel';
 import { WorkspaceInvitationsPanel } from '../components/WorkspaceInvitationsPanel';
 import { WorkspaceInviteForm } from '../components/WorkspaceInviteForm';
 import { WorkspaceRemindersPanel } from '../components/WorkspaceRemindersPanel';
+import { PaymentAccountPanel } from '../components/PaymentAccountPanel';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
@@ -477,6 +478,8 @@ export function WorkspaceView() {
                   onInvited={(invitation) => setWorkspace((current) => current ? { ...current, invitations: [...current.invitations, invitation] } : current)}
                   setError={setError}
                 />
+
+                {owner || workspace.role === 'finance' ? <PaymentAccountPanel key={`payment-account:${workspace.id}`} workspaceId={workspace.id} canConnect={owner} notices={notices} /> : null}
 
                 {coordinator ? <WorkspaceInvitationsPanel invitations={workspace.invitations} /> : null}
 

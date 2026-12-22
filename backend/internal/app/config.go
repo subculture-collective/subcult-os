@@ -34,6 +34,9 @@ type Config struct {
 	Addr                          string
 	StripeSecretKey               string
 	StripeWebhookSecret           string
+	// StripeConnectWebhookSecret signs notices from organizers' own accounts.
+	// Without it no organizer can connect one.
+	StripeConnectWebhookSecret string
 	// PaidTicketWorkspaceIDs lists the workspaces that may sell paid tickets.
 	// Every sale is paid into the one Stripe account above, so in production an
 	// empty list means no workspace may sell. See paid_tickets.go.
@@ -151,6 +154,7 @@ func LoadConfig() Config {
 		Addr:                          env("API_ADDR", ":8080"),
 		StripeSecretKey:               env("STRIPE_SECRET_KEY", ""),
 		StripeWebhookSecret:           env("STRIPE_WEBHOOK_SECRET", ""),
+		StripeConnectWebhookSecret:    env("STRIPE_CONNECT_WEBHOOK_SECRET", ""),
 		PaidTicketWorkspaceIDs:        parseCommaList(env("PAID_TICKET_WORKSPACE_IDS", ""), strings.ToLower),
 		MediaS3Endpoint:               env("MEDIA_S3_ENDPOINT", ""),
 		MediaS3AccessKey:              env("MEDIA_S3_ACCESS_KEY", ""),
@@ -292,6 +296,9 @@ func (c Config) Validate() error {
 		if stripeSecretKey != "" && stripeWebhookSecret == "" {
 			problems = append(problems, "STRIPE_WEBHOOK_SECRET is required when STRIPE_SECRET_KEY is set in production")
 		}
+		if stripeSecretKey == "" && strings.TrimSpace(c.StripeConnectWebhookSecret) != "" {
+			problems = append(problems, "STRIPE_SECRET_KEY is required when STRIPE_CONNECT_WEBHOOK_SECRET is set in production")
+		}
 	}
 	if c.ATProtoOAuthEnabled {
 		if err := atprotocol.ValidateOAuthClientSettings(c.atprotoOAuthSettings()); err != nil {
@@ -308,6 +315,12 @@ func (c Config) Validate() error {
 		return fmt.Errorf("invalid config: %s", strings.Join(problems, "; "))
 	}
 	return nil
+}
+
+// stripeLiveMode reports whether the Stripe key moves real money.
+func (c Config) stripeLiveMode() bool {
+	key := strings.TrimSpace(c.StripeSecretKey)
+	return strings.HasPrefix(key, "sk_live_") || strings.HasPrefix(key, "rk_live_")
 }
 
 func (c Config) backlineHandoffProblems() []string {

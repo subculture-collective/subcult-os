@@ -93,6 +93,8 @@ var apiTypes = map[string]any{
 	"PaymentProblemDTO":             paymentProblemDTO{},
 	"PaymentProblemTicketDTO":       paymentProblemTicketDTO{},
 	"PublicArchiveItemDTO":          publicArchiveItemDTO{},
+	"PaymentAccountDTO":             paymentAccountDTO{},
+	"PaymentAccountSetupDTO":        paymentAccountSetupDTO{},
 	"PublicClosedShowDTO":           publicClosedShowDTO{},
 	"PublicDiscoveryHandoffDTO":     discoveryHandoffDTO{},
 	"PublicDiscoveryLocationDTO":    discoveryLocationDTO{},

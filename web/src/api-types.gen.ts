@@ -842,6 +842,19 @@ export interface ParticipantPortalDTO {
   commitments: ParticipantCommitmentDTO[];
 }
 
+export interface PaymentAccountDTO {
+  available: boolean;
+  status: 'none' | 'needs_details' | 'checking' | 'ready' | 'blocked' | 'disconnected';
+  accountId: string | null;
+  country: string | null;
+  checkedAt: string | null;
+  countryFixed: boolean;
+}
+
+export interface PaymentAccountSetupDTO {
+  url: string;
+}
+
 export interface PaymentProblemDTO {
   id: string;
   reason: 'missing_ticket_or_session' | 'invalid_ticket' | 'unknown_ticket' | 'invalid_attempt' | 'missing_attempt' | 'unknown_attempt' | 'attempt_mismatch' | 'session_mismatch' | 'event_closed' | 'payment_not_paid' | 'amount_mismatch' | 'currency_mismatch' | 'payment_tuple_mismatch' | 'ticket_not_pending' | 'paid_after_release' | 'partly_refunded' | 'disputed' | 'refunded_after_close';

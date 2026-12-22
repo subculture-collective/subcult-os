@@ -115,6 +115,7 @@ The main ones:
 | `API_ADDR` | API listen address. |
 | `MAIL_DELIVERY_ENABLED`, `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_REPLY_TO` | Transactional email. Provider keys: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` or `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN`. |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Paid tickets. Only needed for paid events. |
+| `STRIPE_CONNECT_WEBHOOK_SECRET` | Lets workspace owners connect their own Stripe account. Off when empty. See [the guide](docs/development/payment-accounts.md). |
 | `PAID_TICKET_WORKSPACE_IDS` | Comma-separated IDs of the workspaces that may sell paid tickets, because every sale goes to the one Stripe account. Empty means none in production and all elsewhere. |
 | `MEDIA_S3_*`, `MEDIA_PUBLIC_BASE_URL` | Event image storage. |
 | `EXTERNAL_TICKET_ALLOWED_HOSTS` | Comma-separated hostnames allowed for outside ticket links. Empty denies all. |

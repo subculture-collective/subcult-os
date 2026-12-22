@@ -11,6 +11,7 @@ import (
 
 // settlingProvider plays a provider that remembers requests by idempotency key.
 type settlingProvider struct {
+	paymentProvider
 	outage, dropReply, tooLate, paid bool
 	sessions                         map[string]checkoutSessionRequest
 	t                                *testing.T

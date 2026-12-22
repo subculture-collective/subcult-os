@@ -197,3 +197,9 @@ summary is public now (#120). Withdrawing the summary deletes the row, and no
 existing event gets one. A version-41 binary refuses this schema, so a rollback
 needs a database restore. See
 [money-summary.md](../../../../docs/development/money-summary.md).
+
+Version 43 adds `workspace_payment_accounts`, one row for each workspace whose
+owner has started connecting the organizer's own Stripe account (#224). No
+existing workspace gets one, and no ticket or checkout changes. A version-42
+binary refuses this schema, so a rollback needs a database restore. See
+[payment-accounts.md](../../../../docs/development/payment-accounts.md).

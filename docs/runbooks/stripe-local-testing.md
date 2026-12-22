@@ -36,6 +36,18 @@ Copy the printed `whsec_...` value into `STRIPE_WEBHOOK_SECRET`.
 5. To test a refund, refund the payment in full from the Stripe dashboard. The ticket's payment
    status becomes `refunded`, the door no longer finds it and its place is free again.
 
+## Connected accounts
+
+To test connecting an organizer's own account, forward notices about connected accounts too:
+
+```bash
+stripe listen --forward-connect-to localhost:38080/api/stripe/connect/webhook
+```
+
+Put the printed secret in `STRIPE_CONNECT_WEBHOOK_SECRET`, restart the API, and use
+**Connect Stripe** on the workspace page. Stripe's setup pages offer test values in a sandbox.
+See [payment-accounts.md](../development/payment-accounts.md).
+
 ## Rules
 
 - `make alpha-qa` remains the free-ticket QA path.

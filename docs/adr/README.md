@@ -34,3 +34,4 @@ What trade-offs follow from this choice?
 - [ADR 0006](0006-no-prototype-compatibility-contract.md): allow deliberate prototype-breaking redesign unless real data or external state requires migration
 - [ADR 0007](0007-minimal-lexicon-admission.md): admit a minimal `tv.subcult.*` Lexicon chain for event, profile and place
 - [ADR 0008](0008-excluded-social-ranking-reputation.md): keep social, ranking, alliance, streaming and reputation concepts out of Subcult OS
+- [ADR 0009](0009-organizers-own-stripe-accounts.md): organizers take payments on their own Stripe accounts
