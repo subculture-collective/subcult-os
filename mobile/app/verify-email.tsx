@@ -6,6 +6,7 @@ import { StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthContext';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { VerificationLinkRequest } from '@/ui/VerificationLinkRequest';
 
 export default function VerifyEmailScreen() {
 
@@ -32,7 +33,11 @@ export default function VerifyEmailScreen() {
       <Text style={styles.title}>{error ? 'Link not accepted' : 'Verifying your email…'}</Text>
       <Text style={styles.body}>{error ?? 'This should only take a moment.'}</Text>
       {error ? (
-        <PrimaryButton onPress={() => router.replace('/login')} style={styles.button} label="Return to sign in" />
+        <>
+          <Text style={styles.body}>If you already verified this email, sign in. Otherwise, ask for a new link.</Text>
+          <VerificationLinkRequest />
+          <PrimaryButton onPress={() => router.replace('/login')} style={styles.button} label="Return to sign in" />
+        </>
       ) : null}
     </View>
   );

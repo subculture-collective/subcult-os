@@ -2,8 +2,9 @@ import { useRef, useState } from 'react';
 import { Brand } from '../ui/Brand';
 import type { FormEvent } from 'react';
 
-import { postJSON } from '../api';
+import { ApiError, postJSON } from '../api';
 import type { CurrentUserDTO } from '../domain';
+import { VerificationLinkRequest } from './VerificationLinkRequest';
 
 type IdentityAction = 'verify' | 'request-recovery' | 'complete-recovery';
 
@@ -18,6 +19,7 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
   const submitting = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
+  const [linkUnusable, setLinkUnusable] = useState(false);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -31,7 +33,10 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
     try {
       if (action === 'verify') {
         const token = tokenFromLocation();
-        if (!token) throw new Error('This verification link is missing its token.');
+        if (!token) {
+          setLinkUnusable(true);
+          throw new Error('This verification link is missing its token.');
+        }
         await postJSON<CurrentUserDTO>('/api/auth/verify-email', { token });
         window.location.replace('/workspace');
       } else if (action === 'request-recovery') {
@@ -47,6 +52,11 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
         setNotice('Password updated. You can now sign in.');
       }
     } catch (caught) {
+      if (action === 'verify' && caught instanceof ApiError && caught.status === 401) {
+        setLinkUnusable(true);
+        setError('This link has expired or was already used.');
+        return;
+      }
       setError(caught instanceof Error ? caught.message : 'Unable to continue');
     } finally {
       submitting.current = false;
@@ -62,8 +72,8 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
         <div className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
           <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Account security</p>
           <h1 className="mt-3 text-3xl font-bold text-fg-primary">{title}</h1>
-          {action === 'verify' ? <p className="mt-3 text-sm text-fg-secondary">Confirm below to verify your email and sign in.</p> : null}
-          {!notice ? (
+          {action === 'verify' && !linkUnusable ? <p className="mt-3 text-sm text-fg-secondary">Confirm below to verify your email and sign in.</p> : null}
+          {!notice && !linkUnusable ? (
             <form className="mt-6 space-y-4" onSubmit={submit}>
               {action === 'request-recovery' ? (
                 <input className="field py-3" type="email" aria-label="Email address" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" />
@@ -75,6 +85,12 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
           ) : null}
           {error ? <p role="alert" className="mt-4 rounded-2xl bg-status-surface-danger px-4 py-3 text-sm text-status-danger">{error}</p> : null}
           {notice ? <p role="status" className="mt-4 rounded-2xl bg-status-surface-success px-4 py-3 text-sm text-status-success">{notice}</p> : null}
+          {linkUnusable ? (
+            <>
+              <p className="mt-4 text-sm text-fg-secondary">If you already verified this email, sign in. Otherwise, ask for a new link.</p>
+              <VerificationLinkRequest />
+            </>
+          ) : null}
           <a className="mt-5 inline-block text-sm text-fg-primary underline underline-offset-4" href="/login">Return to sign in</a>
         </div>
       </section>

@@ -61,6 +61,92 @@ func TestIdentityVerificationAndProtectedLookup(t *testing.T) {
 	}
 }
 
+// Someone whose link expired asks for another, and the reply never says whether
+// the address has an account.
+func TestRequestingANewVerificationLink(t *testing.T) {
+	app := newIdentityTestApp(t)
+	email := "late@example.test"
+	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234"}, nil, http.StatusAccepted)
+	expired := latestIdentityToken(t, app, "identity_verification")
+	ageIdentityChallenges(t, app, "31 minutes")
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired}, nil, http.StatusUnauthorized)
+
+	unknown := authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": "nobody@example.test"}, nil, http.StatusAccepted)
+	known := authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": " LATE@example.test "}, nil, http.StatusAccepted)
+	if known.Body != unknown.Body {
+		t.Fatalf("replies differ for a known and an unknown address: %q and %q", known.Body, unknown.Body)
+	}
+	assertIdentityEmails(t, app, "identity_verification", 2)
+	fresh := latestIdentityToken(t, app, "identity_verification")
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired}, nil, http.StatusUnauthorized)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": fresh}, nil, http.StatusOK)
+
+	ageIdentityChallenges(t, app, "31 minutes")
+	authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": email}, nil, http.StatusAccepted)
+	assertIdentityEmails(t, app, "identity_verification", 2)
+}
+
+func TestIdentityEmailsAreLimitedPerAddress(t *testing.T) {
+	for _, link := range []struct{ purpose, request, use string }{
+		{"identity_verification", "/api/auth/request-verification", "/api/auth/verify-email"},
+		{"identity_recovery", "/api/auth/recovery/request", "/api/auth/recovery/complete"},
+	} {
+		t.Run(link.purpose, func(t *testing.T) {
+			app := newIdentityTestApp(t)
+			email := "often@example.test"
+			ask := func() {
+				t.Helper()
+				authJSON(t, app, http.MethodPost, link.request, map[string]any{"email": email}, nil, http.StatusAccepted)
+			}
+			// Signing up sends the first verification link.
+			if link.purpose == "identity_recovery" {
+				signupAndVerifyIdentity(t, app, email)
+				ask()
+			} else {
+				authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234"}, nil, http.StatusAccepted)
+			}
+			ask()
+			assertIdentityEmails(t, app, link.purpose, 1)
+			for sent := 2; sent <= maxIdentityEmails; sent++ {
+				ageIdentityChallenges(t, app, "61 seconds")
+				ask()
+				assertIdentityEmails(t, app, link.purpose, sent)
+			}
+			ageIdentityChallenges(t, app, "61 seconds")
+			ask()
+			assertIdentityEmails(t, app, link.purpose, maxIdentityEmails)
+
+			// The newest link still works while more are refused.
+			body := map[string]any{"token": latestIdentityToken(t, app, link.purpose)}
+			if link.purpose == "identity_recovery" {
+				body["newPassword"] = "new-secret-1234"
+			}
+			authJSON(t, app, http.MethodPost, link.use, body, nil, http.StatusOK)
+		})
+	}
+}
+
+// ageIdentityChallenges makes every link older, as if that much time had passed.
+func ageIdentityChallenges(t *testing.T, app *App, by string) {
+	t.Helper()
+	if _, err := app.db.Exec(t.Context(), `
+		update identity_challenges set created_at = created_at - $1::interval, expires_at = expires_at - $1::interval
+	`, by); err != nil {
+		t.Fatal(err)
+	}
+}
+
+func assertIdentityEmails(t *testing.T, app *App, relatedType string, want int) {
+	t.Helper()
+	var got int
+	if err := app.db.QueryRow(t.Context(), `select count(*) from email_outbox where related_type = $1`, relatedType).Scan(&got); err != nil {
+		t.Fatal(err)
+	}
+	if got != want {
+		t.Fatalf("%s emails = %d, want %d", relatedType, got, want)
+	}
+}
+
 // A database outage says nothing about the token, so clients must be able to
 // tell it from a refused session.
 func TestRefreshDuringAnOutageKeepsTheSession(t *testing.T) {

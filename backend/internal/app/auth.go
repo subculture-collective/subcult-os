@@ -29,6 +29,8 @@ const (
 	refreshTokenLifetime   = 30 * 24 * time.Hour
 	verificationLifetime   = 30 * time.Minute
 	recoveryLifetime       = 30 * time.Minute
+	identityEmailInterval  = time.Minute
+	maxIdentityEmails      = 5
 	passwordScheme         = "bcrypt"
 	sessionTokenBytes      = 32
 	bcryptCost             = 12
@@ -260,8 +262,10 @@ func (a *App) handleRequestVerification(w http.ResponseWriter, r *http.Request) 
 			tx, beginErr := a.db.Begin(r.Context())
 			if beginErr == nil {
 				defer func() { _ = tx.Rollback(r.Context()) }()
-				if challengeErr := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityVerifyPurpose, verificationLifetime); challengeErr == nil {
-					_ = tx.Commit(r.Context())
+				if identityEmailAllowed(r.Context(), tx, identityID, identityVerifyPurpose, verificationLifetime) {
+					if challengeErr := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityVerifyPurpose, verificationLifetime); challengeErr == nil {
+						_ = tx.Commit(r.Context())
+					}
 				}
 			}
 		}
@@ -421,9 +425,11 @@ func (a *App) handleRequestRecovery(w http.ResponseWriter, r *http.Request) {
 			tx, beginErr := a.db.Begin(r.Context())
 			if beginErr == nil {
 				defer func() { _ = tx.Rollback(r.Context()) }()
-				if challengeErr := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityRecoverPurpose, recoveryLifetime); challengeErr == nil {
-					_ = a.recordAuthEvent(r.Context(), tx, personID, "", "recovery_requested")
-					_ = tx.Commit(r.Context())
+				if identityEmailAllowed(r.Context(), tx, identityID, identityRecoverPurpose, recoveryLifetime) {
+					if challengeErr := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityRecoverPurpose, recoveryLifetime); challengeErr == nil {
+						_ = a.recordAuthEvent(r.Context(), tx, personID, "", "recovery_requested")
+						_ = tx.Commit(r.Context())
+					}
 				}
 			}
 		}
@@ -555,6 +561,20 @@ func (a *App) identityAvailable(w http.ResponseWriter) bool {
 		return false
 	}
 	return true
+}
+
+// identityEmailAllowed limits how often anyone can have a link sent to an
+// address: once a minute, and maxIdentityEmails times within a link's lifetime.
+// Because the longer window is that lifetime, a refused request always leaves
+// the newest link unexpired, so asking on someone's behalf cannot keep them out.
+func identityEmailAllowed(ctx context.Context, tx pgx.Tx, identityID, purpose string, lifetime time.Duration) bool {
+	var allowed bool
+	err := tx.QueryRow(ctx, `
+		select count(*) < $4 and count(*) filter (where created_at > now() - $5 * interval '1 second') = 0
+		from identity_challenges
+		where email_identity_id = $1 and purpose = $2 and created_at > now() - $3 * interval '1 second'
+	`, identityID, purpose, lifetime.Seconds(), maxIdentityEmails, identityEmailInterval.Seconds()).Scan(&allowed)
+	return err == nil && allowed
 }
 
 func (a *App) createIdentityChallenge(ctx context.Context, tx pgx.Tx, personID, identityID, email, purpose string, lifetime time.Duration) error {

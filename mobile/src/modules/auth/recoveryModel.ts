@@ -12,3 +12,10 @@ export function newPasswordProblem(password: string, confirmation: string): stri
 export function recoveryRequestNotice(email: string) {
 	return `If ${email} belongs to a verified account, check its email for a recovery link. Email delivery is not confirmed.`;
 }
+
+// What the API answers when the password is right but the email is unverified.
+export const unverifiedEmailError = 'email verification required';
+
+export function verificationRequestNotice(email: string) {
+	return `If ${email} still needs verifying, check its email for the newest link. Links work for 30 minutes, and we send at most one a minute. Email delivery is not confirmed.`;
+}

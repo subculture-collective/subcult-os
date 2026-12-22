@@ -22,6 +22,10 @@ export function verifyEmail(token: string) {
   return postJSON<CurrentUserDTO>('/api/mobile/auth/verify-email', { token });
 }
 
+export function requestVerification(email: string) {
+  return postJSON<{ ok: boolean }>('/api/mobile/auth/request-verification', { email });
+}
+
 export function requestRecovery(email: string) {
   return postJSON<{ ok: boolean }>('/api/mobile/auth/recovery/request', { email });
 }
