@@ -24,3 +24,9 @@ export function unavailableEventMetadata() {
   if (!meta) { meta = document.createElement('meta'); meta.name = 'robots'; document.head.append(meta); }
   meta.content = 'noindex,nofollow';
 }
+
+/** Its organizers can withdraw the page, so search engines should not keep it. */
+export function closedShowMetadata(show: { title: string }) {
+  unavailableEventMetadata();
+  document.title = `${show.title} | Subcult OS`;
+}

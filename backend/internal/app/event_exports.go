@@ -113,8 +113,16 @@ func (a *App) loadEventSettlementExport(ctx context.Context, eventID string) (ev
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
+	snapshot, err := readEventSettlementExport(ctx, tx, eventID)
+	if err != nil {
+		return eventSettlementExportSnapshot{}, err
+	}
+	return snapshot, tx.Commit(ctx)
+}
+
+func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (eventSettlementExportSnapshot, error) {
 	var snapshot eventSettlementExportSnapshot
-	err = tx.QueryRow(ctx, `
+	err := tx.QueryRow(ctx, `
 		select r.id, s.id, e.id, e.title, e.starts_at, s.currency,
 		       s.gross_paid_revenue_cents, s.paid_ticket_count, s.pending_ticket_count,
 		       s.cancelled_ticket_count, s.free_ticket_count, s.reserved_count,
@@ -186,9 +194,6 @@ func (a *App) loadEventSettlementExport(ctx context.Context, eventID string) (ev
 	}
 	financeRows.Close()
 	if err := tx.QueryRow(ctx, "select clock_timestamp()").Scan(&snapshot.FinanceSnapshotAt); err != nil {
-		return eventSettlementExportSnapshot{}, err
-	}
-	if err := tx.Commit(ctx); err != nil {
 		return eventSettlementExportSnapshot{}, err
 	}
 	return snapshot, nil

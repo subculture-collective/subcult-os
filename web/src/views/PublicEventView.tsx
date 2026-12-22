@@ -1,8 +1,8 @@
-import { eventMetadata, unavailableEventMetadata } from '../seo';
+import { closedShowMetadata, eventMetadata, unavailableEventMetadata } from '../seo';
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import type { FormEvent } from 'react';
 import { ApiError, api, postJSON } from '../api';
-import type { EventRoleApplicationDTO, EventRoleDTO, PaidReservationDTO, PublicEventDTO, TicketReservationDTO } from '../domain';
+import type { EventRoleApplicationDTO, EventRoleDTO, PaidReservationDTO, PublicClosedShowDTO, PublicEventDTO, TicketReservationDTO } from '../domain';
 import { reserveFreeTicket } from '../modules/publicEvent/reservation';
 import { checkoutDestination, checkoutTerminalState, nextPurchaseIntent } from '../modules/publicEvent/purchaseIntent';
 import {
@@ -22,6 +22,7 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
+import { ClosedShowView } from './ClosedShowView';
 
 const publicInputClass = 'field py-3';
 
@@ -82,6 +83,7 @@ export function PublicEventView({ slug }: { slug: string }) {
 
 function PublicEventPage({ slug }: { slug: string }) {
   const [loadedEvent, setEvent] = useState<PublicEventDTO | null>(null);
+  const [closedShow, setClosedShow] = useState<PublicClosedShowDTO | null>(null);
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(true);
@@ -110,6 +112,7 @@ function PublicEventPage({ slug }: { slug: string }) {
     async function load() {
       setLoading(true);
       setEvent(null);
+      setClosedShow(null);
       setError(null);
       setReservation(null);
       setEmail('');
@@ -129,9 +132,17 @@ function PublicEventPage({ slug }: { slug: string }) {
           eventMetadata(loaded);
         }
       } catch (caught) {
+        const missing = caught instanceof ApiError && caught.status === 404;
+        // A show that is over has a public page only while its money summary is published.
+        const closed = missing ? await api<PublicClosedShowDTO>(`/api/public/events/${slug}/money-summary`).catch(() => null) : null;
         if (!cancelled) {
+          if (closed) {
+            setClosedShow(closed);
+            closedShowMetadata(closed);
+            return;
+          }
           setError(caught instanceof Error ? caught.message : 'Unable to load public event');
-          if (caught instanceof ApiError && caught.status === 404) unavailableEventMetadata();
+          if (missing) unavailableEventMetadata();
         }
       } finally {
         if (!cancelled) {
@@ -309,6 +320,8 @@ function PublicEventPage({ slug }: { slug: string }) {
       }
     }
   }
+
+  if (closedShow) return <ClosedShowView show={closedShow} />;
 
   return (
     <main className={publicPageShellClass}>

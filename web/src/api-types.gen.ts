@@ -740,6 +740,29 @@ export interface MobileAuthDebugDTO {
   personId: string;
 }
 
+export interface MoneyAmountDTO {
+  currency: string;
+  amountCents: number;
+}
+
+export interface MoneySummaryDraftDTO {
+  entries: MoneySummaryEntryDTO[];
+  unpaid: MoneyAmountDTO[];
+  remainder: 'next_show' | 'organizers' | 'unspecified';
+  revision: string;
+  settlementFinalizedAt: string | null;
+  published: PublicMoneySummaryDTO | null;
+}
+
+export interface MoneySummaryEntryDTO {
+  key: string;
+  label: string;
+  direction: 'income' | 'expense';
+  amountCents: number;
+  currency: string;
+  category: 'tickets' | 'door' | 'bar' | 'merch' | 'donations' | 'other_income' | 'performers' | 'venue' | 'crew' | 'equipment' | 'promotion' | 'fees' | 'donated' | 'other_costs';
+}
+
 export interface NotificationEventDTO {
   id: string;
   eventId?: string;
@@ -854,6 +877,13 @@ export interface PublicArchiveItemDTO {
   createdAt: string;
 }
 
+export interface PublicClosedShowDTO {
+  title: string;
+  startsAt: string;
+  publicSlug: string;
+  moneySummary: PublicMoneySummaryDTO;
+}
+
 export interface PublicDiscoveryHandoffDTO {
   kind: 'local' | 'none';
   reason?: string;
@@ -925,6 +955,27 @@ export interface PublicEventSummaryDTO {
   status: 'published';
   publicSlug: string;
   publicUrl: string;
+}
+
+export interface PublicMoneyCategoryDTO {
+  category: 'tickets' | 'door' | 'bar' | 'merch' | 'donations' | 'other_income' | 'performers' | 'venue' | 'crew' | 'equipment' | 'promotion' | 'fees' | 'donated' | 'other_costs';
+  amountCents: number;
+}
+
+export interface PublicMoneyCurrencyDTO {
+  currency: string;
+  in: PublicMoneyCategoryDTO[];
+  out: PublicMoneyCategoryDTO[];
+  inCents: number;
+  outCents: number;
+  remainderCents: number;
+}
+
+export interface PublicMoneySummaryDTO {
+  currencies: PublicMoneyCurrencyDTO[];
+  remainder: 'next_show' | 'organizers' | 'unspecified';
+  publishedAt: string;
+  outOfDate: boolean;
 }
 
 export interface ReminderEventDTO {
