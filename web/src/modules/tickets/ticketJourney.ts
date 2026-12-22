@@ -67,16 +67,19 @@ export function ticketJourneyCodeCopy(ticket: AdmissionTicket) {
 }
 
 const refundNotReceived = 'The refund did not reach your card. Ask the organizer to pay you back another way.';
+const paidBackOutside = 'The organizer says they paid you back, but not to your card. If you do not have the money, contact them.';
 
 /** What a cancelled show means for this guest's money. */
-export function cancelledShowPaymentCopy({ paymentStatus, refundFailed }: Pick<TicketDTO, 'paymentStatus' | 'refundFailed'>) {
-	if (refundFailed) return refundNotReceived;
-	if (paymentStatus === 'paid') return 'Your payment has not been refunded yet.';
-	return paymentStatus === 'refunded' ? 'Your payment has been refunded.' : '';
+export function cancelledShowPaymentCopy(ticket: Pick<TicketDTO, 'paymentStatus' | 'refundFailed' | 'paidBackOutside'>) {
+	if (ticket.refundFailed) return refundNotReceived;
+	if (ticket.paidBackOutside) return paidBackOutside;
+	if (ticket.paymentStatus === 'paid') return 'Your payment has not been refunded yet.';
+	return ticket.paymentStatus === 'refunded' ? 'Your payment has been refunded.' : '';
 }
 
-export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus' | 'refundFailed'>) {
+export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus' | 'refundFailed' | 'paidBackOutside'>) {
 	if (ticket.refundFailed) return 'Refund failed';
+	if (ticket.paidBackOutside) return 'Paid back by the organizer';
 	switch (ticket.paymentStatus) {
 		case 'free':
 			return 'Free ticket';
@@ -124,8 +127,9 @@ export function ticketJourneyPaymentBadge(ticket: Pick<TicketDTO, 'paymentStatus
 	}
 }
 
-export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStatus' | 'amountCents' | 'currency' | 'refundFailed'>) {
+export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStatus' | 'amountCents' | 'currency' | 'refundFailed' | 'paidBackOutside'>) {
 	if (ticket.refundFailed) return `${refundNotReceived} This ticket is not valid for entry.`;
+	if (ticket.paidBackOutside) return `${paidBackOutside} This ticket is not valid for entry.`;
 	switch (ticket.paymentStatus) {
 		case 'free':
 			return 'No payment needed. This is a free reservation.';

@@ -28,7 +28,7 @@ function count(tickets: number) {
 
 // A refund that failed at the card leaves the ticket cancelled, but the guest has no money back.
 function isRefunded({ paymentStatus, refund }: PaidTicketDTO) {
-  return refund ? refund.status === 'succeeded' : paymentStatus === 'refunded';
+  return refund ? refund.status === 'succeeded' || refund.status === 'paid_back' : paymentStatus === 'refunded';
 }
 
 function totalPaid(tickets: PaidTicketDTO[]) {
@@ -50,6 +50,7 @@ function paymentText({ amountCents, currency, paymentStatus, refund, canRefund }
       ? `${paid} paid. Stripe has not sent all of a ${part} refund yet.${reason}${ticketIs('is still valid.')}`
       : `${paid} paid. Stripe accepted the refund but has not sent the money.${reason}${ticketIs('stays valid until the money is sent.')}`;
     case 'succeeded': return `${paid} refunded, ${formatDateTime(refund.updatedAt)}.`;
+    case 'paid_back': return `${paid} paid. Marked as paid back outside Stripe, ${formatDateTime(refund.updatedAt)}.`;
     case 'partly_refunded': return `${paid} paid, and ${part} of it refunded in Stripe.${ticketIs('is still valid.')} Refund the rest in Stripe.`;
     case 'failed': return `${paid} paid. The refund failed.${reason}${canRefund || refund.reason === 'disputed' ? '' : ' Stripe will not try again, so pay the guest back another way.'}${ticketIs(paymentStatus === 'refunded' ? 'stays cancelled.' : 'is still valid.')}`;
   }
@@ -117,9 +118,9 @@ export function PaidTicketsPanel({ eventId, paid, cancelledAt, closed, notices }
     setConfirming(null);
   }
 
-  function refund({ id, displayName, email }: PaidTicketDTO) {
+  function settle({ id, displayName, email }: PaidTicketDTO, action: 'refund' | 'paid-back') {
     void change(id, {
-      request: () => postJSON<PaidTicketDTO>(`${path}/${id}/refund`, {}).catch(async (caught: unknown) => {
+      request: () => postJSON<PaidTicketDTO>(`${path}/${id}/${action}`, {}).catch(async (caught: unknown) => {
         // The server may know more than this page does now. Without an answer, keep the list.
         const latest = await api<PaidTicketDTO[]>(path).catch(() => null);
         if (latest) setData(() => latest);
@@ -129,7 +130,7 @@ export function PaidTicketsPanel({ eventId, paid, cancelledAt, closed, notices }
         show(updated);
         notices.setMessage(`${displayName || email}: ${paymentText(updated, cancelledAt !== null)}`);
       },
-      error: 'Unable to refund this ticket',
+      error: action === 'refund' ? 'Unable to refund this ticket' : 'Unable to mark this guest as paid back',
     });
     setConfirming(null);
   }
@@ -180,20 +181,35 @@ export function PaidTicketsPanel({ eventId, paid, cancelledAt, closed, notices }
                 <p className="font-semibold text-fg-primary [overflow-wrap:anywhere]">{name}</p>
                 {ticket.displayName ? <p className="[overflow-wrap:anywhere]">{ticket.email}</p> : null}
                 <p className="mt-1">{paymentText(ticket, cancelledAt !== null)}{ticket.checkedInAt ? ' Checked in.' : ''}</p>
-                {confirming === ticket.id ? (
+                {confirming === ticket.id && ticket.canMarkPaidBack ? (
+                  <div role="group" aria-label={`Mark ${name} as paid back`} className="mt-3 border-t border-stroke-subtle pt-3">
+                    <p className="text-fg-primary">
+                      Did you pay {formatMoney(ticket.amountCents, ticket.currency)} back to {name}? This only records it. It sends no money, and you cannot undo it.
+                      {ticket.paymentStatus === 'paid' && !cancelledAt ? ' It cancels the ticket and puts its place back on sale.' : ''}
+                    </p>
+                    <div className="mt-3 flex flex-wrap gap-3">
+                      <Button variant="danger" disabled={busy !== null} onClick={() => settle(ticket, 'paid-back')}>Mark as paid back</Button>
+                      <Button variant="ghost" autoFocus onClick={() => setConfirming(null)}>Not yet</Button>
+                    </div>
+                  </div>
+                ) : confirming === ticket.id ? (
                   <div role="group" aria-label={`Refund ${name}`} className="mt-3 border-t border-stroke-subtle pt-3">
                     <p className="text-fg-primary">
                       Refund {formatMoney(ticket.amountCents, ticket.currency)} to {name}? You cannot undo this, and Stripe does not return its fee.
                       {status === 'requested' ? ' If Stripe already made this refund, it does not make another. If it did not, the guest gets the money now.' : ''}
                     </p>
                     <div className="mt-3 flex flex-wrap gap-3">
-                      <Button variant="danger" disabled={busy !== null} onClick={() => refund(ticket)}>Refund {formatMoney(ticket.amountCents, ticket.currency)}</Button>
+                      <Button variant="danger" disabled={busy !== null} onClick={() => settle(ticket, 'refund')}>Refund {formatMoney(ticket.amountCents, ticket.currency)}</Button>
                       <Button variant="ghost" autoFocus onClick={() => setConfirming(null)}>Do not refund</Button>
                     </div>
                   </div>
                 ) : status === 'held' ? (
-                  <Button variant="secondary" className="mt-3" aria-label={`Check the refund for ${name} with Stripe`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => refund(ticket)}>
+                  <Button variant="secondary" className="mt-3" aria-label={`Check the refund for ${name} with Stripe`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => settle(ticket, 'refund')}>
                     {busy === ticket.id ? 'Checking…' : 'Check with Stripe'}
+                  </Button>
+                ) : ticket.canMarkPaidBack ? (
+                  <Button variant="secondary" className="mt-3" aria-label={`I paid ${name} back`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>
+                    {busy === ticket.id ? 'Saving…' : 'I paid this guest back'}
                   </Button>
                 ) : ticket.canRefund ? (
                   <Button variant="secondary" className="mt-3" aria-label={`${action}: ${name}`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>

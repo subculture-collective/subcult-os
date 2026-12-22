@@ -149,6 +149,25 @@ func (r refundFixture) refund(cookie *http.Cookie, want int) testResponse {
 	return postJSON(r.t, r.app, cookie, "/api/events/"+r.eventID+"/paid-tickets/"+r.ticketID+"/refund", map[string]any{}, want)
 }
 
+func (r refundFixture) markPaidBack(cookie *http.Cookie, want int) testResponse {
+	r.t.Helper()
+	return postJSON(r.t, r.app, cookie, "/api/events/"+r.eventID+"/paid-tickets/"+r.ticketID+"/paid-back", map[string]any{}, want)
+}
+
+// failsForGood makes a refund that Stripe reports as failed, after which it refuses others.
+func (r refundFixture) failsForGood(reason string) {
+	r.t.Helper()
+	r.provider.add(r.sessionID, paymentRefund{ID: "re_dashboard", Status: refundFailed, Reason: reason, AmountCents: 1500})
+	r.send(r.notice(stripe.EventTypeRefundFailed, r.paymentID))
+}
+
+// guestReads returns what the guest's ticket page is told about the money.
+func (r refundFixture) guestReads() string {
+	r.t.Helper()
+	ticket := mustObject(r.t, getJSON(r.t, r.app, nil, "/api/tickets/"+r.code, http.StatusOK).JSON)
+	return fmt.Sprintf("%v failed=%v outside=%v", ticket["paymentStatus"], ticket["refundFailed"], ticket["paidBackOutside"])
+}
+
 // audits returns who is named in each of the ticket's audit entries for an action.
 func (r refundFixture) audits(action string) []string {
 	r.t.Helper()
@@ -210,6 +229,7 @@ func TestOnlyPeopleWhoHandleMoneySeeAndRefundPaidTickets(t *testing.T) {
 		}
 		getJSON(t, r.app, r.memberCookie, list, http.StatusForbidden)
 		r.refund(r.memberCookie, http.StatusForbidden)
+		r.markPaidBack(r.memberCookie, http.StatusForbidden)
 	}
 	// Owning another workspace, or running the platform, gives no access here. The
 	// platform's owner refunds in Stripe's Dashboard.
@@ -370,6 +390,101 @@ func TestRefundThatADisputeStoppedIsNotPaidAnotherWay(t *testing.T) {
 	r.cannotRefund("Respond to the dispute")
 }
 
+func TestGuestIsPaidBackOutsideStripe(t *testing.T) {
+	r := newRefundFixture(t)
+	r.failsForGood(refundLowBalance)
+	r.expect("paid", "failed low_balance", 1)
+	if ticket := r.tickets(r.ownerCookie)[0]; !ticket.CanMarkPaidBack || r.remaining() != 0 || r.doorFinds() != 1 {
+		t.Fatalf("before: %+v, remaining=%d door=%d", ticket, r.remaining(), r.doorFinds())
+	}
+
+	r.markPaidBack(r.ownerCookie, http.StatusOK)
+	r.expect("refunded", "paid_back", 1)
+	if ticket := r.tickets(r.ownerCookie)[0]; ticket.CanMarkPaidBack || ticket.Refund.AmountCents != 1500 || r.remaining() != 1 || r.doorFinds() != 0 {
+		t.Fatalf("after: %+v, remaining=%d door=%d", ticket, r.remaining(), r.doorFinds())
+	}
+	if got := r.guestReads(); got != "refunded failed=false outside=true" {
+		t.Fatalf("the guest reads %s", got)
+	}
+	if problems, body := paymentProblems(t, r.lifecycleFixture, r.eventID); len(problems) != 0 {
+		t.Fatalf("the failed refund still needs attention: %s", body)
+	}
+
+	// Neither a second click nor a late notice from Stripe changes anything.
+	r.markPaidBack(r.ownerCookie, http.StatusOK)
+	r.send(r.notice(stripe.EventTypeRefundUpdated, r.paymentID))
+	r.cannotRefund("already paid back outside Stripe")
+	r.expect("refunded", "paid_back", 1)
+	if marked, made := r.audits("ticket.paid_back_outside"), r.audits("ticket.payment_refunded"); !slices.Equal(marked, []string{r.email("owner")}) || len(made) != 0 {
+		t.Fatalf("audit: marked by %v, refunded at Stripe %v", marked, made)
+	}
+
+	postJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+	settlement := mustObject(t, getJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/settlement", http.StatusOK).JSON)
+	if settlement["grossPaidRevenueCents"] != float64(0) || settlement["paidTicketCount"] != float64(0) || settlement["reservedCount"] != float64(0) {
+		t.Fatalf("the settlement counts the ticket as kept income: %v", settlement)
+	}
+	r.markPaidBack(r.ownerCookie, http.StatusOK)
+}
+
+// The ticket is cancelled already, but its guest still reads that the money is missing.
+func TestGuestOfACancelledTicketIsPaidBackOutsideStripe(t *testing.T) {
+	r := newRefundFixture(t)
+	r.refund(r.ownerCookie, http.StatusOK)
+	r.settle(refundFailed, refundCardUnavailable)
+	r.send(r.notice(stripe.EventTypeRefundFailed, r.paymentID))
+	if got := r.guestReads(); got != "refunded failed=true outside=false" {
+		t.Fatalf("the guest reads %s", got)
+	}
+	r.markPaidBack(r.ownerCookie, http.StatusOK)
+	r.expect("refunded", "paid_back", 1)
+	if got := r.guestReads(); got != "refunded failed=false outside=true" {
+		t.Fatalf("the guest reads %s", got)
+	}
+}
+
+func TestOnlyARefundThatFailedForGoodIsPaidBackOutsideStripe(t *testing.T) {
+	for name, tc := range map[string]struct {
+		before        func(refundFixture)
+		ticket, shown string
+		made          int
+	}{
+		"never refunded": {func(refundFixture) {}, "paid", "", 0},
+		"refunded":       {func(r refundFixture) { r.refund(r.ownerCookie, http.StatusOK) }, "refunded", "succeeded", 1},
+		"held": {func(r refundFixture) {
+			r.provider.next = paymentRefund{Status: refundHeld, Reason: refundLowBalance}
+			r.refund(r.ownerCookie, http.StatusOK)
+		}, "paid", "held low_balance", 1},
+		"not answered": {func(r refundFixture) {
+			r.answers(false)
+			r.refund(r.ownerCookie, http.StatusBadGateway)
+		}, "paid", "requested", 1},
+		"cancelled in Stripe": {func(r refundFixture) { r.failsForGood(refundCancelled) }, "paid", "failed cancelled", 1},
+		"disputed":            {func(r refundFixture) { r.failsForGood(refundDisputed) }, "paid", "failed disputed", 1},
+		"refused": {func(r refundFixture) {
+			r.provider.refusal = refundRefused
+			r.refund(r.ownerCookie, http.StatusConflict)
+		}, "paid", "failed refused", 0},
+		"event closed": {func(r refundFixture) {
+			r.failsForGood(refundLowBalance)
+			postJSON(r.t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+		}, "paid", "failed low_balance", 1},
+	} {
+		t.Run(name, func(t *testing.T) {
+			r := newRefundFixture(t)
+			tc.before(r)
+			if r.tickets(r.ownerCookie)[0].CanMarkPaidBack {
+				t.Error("it is offered")
+			}
+			r.markPaidBack(r.ownerCookie, http.StatusConflict)
+			r.expect(tc.ticket, tc.shown, tc.made)
+			if marked := r.audits("ticket.paid_back_outside"); len(marked) != 0 {
+				t.Errorf("marked by %v", marked)
+			}
+		})
+	}
+}
+
 func TestPartialRefundsAddUp(t *testing.T) {
 	r := newRefundFixture(t)
 	step := func(shown string, amountCents int, outcome string) {
@@ -523,6 +638,7 @@ func TestRefundNeedsAPaidTicketOfThisEvent(t *testing.T) {
 		"/api/events/nonsense/paid-tickets/" + r.ticketID + "/refund":                 http.StatusNotFound,
 	} {
 		postJSON(t, r.app, r.ownerCookie, path, map[string]any{}, want)
+		postJSON(t, r.app, r.ownerCookie, strings.TrimSuffix(path, "refund")+"paid-back", map[string]any{}, want)
 	}
 	if _, err := r.app.db.Exec(t.Context(), `update tickets set payment_status = 'free' where id = $1`, r.ticketID); err != nil {
 		t.Fatal(err)

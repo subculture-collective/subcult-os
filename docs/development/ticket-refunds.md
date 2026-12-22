@@ -92,8 +92,29 @@ While Stripe holds a refund the page offers **Check with Stripe**, which only re
 Stripe refuses a refund when the payment is disputed, was already refunded, or belongs
 to an account that is no longer connected. The page shows the reason and
 lets you ask again. Once a refund did not reach the guest's card, Stripe accepts no other
-for that payment, so the page says to pay the guest back another way. The app cannot
-cancel such a ticket yet.
+for that payment, so the page says to
+[pay the guest back another way](#paying-a-guest-back-outside-stripe).
+
+## Paying a guest back outside Stripe
+
+When a refund failed for good, the organizer pays the guest back outside Stripe and then
+presses **I paid this guest back** (#231). The page names the guest and the amount, says
+that it sends no money, and asks for confirmation. It cannot be undone.
+
+- The ticket becomes `refunded`: the door refuses it and its place is on sale again.
+- `ticket_refunds` gets a row with the status `paid_back`, and the audit log records
+  `ticket.paid_back_outside` with who did it. Neither says that Stripe refunded the payment.
+- The guest's ticket page says that the organizer says they paid them back, but not to
+  their card, and to contact the organizer if they do not have the money.
+- The report, settlement and money summary leave the ticket out, as they do any refunded
+  ticket. The payment itself is still in the Stripe account, so Stripe shows that much more
+  than the report.
+- The failed refund leaves the event's payment problems.
+
+The page offers this only before the event closes, because the report counts tickets then.
+It does not offer it after a dispute, because the guest's bank may already have returned
+the money. A ticket that was cancelled before its refund failed can be marked too, so that
+its guest no longer reads that the money is missing.
 
 ## Refunding everyone
 
@@ -127,6 +148,7 @@ asked for each refund.
 | --- | --- |
 | `GET /api/events/{eventID}/paid-tickets` | owner, finance |
 | `POST /api/events/{eventID}/paid-tickets/{ticketID}/refund` | owner, finance |
+| `POST /api/events/{eventID}/paid-tickets/{ticketID}/paid-back` | owner, finance |
 
 Both webhook endpoints need `charge.refunded`, `refund.updated` and `refund.failed`.
 Stripe sends `charge.refunded` even while it holds a refund, so the notice only prompts

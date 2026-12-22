@@ -829,6 +829,7 @@ export interface PaidTicketDTO {
   checkedInAt: string | null;
   refund: TicketRefundDTO | null;
   canRefund: boolean;
+  canMarkPaidBack: boolean;
 }
 
 export interface ParticipantAssignmentDTO {
@@ -1058,11 +1059,12 @@ export interface TicketDTO {
   checkedInAt: string | null;
   eventCancelled: boolean;
   refundFailed: boolean;
+  paidBackOutside: boolean;
   refundPolicy: string;
 }
 
 export interface TicketRefundDTO {
-  status: 'requested' | 'held' | 'succeeded' | 'failed' | 'partly_refunded';
+  status: 'requested' | 'held' | 'succeeded' | 'failed' | 'partly_refunded' | 'paid_back';
   reason: 'low_balance' | 'processing' | 'disputed' | 'already_refunded' | 'partly_refunded' | 'account_disconnected' | 'card_unavailable' | 'cancelled' | 'refused' | null;
   amountCents: number;
   updatedAt: string;
@@ -1082,6 +1084,7 @@ export interface TicketReservationDTO {
   checkedInAt: string | null;
   eventCancelled: boolean;
   refundFailed: boolean;
+  paidBackOutside: boolean;
   refundPolicy: string;
 }
 

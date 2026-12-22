@@ -25,6 +25,8 @@ const (
 	refundHeld      refundStatus = "held"
 	refundSucceeded refundStatus = "succeeded"
 	refundFailed    refundStatus = "failed"
+	// The organizer says they paid the guest back another way. The provider knows nothing of it.
+	refundPaidBack refundStatus = "paid_back"
 )
 
 // Why a refund is held or failed.
@@ -79,11 +81,13 @@ type paidTicketDTO struct {
 	Refund        *ticketRefundDTO `json:"refund"`
 	// CanRefund says whether asking for a refund may still send money.
 	CanRefund bool `json:"canRefund"`
+	// CanMarkPaidBack says whether the organizer can record that they paid the guest another way.
+	CanMarkPaidBack bool `json:"canMarkPaidBack"`
 }
 
 // ticketRefundDTO sums up every refund of one payment.
 type ticketRefundDTO struct {
-	Status string `json:"status" enum:"requested,held,succeeded,failed,partly_refunded"`
+	Status string `json:"status" enum:"requested,held,succeeded,failed,partly_refunded,paid_back"`
 	// Reason says why the refund is held or failed.
 	Reason      *string `json:"reason" enum:"low_balance,processing,disputed,already_refunded,partly_refunded,account_disconnected,card_unavailable,cancelled,refused"`
 	AmountCents int     `json:"amountCents"`
@@ -130,6 +134,8 @@ func summarizeRefunds(paid int, refunds []ticketRefundRow) *ticketRefundDTO {
 		return summary(string(refundRequested), refundRequested, paid)
 	case settled >= paid:
 		return summary(string(refundSucceeded), refundSucceeded, settled)
+	case slices.ContainsFunc(refunds, func(refund ticketRefundRow) bool { return refund.Status == refundPaidBack }):
+		return summary(string(refundPaidBack), refundPaidBack, paid)
 	case held > 0:
 		return summary(string(refundHeld), refundHeld, settled+held)
 	case settled > 0:
@@ -149,16 +155,28 @@ func openRequest(refunds []ticketRefundRow) string {
 	return ""
 }
 
+// failedForGood reports whether a refund did not reach the guest's card. The provider
+// then refuses every later one.
+func failedForGood(refunds []ticketRefundRow) bool {
+	return slices.ContainsFunc(refunds, func(refund ticketRefundRow) bool {
+		return refund.AtProvider && refund.Status == refundFailed && refund.Reason.String != refundCancelled
+	})
+}
+
 // canRefund reports whether asking for a refund may still send money, given the summary
-// of refunds. The provider refuses every later one after a refund did not reach the
-// guest's card.
+// of refunds.
 func canRefund(paymentStatus string, summary *ticketRefundDTO, refunds []ticketRefundRow) bool {
 	if summary == nil {
 		return paymentStatus == "paid"
 	}
-	return summary.Status == string(refundRequested) || summary.Status == string(refundFailed) && !slices.ContainsFunc(refunds, func(refund ticketRefundRow) bool {
-		return refund.AtProvider && refund.Status == refundFailed && refund.Reason.String != refundCancelled
-	})
+	return summary.Status == string(refundRequested) || summary.Status == string(refundFailed) && !failedForGood(refunds)
+}
+
+// canMarkPaidBack reports whether the only way left is to pay the guest outside the
+// provider. After a dispute the guest's bank may already have returned the money.
+func canMarkPaidBack(eventStatus string, summary *ticketRefundDTO, refunds []ticketRefundRow) bool {
+	return !eventStatusIsClosed(eventStatus) && summary != nil && summary.Status == string(refundFailed) && failedForGood(refunds) &&
+		(summary.Reason == nil || *summary.Reason != refundDisputed)
 }
 
 // loadPaidTickets returns the event's paid tickets, or only ticketID when it is set.
@@ -183,20 +201,22 @@ func loadPaidTickets(ctx context.Context, tx pgx.Tx, eventID, ticketID string) (
 	}
 
 	rows, err = tx.Query(ctx, `
-		select id, display_name, email, amount_cents, currency, payment_status, checked_in_at
-		from tickets
-		where event_id = $1 and ($2 = '' or id::text = $2) and payment_status in ('paid', 'refunded')
-		order by lower(coalesce(nullif(display_name, ''), email)), id
+		select t.id, t.display_name, t.email, t.amount_cents, t.currency, t.payment_status, t.checked_in_at, e.status
+		from tickets t join events e on e.id = t.event_id
+		where t.event_id = $1 and ($2 = '' or t.id::text = $2) and t.payment_status in ('paid', 'refunded')
+		order by lower(coalesce(nullif(t.display_name, ''), t.email)), t.id
 	`, eventID, ticketID)
 	if err != nil {
 		return nil, err
 	}
 	return pgx.CollectRows(rows, func(row pgx.CollectableRow) (ticket paidTicketDTO, err error) {
 		var checkedInAt sql.NullTime
-		err = row.Scan(&ticket.ID, &ticket.DisplayName, &ticket.Email, &ticket.AmountCents, &ticket.Currency, &ticket.PaymentStatus, &checkedInAt)
+		var eventStatus string
+		err = row.Scan(&ticket.ID, &ticket.DisplayName, &ticket.Email, &ticket.AmountCents, &ticket.Currency, &ticket.PaymentStatus, &checkedInAt, &eventStatus)
 		ticket.CheckedInAt = nullableTimeString(checkedInAt)
 		ticket.Refund = summarizeRefunds(ticket.AmountCents, refunds[ticket.ID])
 		ticket.CanRefund = canRefund(ticket.PaymentStatus, ticket.Refund, refunds[ticket.ID])
+		ticket.CanMarkPaidBack = canMarkPaidBack(eventStatus, ticket.Refund, refunds[ticket.ID])
 		return ticket, err
 	})
 }
@@ -357,6 +377,8 @@ func prepareRefund(ctx context.Context, tx pgx.Tx, eventID, ticketID, actorID st
 		text := refundRefusalText[refundAlreadyMade]
 		if summary != nil && summary.Status == "partly_refunded" {
 			text = refundRefusalText[refundPartlyMade]
+		} else if summary != nil && summary.Status == string(refundPaidBack) {
+			text = "This guest was already paid back outside Stripe."
 		} else if summary != nil && summary.Status == string(refundFailed) {
 			text = "Stripe could not return this payment and will not try again. Pay the guest back another way."
 			if summary.Reason != nil && *summary.Reason == refundDisputed {
@@ -375,6 +397,76 @@ func prepareRefund(ctx context.Context, tx pgx.Tx, eventID, ticketID, actorID st
 	return request, auditTx(ctx, tx, actorID, "ticket.refund_requested", "ticket", ticketID, map[string]any{
 		"eventId": eventID, "refundId": request.RefundID, "stripeCheckoutSessionId": request.SessionID,
 		"amountCents": request.AmountCents, "currency": currency, "repeated": repeated,
+	})
+}
+
+// handleTicketPaidBack cancels a ticket whose guest the organizer paid back outside the
+// provider, because the refund failed there for good. It moves no money.
+func (a *App) handleTicketPaidBack(w http.ResponseWriter, r *http.Request) {
+	w.Header().Set("Cache-Control", "private, no-store")
+	if a.db == nil {
+		writeError(w, http.StatusInternalServerError, "database unavailable")
+		return
+	}
+	ctx, eventID, ticketID := r.Context(), r.PathValue("eventID"), r.PathValue("ticketID")
+	var tickets []paidTicketDTO
+	if err := a.runOperatorCommand(r, permFinance, ofEvent(r), func(tx pgx.Tx, actorID string) (err error) {
+		if err := markPaidBack(ctx, tx, eventID, ticketID, actorID); err != nil {
+			return err
+		}
+		tickets, err = loadPaidTickets(ctx, tx, eventID, ticketID)
+		return err
+	}); err != nil || len(tickets) != 1 {
+		writeCommandError(w, err, "could not mark this guest as paid back")
+		return
+	}
+	writeJSON(w, http.StatusOK, tickets[0])
+}
+
+// markPaidBack changes nothing when the guest is already marked.
+func markPaidBack(ctx context.Context, tx pgx.Tx, eventID, ticketID, actorID string) error {
+	if _, err := uuid.Parse(ticketID); err != nil {
+		return refuse(http.StatusNotFound, "ticket not found")
+	}
+	var sessionID string
+	err := tx.QueryRow(ctx, `select coalesce(stripe_checkout_session_id, '') from tickets where id = $1 and event_id = $2`, ticketID, eventID).Scan(&sessionID)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refuse(http.StatusNotFound, "ticket not found")
+	}
+	if err != nil {
+		return err
+	}
+	if sessionID == "" {
+		return refuse(http.StatusConflict, "This ticket has no payment to refund.")
+	}
+	ticket, err := lockPaidTicket(ctx, tx, sessionID)
+	if err != nil {
+		return err
+	}
+	refunds, err := loadTicketRefunds(ctx, tx, ticketID)
+	if err != nil {
+		return err
+	}
+	summary := summarizeRefunds(ticket.AmountCents, refunds)
+	switch {
+	case summary != nil && summary.Status == string(refundPaidBack):
+		return nil
+	case eventStatusIsClosed(ticket.EventStatus):
+		return refuse(http.StatusConflict, "This event has closed, so its tickets no longer change.")
+	case !canMarkPaidBack(ticket.EventStatus, summary, refunds):
+		return refuse(http.StatusConflict, "This is only for a guest whom Stripe could not pay back.")
+	}
+	if _, err := tx.Exec(ctx, `
+		insert into ticket_refunds (ticket_id, requested_by_person_id, amount_cents, status) values ($1, $2, $3, 'paid_back')
+	`, ticketID, actorID, ticket.AmountCents); err != nil {
+		return err
+	}
+	// It is refunded already when the refund failed only after it had succeeded.
+	if _, err := tx.Exec(ctx, `update tickets set payment_status = 'refunded' where id = $1 and payment_status = 'paid'`, ticketID); err != nil {
+		return err
+	}
+	return auditTx(ctx, tx, actorID, "ticket.paid_back_outside", "ticket", ticketID, map[string]any{
+		"eventId": eventID, "stripeCheckoutSessionId": sessionID, "amountCents": ticket.AmountCents, "currency": ticket.Currency,
 	})
 }
 
