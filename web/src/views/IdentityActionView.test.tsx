@@ -7,6 +7,7 @@ import { IdentityActionView } from './IdentityActionView';
 
 const verify = 'POST /api/auth/verify-email';
 const requestRecovery = 'POST /api/auth/recovery/request';
+const requestVerification = 'POST /api/auth/request-verification';
 
 describe('email verification', () => {
   it('waits for a click, sends the token once and leaves its address on success', async () => {
@@ -32,6 +33,28 @@ describe('email verification', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
     expect((await screen.findByRole('alert')).textContent).toBe('This verification link is missing its token.');
     expect(server.sent(verify)).toHaveLength(0);
+    expect(screen.getByRole('button', { name: 'Send me a new link' })).toBeTruthy();
+  });
+
+  it('offers a new link when the old one has expired', async () => {
+    const server = fakeApi({ [verify]: refuse(401, 'invalid or expired verification'), [requestVerification]: { ok: true } });
+    renderAt('/verify-email?token=old', <IdentityActionView action="verify" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('This link has expired or was already used.');
+    expect(screen.queryByRole('button', { name: 'Verify email and sign in' })).toBeNull();
+    await userEvent.type(screen.getByLabelText('Email address'), 'guest@example.test');
+    await userEvent.click(screen.getByRole('button', { name: 'Send me a new link' }));
+    expect((await screen.findByRole('status')).textContent).toMatch(/^If guest@example\.test still needs verifying, .*Email delivery is not confirmed\.$/);
+    expect(server.sent(requestVerification)).toEqual([{ email: 'guest@example.test' }]);
+  });
+
+  it('keeps the link usable when the server is down', async () => {
+    fakeApi({ [verify]: refuse(500, 'could not start transaction') });
+    renderAt('/verify-email?token=good', <IdentityActionView action="verify" />);
+    await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('could not start transaction');
+    expect(screen.getByRole('button', { name: 'Verify email and sign in' })).toBeTruthy();
+    expect(screen.queryByRole('button', { name: 'Send me a new link' })).toBeNull();
   });
 });
 

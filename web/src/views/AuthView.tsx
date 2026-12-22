@@ -2,11 +2,12 @@ import { useEffect, useMemo, useState } from 'react';
 import { Brand } from '../ui/Brand';
 import { TicketStub } from '../ui/TicketStub';
 import type { FormEvent } from 'react';
-import { postJSON } from '../api';
+import { ApiError, postJSON } from '../api';
 import { Button } from '../ui/Button';
 import { Notice } from '../ui/Notice';
 import type { CurrentUserDTO, SignupResultDTO } from '../domain';
 import { safeReturnPath } from '../modules/auth/returnPath';
+import { VerificationLinkRequest } from './VerificationLinkRequest';
 
 type Mode = 'login' | 'signup';
 
@@ -43,6 +44,7 @@ export function AuthView() {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
 
   const nextPath = useMemo(getNextPath, []);
   const title = useMemo(() => (mode === 'signup' ? 'Create account' : 'Sign in'), [mode]);
@@ -62,6 +64,7 @@ export function AuthView() {
     event.preventDefault();
     setError(null);
     setNotice(null);
+    setUnverifiedEmail(null);
 
     const trimmedEmail = email.trim();
     if (!trimmedEmail) {
@@ -86,12 +89,18 @@ export function AuthView() {
       if (mode === 'signup') {
         const result = await postJSON<SignupResultDTO>('/api/auth/signup', body);
         setNotice(`Check ${result.email} for a verification link before signing in.`);
+        setUnverifiedEmail(result.email);
         return;
       }
       await postJSON<CurrentUserDTO>('/api/auth/login', body);
       // The site root redirects to public discovery, so a plain sign-in goes to the workspace.
       goToNext(nextPath === '/' ? '/workspace' : nextPath);
     } catch (caught) {
+      if (caught instanceof ApiError && caught.message === 'email verification required') {
+        setUnverifiedEmail(trimmedEmail);
+        setError('Verify your email before signing in. Use the link we sent you, or ask for a new one.');
+        return;
+      }
       setError(caught instanceof Error ? caught.message : 'Unable to continue');
     } finally {
       setLoading(false);
@@ -195,6 +204,7 @@ export function AuthView() {
               </Button>
               {mode === 'login' ? <a className="block text-center text-sm text-fg-primary underline underline-offset-4" href="/recover">Forgot your password?</a> : null}
             </form>
+            {unverifiedEmail ? <VerificationLinkRequest key={unverifiedEmail} email={unverifiedEmail} /> : null}
           </div>
         </div>
       </section>

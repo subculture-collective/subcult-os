@@ -5,8 +5,10 @@ import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthContext';
+import { unverifiedEmailError } from '@/modules/auth/recoveryModel';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { VerificationLinkRequest } from '@/ui/VerificationLinkRequest';
 
 type Mode = 'login' | 'signup';
 
@@ -24,6 +26,7 @@ export default function LoginScreen() {
   const [notice, setNotice] = useState<string | null>(
     params.notice === 'recovered' ? 'Password updated. Every session was signed out; sign in with the new password.' : null,
   );
+  const [unverifiedEmail, setUnverifiedEmail] = useState<string | null>(null);
   const { signIn, signUp, loading } = useAuth();
 
   async function submit() {
@@ -31,6 +34,7 @@ export default function LoginScreen() {
     const trimmedDisplayName = displayName.trim();
     setError(null);
     setNotice(null);
+    setUnverifiedEmail(null);
 
     if (!trimmedEmail || !trimmedEmail.includes('@')) {
       setError('Enter a valid email address.');
@@ -45,12 +49,18 @@ export default function LoginScreen() {
       if (mode === 'signup') {
         const result = await signUp(trimmedEmail, password, trimmedDisplayName || undefined);
         setNotice(`Check ${result.email} for a verification link before signing in.`);
+        setUnverifiedEmail(result.email);
         return;
       } else {
         await signIn(trimmedEmail, password);
       }
       router.replace(next as never);
     } catch (caught) {
+      if (caught instanceof Error && caught.message === unverifiedEmailError) {
+        setUnverifiedEmail(trimmedEmail);
+        setError('Verify your email before signing in. Use the link we sent you, or ask for a new one.');
+        return;
+      }
       setError(caught instanceof Error ? caught.message : 'Unable to continue');
     }
   }
@@ -95,6 +105,7 @@ export default function LoginScreen() {
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <PrimaryButton busy={loading} onPress={submit} style={styles.button} label={loading ? 'Working…' : mode === 'signup' ? 'Create account' : 'Sign in'} />
+        {unverifiedEmail ? <VerificationLinkRequest key={unverifiedEmail} email={unverifiedEmail} /> : null}
         {mode === 'login' ? (
           <Pressable onPress={() => router.push('/recover-password')}>
             <Text style={styles.link}>Forgot password?</Text>
