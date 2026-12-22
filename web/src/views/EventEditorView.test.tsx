@@ -14,10 +14,11 @@ async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<stri
   return server;
 }
 
-/** The section of the page that contains this heading or label. */
+/** The section of the page that contains this heading or label, once it has loaded. */
 async function panel(label: string) {
   const section = (await screen.findByText(label)).closest('section');
   if (!section) throw new Error(`${label} is not in a section`);
+  await waitFor(() => expect(section.textContent).not.toContain('Loading'));
   return section;
 }
 

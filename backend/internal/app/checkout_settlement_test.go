@@ -47,7 +47,7 @@ func TestStripeEndCheckoutSession(t *testing.T) {
 			}
 			_, _ = fmt.Fprintf(w, `{"id":"cs_1","object":"checkout.session","status":%q,"amount_total":1500,"currency":"usd"}`, status)
 		})
-		outcome, err := provider.EndCheckoutSession(t.Context(), "cs_1")
+		outcome, err := provider.EndCheckoutSession(t.Context(), "", "cs_1")
 		if (err != nil) != want.fails || outcome.Paid != want.paid || (err == nil && outcome.Session.ID != "cs_1") {
 			t.Errorf("%s: outcome=%+v err=%v", status, outcome, err)
 		}
@@ -74,9 +74,56 @@ func TestStripeCheckoutForPayment(t *testing.T) {
 			}
 			_, _ = fmt.Fprint(w, want.reply)
 		})
-		checkout, err := provider.CheckoutForPayment(t.Context(), "pi_1")
+		checkout, err := provider.CheckoutForPayment(t.Context(), "", "pi_1")
 		if (err != nil) != want.fails || checkout != want.checkout {
 			t.Errorf("%s: checkout=%q err=%v", name, checkout, err)
+		}
+	}
+}
+
+func TestStripeCheckoutsUseTheRightAccount(t *testing.T) {
+	calls := map[string]func(*stripePaymentProvider, string) error{
+		"create": func(p *stripePaymentProvider, account string) error {
+			_, err := p.CreateCheckoutSession(t.Context(), checkoutSessionRequest{AccountID: account, TicketID: "t", EventID: "e", CheckoutAttemptID: "a", ProviderIdempotencyKey: "key", EventTitle: "Show", AmountCents: 1500, Currency: "usd", SuccessURL: "https://x.test/s", CancelURL: "https://x.test/c"})
+			return err
+		},
+		"end": func(p *stripePaymentProvider, account string) error {
+			_, err := p.EndCheckoutSession(t.Context(), account, "cs_1")
+			return err
+		},
+		"find": func(p *stripePaymentProvider, account string) error {
+			_, err := p.CheckoutForPayment(t.Context(), account, "pi_1")
+			return err
+		},
+	}
+	for name, call := range calls {
+		for _, account := range []string{"", "acct_1"} {
+			var asked int
+			status, reply := http.StatusBadRequest, `{"error":{"type":"invalid_request_error"}}`
+			provider := stripeProviderFor(t, func(w http.ResponseWriter, r *http.Request) {
+				asked++
+				if got := r.Header.Get("Stripe-Account"); got != account {
+					t.Errorf("%s on %q was sent for account %q", name, account, got)
+				}
+				w.WriteHeader(status)
+				_, _ = fmt.Fprint(w, reply)
+			})
+			if err := call(provider, account); err == nil || errors.Is(err, errAccountGone) {
+				t.Errorf("%s on %q: refused = %v", name, account, err)
+			}
+			if want := map[string]int{"create": 1, "end": 2, "find": 1}[name]; asked != want {
+				t.Errorf("%s asked %d times, want %d", name, asked, want)
+			}
+
+			// Stripe says this about an account that is closed or disconnected. A key
+			// without the right permission also answers 403, for another reason.
+			status = http.StatusForbidden
+			for code, gone := range map[string]bool{"account_invalid": account != "" && name != "find", "more_permissions_required": false} {
+				reply = fmt.Sprintf(`{"error":{"type":"invalid_request_error","code":%q}}`, code)
+				if err := call(provider, account); err == nil || errors.Is(err, errAccountGone) != gone {
+					t.Errorf("%s on %q, %s: %v", name, account, code, err)
+				}
+			}
 		}
 	}
 }

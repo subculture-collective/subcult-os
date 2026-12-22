@@ -1,13 +1,50 @@
 # Organizers' Stripe accounts
 
 A workspace owner can connect the organizer's own Stripe account from the workspace
-page (#224). [ADR 0009](../adr/0009-organizers-own-stripe-accounts.md) explains the
-choice. Ticket sales do not use the connected account yet; that is #225. Until then
-every sale still goes to the platform's account.
+page (#224). Once that account can take card payments, the workspace's paid tickets
+are charged on it (#225). [ADR 0009](../adr/0009-organizers-own-stripe-accounts.md)
+explains the choice.
 
 Connecting is off unless `STRIPE_CONNECT_WEBHOOK_SECRET` is set. Without that secret
 the application would not hear about an organizer's account, so the panel is hidden
 and setup answers 503.
+
+## Where a ticket is charged
+
+| Workspace | New paid tickets |
+| --- | --- |
+| Its own account is `ready` | Charged on that account |
+| It had a ready account and has none now | Not sold |
+| Listed in `PAID_TICKET_WORKSPACE_IDS`, never had a ready account | Charged on the platform's account |
+| Neither | Not sold |
+
+A workspace that has moved to its own account never goes back to the platform's by
+itself, because the money would then reach someone the organizer does not expect;
+`workspaces.sells_on_own_account` records the move.
+"Not sold" means that a price cannot be set or changed, an event with a price cannot
+be published, and a guest who tries to buy is told that tickets are not on sale right
+now. Tickets already sold stay valid.
+
+Each checkout keeps the account it was started on in
+`payment_checkout_attempts.provider_account_id`; null is the platform's. Payments,
+refunds and the end of the hold are matched against that account, whatever the
+workspace connects next.
+
+The guest pays on Stripe's page and the organizer is the seller. The organizer can see
+the guest's payment details in their own Stripe Dashboard. We send Stripe the event's
+title, the price and our own IDs.
+
+Refunds are made in the Stripe Dashboard of the account that took the payment. A full
+refund before the event closes also cancels the ticket; see the rules in
+[stripe-local-testing.md](../runbooks/stripe-local-testing.md#rules).
+
+Once an account is disconnected, Stripe no longer tells us anything about it:
+
+- Tickets already paid stay valid. A refund made in that account afterwards does not
+  cancel the ticket here.
+- A ticket whose guest was still at checkout is released when its hold ends. The
+  event's payment problems list it as `account_disconnected`, because the guest may
+  have paid.
 
 ## Setting up
 
@@ -60,19 +97,35 @@ key's permissions. The next successful check corrects the state.
 | `POST /api/stripe/connect/webhook` | Stripe, signed with `STRIPE_CONNECT_WEBHOOK_SECRET` |
 
 The webhook accepts only a notice that names a connected account. It acts on
-`account.updated` and `account.application.deauthorized`, and answers 200 to anything
-else without storing it. It ignores accounts it does not know, and notices from the
-other mode: a live endpoint also receives organizers' test notices. A notice only
-prompts a check; its content is not used. If Stripe cannot be asked, the webhook
-answers 500 so that Stripe sends the notice again.
+these notices and answers 200 to anything else without storing it:
+
+- `account.updated` and `account.application.deauthorized` prompt a check of the
+  account. Their content is not used.
+- `checkout.session.completed` and `checkout.session.expired` count only when we
+  started that checkout, for that ticket, on the account that sent the notice.
+  Organizers can put any metadata on checkouts in their own account, so the metadata
+  alone proves nothing.
+- `charge.refunded` and `charge.dispute.created` are matched by asking Stripe which
+  checkout on that account took the payment.
+
+It ignores accounts it does not know, and notices from the other mode: a live endpoint
+also receives organizers' test notices. If Stripe cannot be asked, the webhook answers
+500 so that Stripe sends the notice again. The platform's endpoint ignores notices
+about connected accounts.
 
 ## Configuration
 
 In Stripe, under Connect, add an endpoint at
 `<PUBLIC_WEB_URL>/api/stripe/connect/webhook` that listens to events on **connected
-accounts**, with `account.updated` and `account.application.deauthorized`. Put its
+accounts**, with these six events: `account.updated`,
+`account.application.deauthorized`, `checkout.session.completed`,
+`checkout.session.expired`, `charge.refunded` and `charge.dispute.created`. Put its
 signing secret in `STRIPE_CONNECT_WEBHOOK_SECRET`. It is a different secret from
 `STRIPE_WEBHOOK_SECRET`, and neither endpoint accepts the other's notices. The secret
-key must be allowed to create and read connected accounts and account links.
+key must be allowed to create and read connected accounts and account links, and to
+write Checkout Sessions on them.
+
+If a workspace is listed in `PAID_TICKET_WORKSPACE_IDS`, take it off the list once its
+own account sells.
 
 Tests use a fake provider and a fake Stripe server. They never call Stripe.

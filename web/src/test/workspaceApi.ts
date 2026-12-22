@@ -12,7 +12,7 @@ export const archiveSummary: WorkspaceArchiveSummaryDTO = {
 };
 
 /** A server that cannot connect Stripe accounts, as most are. */
-export const noPaymentAccount: PaymentAccountDTO = { available: false, status: 'none', accountId: null, country: null, checkedAt: null, countryFixed: false };
+export const noPaymentAccount: PaymentAccountDTO = { available: false, status: 'none', accountId: null, country: null, checkedAt: null, countryFixed: false, salesStopped: false };
 
 export function user(role: WorkspaceRole): CurrentUserDTO {
   return {

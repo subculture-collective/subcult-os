@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"encoding/json"
 	"errors"
 	"log"
 	"net/http"
@@ -63,6 +64,9 @@ type paymentAccountDTO struct {
 	// CountryFixed is true once the account has been ready: from then on it can
 	// only be replaced after it is disconnected.
 	CountryFixed bool `json:"countryFixed"`
+	// SalesStopped is true when the workspace sold on an account of its own and has
+	// none now that can take payments.
+	SalesStopped bool `json:"salesStopped"`
 }
 
 type paymentAccountSetupRequest struct {
@@ -82,6 +86,22 @@ type paymentAccountRow struct {
 	Status         paymentAccountStatus
 	CheckedAt      *time.Time
 	FirstReadyAt   *time.Time
+}
+
+// canSell reports whether new tickets can be charged on the account.
+func (row *paymentAccountRow) canSell() bool {
+	return row != nil && row.AccountID != "" && row.Status == accountReady
+}
+
+// wasReady reports whether the account has ever been able to take payments.
+func (row *paymentAccountRow) wasReady() bool { return row != nil && row.FirstReadyAt != nil }
+
+// sellsOnOwnAccount reports whether the workspace has ever had an account of its
+// own that could take payments. It stays true when that account is replaced.
+func sellsOnOwnAccount(ctx context.Context, q queryRower, workspaceID string) (bool, error) {
+	var own bool
+	err := q.QueryRow(ctx, `select sells_on_own_account from workspaces where id = $1`, workspaceID).Scan(&own)
+	return own, err
 }
 
 var countryPattern = regexp.MustCompile(`^[A-Z]{2}$`)
@@ -111,13 +131,13 @@ func loadPaymentAccount(ctx context.Context, q queryRower, workspaceID string, l
 	return &row, nil
 }
 
-func (a *App) paymentAccountDTO(row *paymentAccountRow) paymentAccountDTO {
-	dto := paymentAccountDTO{Available: a.canConnectPaymentAccounts(), Status: "none"}
+func (a *App) paymentAccountDTO(row *paymentAccountRow, ownAccount bool) paymentAccountDTO {
+	dto := paymentAccountDTO{Available: a.canConnectPaymentAccounts(), Status: "none", SalesStopped: ownAccount && !row.canSell()}
 	if row == nil {
 		return dto
 	}
 	dto.Country = &row.Country
-	dto.CountryFixed = row.FirstReadyAt != nil && row.Status != accountDisconnected
+	dto.CountryFixed = row.wasReady() && row.Status != accountDisconnected
 	if row.AccountID == "" {
 		return dto
 	}
@@ -162,11 +182,15 @@ func (a *App) writePaymentAccount(w http.ResponseWriter, r *http.Request, ask bo
 		}
 		row, err = loadPaymentAccount(r.Context(), a.db, workspaceID, false)
 	}
+	var ownAccount bool
+	if err == nil {
+		ownAccount, err = sellsOnOwnAccount(r.Context(), a.db, workspaceID)
+	}
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load the Stripe account")
 		return
 	}
-	writeJSON(w, http.StatusOK, a.paymentAccountDTO(row))
+	writeJSON(w, http.StatusOK, a.paymentAccountDTO(row, ownAccount))
 }
 
 // handleSetUpPaymentAccount opens the workspace's account if it has none, and
@@ -248,7 +272,7 @@ func preparePaymentAccount(ctx context.Context, tx pgx.Tx, workspaceID, actorID,
 		return nil, err
 	}
 	wrongCountry := row != nil && country != "" && country != row.Country
-	if row != nil && row.Status != accountDisconnected && (!wrongCountry || row.FirstReadyAt != nil) {
+	if row != nil && row.Status != accountDisconnected && (!wrongCountry || row.wasReady()) {
 		return row, nil
 	}
 	if country == "" {
@@ -315,6 +339,15 @@ func (a *App) checkPaymentAccount(ctx context.Context, accountID string) error {
 		return err
 	}
 	return pgx.BeginFunc(ctx, a.db, func(tx pgx.Tx) error {
+		if status == accountReady {
+			// Before the account's row, in the same order as preparePaymentAccount.
+			if _, err := tx.Exec(ctx, `
+				update workspaces set sells_on_own_account = true
+				where id = (select workspace_id from workspace_payment_accounts where provider_account_id = $1) and not sells_on_own_account
+			`, accountID); err != nil {
+				return err
+			}
+		}
 		var workspaceID string
 		var before paymentAccountStatus
 		err := tx.QueryRow(ctx, `
@@ -371,15 +404,51 @@ func (a *App) handleConnectedAccountWebhook(w http.ResponseWriter, r *http.Reque
 func (a *App) processConnectedAccountNotice(ctx context.Context, event stripe.Event) error {
 	switch event.Type {
 	case stripe.EventTypeAccountUpdated, stripe.EventTypeAccountApplicationDeauthorized:
+		var known bool
+		if err := a.db.QueryRow(ctx, `select exists (select 1 from workspace_payment_accounts where provider_account_id = $1)`, event.Account).Scan(&known); err != nil || !known {
+			return err
+		}
+		if a.payments == nil {
+			return errors.New("payment provider unavailable")
+		}
+		return a.checkPaymentAccount(ctx, event.Account)
+	case stripe.EventTypeCheckoutSessionCompleted, stripe.EventTypeCheckoutSessionExpired:
+		if ours, err := a.startedCheckout(ctx, event); err != nil || !ours {
+			return err
+		}
+		return a.processStripeWebhookEvent(ctx, event)
+	case stripe.EventTypeChargeRefunded, stripe.EventTypeChargeDisputeCreated:
+		var known bool
+		if err := a.db.QueryRow(ctx, `select exists (select 1 from payment_checkout_attempts where provider_account_id = $1)`, event.Account).Scan(&known); err != nil || !known {
+			return err
+		}
+		return a.processStripeWebhookEvent(ctx, event)
 	default:
 		return nil
 	}
-	var known bool
-	if err := a.db.QueryRow(ctx, `select exists (select 1 from workspace_payment_accounts where provider_account_id = $1)`, event.Account).Scan(&known); err != nil || !known {
-		return err
+}
+
+// startedCheckout reports whether this app started the checkout that a notice is
+// about, for that ticket and on the account the notice came from. Organizers can
+// create checkouts in their own accounts with any metadata they like, so without
+// this a notice could name another workspace's ticket.
+func (a *App) startedCheckout(ctx context.Context, event stripe.Event) (bool, error) {
+	var session stripe.CheckoutSession
+	if err := json.Unmarshal(event.Data.Raw, &session); err != nil {
+		return false, err
 	}
-	if a.payments == nil {
-		return errors.New("payment provider unavailable")
+	attemptID, attemptErr := uuid.Parse(strings.TrimSpace(session.Metadata["checkout_attempt_id"]))
+	ticketID, ticketErr := uuid.Parse(strings.TrimSpace(session.Metadata["ticket_id"]))
+	if attemptErr != nil || ticketErr != nil {
+		return false, nil
 	}
-	return a.checkPaymentAccount(ctx, event.Account)
+	var started bool
+	err := a.db.QueryRow(ctx, `
+		select exists (
+			select 1 from payment_checkout_attempts
+			where id = $1 and ticket_id = $2 and provider_account_id = $3
+			  and (provider_session_id is null or provider_session_id = $4)
+		)
+	`, attemptID, ticketID, event.Account, session.ID).Scan(&started)
+	return started, err
 }

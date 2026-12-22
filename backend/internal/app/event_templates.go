@@ -523,7 +523,7 @@ func (a *App) handleApplyEventTemplate(w http.ResponseWriter, r *http.Request) {
 		next.PricingMode = template.PricingMode
 		next.TicketPriceCents = template.TicketPriceCents
 		next.TicketCurrency = template.TicketCurrency
-		return a.checkPricingChange(event.eventRow, *next)
+		return a.checkPricingChange(r.Context(), tx, event.eventRow, *next)
 	})
 	if err != nil {
 		writeCommandError(w, err, "could not update event")

@@ -46,15 +46,17 @@ To sell paid tickets, production must also set:
 - `STRIPE_WEBHOOK_SECRET` for an endpoint at `<PUBLIC_WEB_URL>/api/stripe/webhook` with the events
   `checkout.session.completed`, `checkout.session.expired`, `charge.refunded` and
   `charge.dispute.created`. Any API version works
-- `PAID_TICKET_WORKSPACE_IDS` with the workspaces that may sell. Every sale goes to the one
-  Stripe account, so while the list is empty no workspace can price, publish or sell a paid event
+- `PAID_TICKET_WORKSPACE_IDS` with the workspaces that may sell on this Stripe account. A workspace
+  that is not listed can sell only on an account of its own, below
 
 To let workspace owners connect their own Stripe account, also set:
 
 - `STRIPE_CONNECT_WEBHOOK_SECRET` for a second endpoint, on connected accounts, at
-  `<PUBLIC_WEB_URL>/api/stripe/connect/webhook` with the events `account.updated` and
-  `account.application.deauthorized`. A restricted `STRIPE_SECRET_KEY` must then also be allowed
-  to create and read connected accounts and account links. Live mode waits for the decisions in
+  `<PUBLIC_WEB_URL>/api/stripe/connect/webhook` with the events `account.updated`,
+  `account.application.deauthorized`, `checkout.session.completed`, `checkout.session.expired`,
+  `charge.refunded` and `charge.dispute.created`. Any workspace can then connect an account and sell
+  on it. A restricted `STRIPE_SECRET_KEY` must also be allowed to create and read connected accounts
+  and account links, and to write Checkout Sessions on them. Live mode waits for the decisions in
   [ADR 0009](../adr/0009-organizers-own-stripe-accounts.md)
 
 When AT OAuth is enabled, production must also set:

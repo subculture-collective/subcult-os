@@ -135,10 +135,10 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 func openCheckoutAttempt(ctx context.Context, tx pgx.Tx, request checkoutSessionRequest, purchaseIntentKey string) (checkoutSessionRequest, error) {
 	request.ExpiresAt = time.Now().Add(checkoutHoldLifetime).UTC().Truncate(time.Second)
 	if err := tx.QueryRow(ctx, `
-		insert into payment_checkout_attempts (ticket_id, provider, provider_idempotency_key, purchase_intent_key, hold_expires_at)
-		values ($1, 'stripe', 'checkout-attempt-' || gen_random_uuid()::text, $2, $3)
+		insert into payment_checkout_attempts (ticket_id, provider, provider_idempotency_key, purchase_intent_key, hold_expires_at, provider_account_id)
+		values ($1, 'stripe', 'checkout-attempt-' || gen_random_uuid()::text, $2, $3, nullif($4, ''))
 		returning id, provider_idempotency_key
-	`, request.TicketID, purchaseIntentKey, request.ExpiresAt).Scan(&request.CheckoutAttemptID, &request.ProviderIdempotencyKey); err != nil {
+	`, request.TicketID, purchaseIntentKey, request.ExpiresAt, request.AccountID).Scan(&request.CheckoutAttemptID, &request.ProviderIdempotencyKey); err != nil {
 		return checkoutSessionRequest{}, err
 	}
 	sent, err := json.Marshal(request)

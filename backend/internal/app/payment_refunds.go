@@ -58,7 +58,7 @@ func (a *App) readPaymentChange(ctx context.Context, event stripe.Event) (paymen
 	if a.payments == nil {
 		return change, errors.New("payment provider unavailable")
 	}
-	checkoutID, err := a.payments.CheckoutForPayment(ctx, payment.ID)
+	checkoutID, err := a.payments.CheckoutForPayment(ctx, event.Account, payment.ID)
 	change.checkoutID = strings.TrimSpace(checkoutID)
 	return change, err
 }

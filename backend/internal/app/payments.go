@@ -18,6 +18,8 @@ import (
 )
 
 type checkoutSessionRequest struct {
+	// AccountID is the organizer's account to charge on, or "" for the platform's.
+	AccountID              string
 	TicketID               string
 	EventID                string
 	CheckoutAttemptID      string
@@ -35,14 +37,17 @@ type checkoutSessionResponse struct {
 	URL string
 }
 
+// paymentProvider takes payments on the platform's account, or on an organizer's
+// when it is given that account's ID. It answers errAccountGone when it may no
+// longer use the organizer's.
 type paymentProvider interface {
 	CreateCheckoutSession(ctx context.Context, req checkoutSessionRequest) (checkoutSessionResponse, error)
 	// EndCheckoutSession stops a checkout from being paid and says whether it
-	// already was.
-	EndCheckoutSession(ctx context.Context, sessionID string) (checkoutOutcome, error)
-	// CheckoutForPayment names the checkout that took a payment, or returns ""
-	// when no checkout did.
-	CheckoutForPayment(ctx context.Context, paymentID string) (string, error)
+	// already was. accountID is where the checkout was made.
+	EndCheckoutSession(ctx context.Context, accountID, sessionID string) (checkoutOutcome, error)
+	// CheckoutForPayment names the checkout that took a payment on an account, or
+	// returns "" when no checkout did.
+	CheckoutForPayment(ctx context.Context, accountID, paymentID string) (string, error)
 	// CreateAccount opens an account for an organizer and returns its ID.
 	CreateAccount(ctx context.Context, req paymentAccountRequest) (string, error)
 	// AccountSetupURL returns a page where the organizer enters their details. It
@@ -115,6 +120,7 @@ func (p *stripePaymentProvider) CreateCheckoutSession(ctx context.Context, req c
 		params.ExpiresAt = stripe.Int64(req.ExpiresAt.Unix())
 	}
 	params.SetIdempotencyKey(req.ProviderIdempotencyKey)
+	onAccount(&params.Params, req.AccountID)
 
 	session, err := p.client.V1CheckoutSessions.Create(ctx, params)
 	if err != nil {
@@ -124,21 +130,25 @@ func (p *stripePaymentProvider) CreateCheckoutSession(ctx context.Context, req c
 		if errors.As(err, &refused) && refused.HTTPStatusCode == http.StatusBadRequest && refused.Type == stripe.ErrorTypeInvalidRequest && refused.Param == "expires_at" {
 			return checkoutSessionResponse{}, errCheckoutNeverCreated
 		}
-		return checkoutSessionResponse{}, err
+		return checkoutSessionResponse{}, stripeChargeError(req.AccountID, err)
 	}
 	return checkoutSessionResponse{ID: session.ID, URL: session.URL}, nil
 }
 
-func (p *stripePaymentProvider) EndCheckoutSession(ctx context.Context, sessionID string) (checkoutOutcome, error) {
+func (p *stripePaymentProvider) EndCheckoutSession(ctx context.Context, accountID, sessionID string) (checkoutOutcome, error) {
 	if p == nil || p.client == nil {
 		return checkoutOutcome{}, fmt.Errorf("stripe provider unavailable")
 	}
-	session, err := p.client.V1CheckoutSessions.Expire(ctx, sessionID, &stripe.CheckoutSessionExpireParams{})
+	expire := &stripe.CheckoutSessionExpireParams{}
+	onAccount(&expire.Params, accountID)
+	session, err := p.client.V1CheckoutSessions.Expire(ctx, sessionID, expire)
 	if err != nil {
 		// Stripe refuses to expire a checkout that is already over.
-		session, err = p.client.V1CheckoutSessions.Retrieve(ctx, sessionID, nil)
+		retrieve := &stripe.CheckoutSessionRetrieveParams{}
+		onAccount(&retrieve.Params, accountID)
+		session, err = p.client.V1CheckoutSessions.Retrieve(ctx, sessionID, retrieve)
 		if err != nil {
-			return checkoutOutcome{}, err
+			return checkoutOutcome{}, stripeChargeError(accountID, err)
 		}
 	}
 	switch session.Status {
@@ -151,11 +161,15 @@ func (p *stripePaymentProvider) EndCheckoutSession(ctx context.Context, sessionI
 	}
 }
 
-func (p *stripePaymentProvider) CheckoutForPayment(ctx context.Context, paymentID string) (string, error) {
+func (p *stripePaymentProvider) CheckoutForPayment(ctx context.Context, accountID, paymentID string) (string, error) {
 	if p == nil || p.client == nil {
 		return "", fmt.Errorf("stripe provider unavailable")
 	}
-	for session, err := range p.client.V1CheckoutSessions.List(ctx, &stripe.CheckoutSessionListParams{PaymentIntent: stripe.String(paymentID)}).All(ctx) {
+	params := &stripe.CheckoutSessionListParams{PaymentIntent: stripe.String(paymentID)}
+	if accountID != "" {
+		params.SetStripeAccount(accountID)
+	}
+	for session, err := range p.client.V1CheckoutSessions.List(ctx, params).All(ctx) {
 		if err != nil {
 			return "", err
 		}
@@ -167,6 +181,11 @@ func (p *stripePaymentProvider) CheckoutForPayment(ctx context.Context, paymentI
 func (a *App) handleStripeWebhook(w http.ResponseWriter, r *http.Request) {
 	event, ok := a.readStripeNotice(w, r, a.config.StripeWebhookSecret)
 	if !ok {
+		return
+	}
+	// Organizers' accounts have their own endpoint and signing secret.
+	if event.Account != "" {
+		w.WriteHeader(http.StatusOK)
 		return
 	}
 	if err := a.processStripeWebhookEvent(r.Context(), event); err != nil {
@@ -211,6 +230,8 @@ func (a *App) readStripeNotice(w http.ResponseWriter, r *http.Request, secret st
 	return event, true
 }
 
+// processStripeWebhookEvent applies a notice once. event.Account says which
+// account it is about: "" is the platform's.
 func (a *App) processStripeWebhookEvent(ctx context.Context, event stripe.Event) error {
 	// A refund or dispute names the payment, not the checkout. Stripe is asked
 	// which checkout took it before any row is locked.
@@ -330,18 +351,18 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 		return problem("currency_mismatch", "")
 	}
 	if attemptID != "" {
-		var storedTicketID, provider, storedSession, status string
+		var storedTicketID, provider, storedSession, status, storedAccount string
 		err = tx.QueryRow(ctx, `
-			select ticket_id, provider, coalesce(provider_session_id, ''), status
+			select ticket_id, provider, coalesce(provider_session_id, ''), status, coalesce(provider_account_id, '')
 			from payment_checkout_attempts where id = $1 for update
-		`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status)
+		`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status, &storedAccount)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return problem("unknown_attempt", "")
 			}
 			return err
 		}
-		if storedTicketID != ticket.ID || provider != "stripe" || (storedSession != "" && storedSession != session.ID) || (status != "ready" && status != "unknown" && status != "creating" && status != "fulfilled" && status != "expired") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
+		if storedTicketID != ticket.ID || provider != "stripe" || storedAccount != event.Account || (storedSession != "" && storedSession != session.ID) || (status != "ready" && status != "unknown" && status != "creating" && status != "fulfilled" && status != "expired") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
 			return problem("attempt_mismatch", attemptID)
 		}
 		if storedSession == "" && ticket.PaymentStatus == "cancelled" {
@@ -481,15 +502,15 @@ func (a *App) expireCheckoutSession(ctx context.Context, tx pgx.Tx, event stripe
 			return problem("missing_attempt", "")
 		}
 	} else {
-		var storedTicketID, provider, storedSession, status string
-		err = tx.QueryRow(ctx, `select ticket_id, provider, coalesce(provider_session_id, ''), status from payment_checkout_attempts where id = $1 for update`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status)
+		var storedTicketID, provider, storedSession, status, storedAccount string
+		err = tx.QueryRow(ctx, `select ticket_id, provider, coalesce(provider_session_id, ''), status, coalesce(provider_account_id, '') from payment_checkout_attempts where id = $1 for update`, attemptID).Scan(&storedTicketID, &provider, &storedSession, &status, &storedAccount)
 		if err != nil {
 			if errors.Is(err, pgx.ErrNoRows) {
 				return problem("unknown_attempt", "")
 			}
 			return err
 		}
-		if storedTicketID != ticket.ID || provider != "stripe" || (storedSession != "" && storedSession != session.ID) || (status != "creating" && status != "unknown" && status != "ready" && status != "expired" && status != "fulfilled") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
+		if storedTicketID != ticket.ID || provider != "stripe" || storedAccount != event.Account || (storedSession != "" && storedSession != session.ID) || (status != "creating" && status != "unknown" && status != "ready" && status != "expired" && status != "fulfilled") || strings.TrimSpace(session.Metadata["event_id"]) != ticket.EventID {
 			return problem("attempt_mismatch", attemptID)
 		}
 	}

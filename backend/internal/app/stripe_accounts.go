@@ -109,6 +109,23 @@ func stripeAccountError(err error) error {
 	}
 }
 
+// stripeChargeError does the same for a checkout on accountID. Stripe names the
+// reason here, so a key without the right permission is not mistaken for it.
+func stripeChargeError(accountID string, err error) error {
+	var refused *stripe.Error
+	if accountID != "" && errors.As(err, &refused) && refused.Code == stripe.ErrorCodeAccountInvalid {
+		return errAccountGone
+	}
+	return err
+}
+
+// onAccount makes a request on an organizer's account instead of the platform's.
+func onAccount(params *stripe.Params, accountID string) {
+	if accountID != "" {
+		params.SetStripeAccount(accountID)
+	}
+}
+
 // stripeErrorStatus returns the HTTP status of Stripe's answer, or 0 when there
 // was none. Stripe's newer endpoints report errors with a type of their own.
 func stripeErrorStatus(err error) int {

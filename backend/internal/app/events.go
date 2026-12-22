@@ -199,8 +199,8 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
 		}
-		if !a.config.maySellPaidTickets(workspaceID) {
-			writeError(w, http.StatusConflict, paidTicketsOff)
+		if _, err := a.paidTicketAccount(r.Context(), a.db, workspaceID); err != nil {
+			writeCommandError(w, err, "could not check the workspace's payments")
 			return
 		}
 	}
@@ -355,7 +355,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		if err := applyEventUpdate(next, req); err != nil {
 			return err
 		}
-		return a.checkPricingChange(before, *next)
+		return a.checkPricingChange(r.Context(), tx, before, *next)
 	})
 	if err != nil {
 		writeCommandError(w, err, "could not update event")
@@ -492,9 +492,11 @@ func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	if event.PricingMode != "free" && !a.config.maySellPaidTickets(event.WorkspaceID) {
-		writeError(w, http.StatusConflict, paidTicketsOff)
-		return
+	if event.PricingMode != "free" {
+		if _, err := a.paidTicketAccount(r.Context(), tx, event.WorkspaceID); err != nil {
+			writeCommandError(w, err, "could not check the workspace's payments")
+			return
+		}
 	}
 	if err := event.publish(r.Context()); err != nil {
 		writeCommandError(w, err, "could not publish event")

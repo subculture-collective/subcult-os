@@ -8,8 +8,8 @@ This extends [ADR 0002](0002-stripe-payment-provider.md).
 
 ## Context
 
-Every ticket sale so far goes to the one Stripe account in `STRIPE_SECRET_KEY`.
-The platform's owner would hold every organizer's money, pay it out by hand,
+Until #225 every ticket sale went to the one Stripe account in `STRIPE_SECRET_KEY`.
+The platform's owner held every organizer's money, had to pay it out by hand,
 answer for each dispute and make every refund. `PAID_TICKET_WORKSPACE_IDS` keeps
 that to workspaces the owner has agreed to sell for.
 
@@ -23,7 +23,7 @@ A workspace connects one Stripe account through Stripe Connect:
 - The organizer has a **full Stripe account**, with their own sign-in, Dashboard,
   payouts and disputes. Stripe collects their identity and bank details on its own
   pages.
-- Sales will be **direct charges**: the payment is made on the organizer's account,
+- Sales are **direct charges** (#225): the payment is made on the organizer's account,
   and the organizer is the seller on the guest's bank statement and receipt.
 - **Stripe takes its fees from the organizer** and covers a balance the organizer
   cannot repay. The platform does neither.
@@ -60,9 +60,11 @@ the content of a notice, never does.
   is opened. A different choice later means every organizer connects again.
 - Stripe keeps its processing fee when a payment is refunded, so a refund costs the
   organizer that fee.
-- Direct charges need each request to name the connected account. The platform's
-  account and organizers' accounts will exist side by side until listed workspaces
-  have connected their own (#225).
+- Direct charges need each request to name the connected account, so every checkout
+  records which one it used. The platform's account and organizers' accounts exist
+  side by side until listed workspaces have connected their own.
+- Once a workspace has had a ready account of its own, its sales never go back to the
+  platform's. If the account stops working, sales stop.
 - Stripe signs notices about connected accounts with a different secret, so they have
   their own endpoint.
 

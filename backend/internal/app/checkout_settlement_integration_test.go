@@ -16,6 +16,10 @@ type settlingProvider struct {
 	sessions                         map[string]checkoutSessionRequest
 	t                                *testing.T
 	ended                            int
+	// accounts holds the organizers' accounts it may use, by ID.
+	accounts map[string]paymentAccountStatus
+	// metadata replaces what this app put on the checkouts.
+	metadata map[string]string
 }
 
 func (p *settlingProvider) id(request checkoutSessionRequest) string {
@@ -25,6 +29,9 @@ func (p *settlingProvider) id(request checkoutSessionRequest) string {
 func (p *settlingProvider) CreateCheckoutSession(_ context.Context, request checkoutSessionRequest) (checkoutSessionResponse, error) {
 	if p.outage {
 		return checkoutSessionResponse{}, errors.New("outage")
+	}
+	if request.AccountID != "" && p.accounts[request.AccountID] == "" {
+		return checkoutSessionResponse{}, errAccountGone
 	}
 	earlier, repeated := p.sessions[request.ProviderIdempotencyKey]
 	if repeated && earlier != request {
@@ -42,23 +49,42 @@ func (p *settlingProvider) CreateCheckoutSession(_ context.Context, request chec
 	return checkoutSessionResponse{ID: p.id(request), URL: "https://checkout.example/" + request.CheckoutAttemptID}, nil
 }
 
-func (p *settlingProvider) CheckoutForPayment(context.Context, string) (string, error) {
-	return "", errors.New("not used")
+func (p *settlingProvider) AccountStatus(_ context.Context, accountID string) (paymentAccountStatus, error) {
+	if p.accounts[accountID] == "" {
+		return "", errAccountGone
+	}
+	return p.accounts[accountID], nil
 }
 
-func (p *settlingProvider) EndCheckoutSession(_ context.Context, sessionID string) (checkoutOutcome, error) {
+// CheckoutForPayment knows the payment of each checkout as "pi_" and its attempt.
+func (p *settlingProvider) CheckoutForPayment(_ context.Context, accountID, paymentID string) (string, error) {
+	for _, request := range p.sessions {
+		if "pi_"+request.CheckoutAttemptID == paymentID && request.AccountID == accountID {
+			return p.id(request), nil
+		}
+	}
+	return "", nil
+}
+
+func (p *settlingProvider) EndCheckoutSession(_ context.Context, accountID, sessionID string) (checkoutOutcome, error) {
 	if p.outage {
 		return checkoutOutcome{}, errors.New("outage")
 	}
+	if accountID != "" && p.accounts[accountID] == "" {
+		return checkoutOutcome{}, errAccountGone
+	}
 	p.ended++
 	for _, request := range p.sessions {
-		if p.id(request) == sessionID {
+		if p.id(request) == sessionID && request.AccountID == accountID {
 			status := stripe.CheckoutSessionPaymentStatusUnpaid
 			if p.paid {
 				status = stripe.CheckoutSessionPaymentStatusPaid
 			}
-			return checkoutOutcome{Paid: p.paid, Session: stripe.CheckoutSession{ID: sessionID, PaymentStatus: status, AmountTotal: int64(request.AmountCents), Currency: stripe.Currency(request.Currency),
-				Metadata: map[string]string{"ticket_id": request.TicketID, "event_id": request.EventID, "checkout_attempt_id": request.CheckoutAttemptID}}}, nil
+			metadata := map[string]string{"ticket_id": request.TicketID, "event_id": request.EventID, "checkout_attempt_id": request.CheckoutAttemptID}
+			if p.metadata != nil {
+				metadata = p.metadata
+			}
+			return checkoutOutcome{Paid: p.paid, Session: stripe.CheckoutSession{ID: sessionID, PaymentStatus: status, AmountTotal: int64(request.AmountCents), Currency: stripe.Currency(request.Currency), Metadata: metadata}}, nil
 		}
 	}
 	return checkoutOutcome{}, errors.New("no such checkout")

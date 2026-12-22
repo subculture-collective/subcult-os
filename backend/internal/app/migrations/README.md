@@ -203,3 +203,11 @@ owner has started connecting the organizer's own Stripe account (#224). No
 existing workspace gets one, and no ticket or checkout changes. A version-42
 binary refuses this schema, so a rollback needs a database restore. See
 [payment-accounts.md](../../../../docs/development/payment-accounts.md).
+
+Version 44 adds `provider_account_id` to `payment_checkout_attempts`: the
+organizer's Stripe account that a checkout was made on (#225). It is null for the
+platform's account, where every earlier checkout was made. It also adds
+`sells_on_own_account` to `workspaces`, which becomes true once the workspace's own
+account has been ready and then stays true. A version-43 binary refuses this
+schema, so a rollback needs a database restore. A binary that old would also ask
+the wrong account about tickets sold on an organizer's account.
