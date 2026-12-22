@@ -28,6 +28,8 @@ var apiTypes = map[string]any{
 	"AvailabilityPollDTO":           availabilityPoll{},
 	"AvailabilityResponseDTO":       availabilityResponse{},
 	"BacklinePreviewDTO":            backlinePreviewDTO{},
+	"CancellationAudienceDTO":       cancellationAudienceDTO{},
+	"CancellationEmailDTO":          cancellationEmailDTO{},
 	"ChannelBindingDTO":             channelBindingDTO{},
 	"ChannelHandoffDTO":             channelHandoffDTO{},
 	"CommitmentDTO":                 commitmentDTO{},

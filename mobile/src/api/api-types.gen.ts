@@ -145,6 +145,21 @@ export interface BacklinePreviewDTO {
   blockers: ('announcement_not_approved' | 'no_active_binding' | 'content_too_long' | 'adapter_not_configured' | 'already_handed_off')[];
 }
 
+export interface CancellationAudienceDTO {
+  subject: string;
+  body: string;
+  toSend: number;
+  waiting: number;
+  held: number;
+  sent: number;
+  failed: string[];
+}
+
+export interface CancellationEmailDTO {
+  guests: CancellationAudienceDTO;
+  crew: CancellationAudienceDTO;
+}
+
 export interface ChannelBindingDTO {
   id: string;
   channel: 'backline';

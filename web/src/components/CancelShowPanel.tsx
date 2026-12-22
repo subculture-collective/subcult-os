@@ -11,8 +11,7 @@ export function CancelShowPanel({ title, paid, disabled, onCancel }: { title: st
       {confirming ? (
         <div role="group" aria-label="Cancel the show" className="mt-3 border-t border-stroke-subtle pt-3">
           <p className="text-fg-primary [overflow-wrap:anywhere]">
-            Cancel {title}? You cannot undo this. Guests are not emailed, so tell them yourself.
-            {paid ? ' Nobody is refunded until you do that, which is the next step on this page.' : ''}
+            Cancel {title}? You cannot undo this. Nobody is emailed{paid ? ' or refunded' : ''} until you ask for it, which is the next step on this page.
           </p>
           <div className="mt-3 flex flex-wrap gap-3">
             <Button variant="danger" disabled={disabled} onClick={onCancel}>Cancel the show</Button>
