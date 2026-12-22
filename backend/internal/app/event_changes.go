@@ -132,7 +132,7 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 	}
 	if next.Title == e.Title && next.StartsAt.Equal(e.StartsAt) && !endsAtChanged &&
 		next.PublicDescription == e.PublicDescription && next.LocationDisplay == e.LocationDisplay &&
-		next.ImageURL == e.ImageURL && next.TicketAllocation == e.TicketAllocation && samePricing(next, e.eventRow) {
+		next.ImageURL == e.ImageURL && next.TicketAllocation == e.TicketAllocation && samePricing(next, e.eventRow) && next.RefundNote == e.RefundNote {
 		return false, nil
 	}
 	if _, err := e.tx.Exec(ctx, `
@@ -147,10 +147,11 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 		    pricing_mode = $9,
 		    ticket_price_cents = $10,
 		    ticket_currency = $11,
+		    refund_note = $12,
 		    updated_at = now()
 		where id = $1
 	`, e.ID, next.Title, next.StartsAt, next.EndsAt, next.PublicDescription, next.LocationDisplay, next.ImageURL,
-		next.TicketAllocation, next.PricingMode, next.TicketPriceCents, next.TicketCurrency); err != nil {
+		next.TicketAllocation, next.PricingMode, next.TicketPriceCents, next.TicketCurrency, next.RefundNote); err != nil {
 		return false, err
 	}
 	e.eventRow = next

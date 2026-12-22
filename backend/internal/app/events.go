@@ -14,25 +14,28 @@ import (
 )
 
 type eventDTO struct {
-	EndsAt                 *string `json:"endsAt"`
-	ID                     string  `json:"id"`
-	WorkspaceID            string  `json:"workspaceId"`
-	Title                  string  `json:"title"`
-	StartsAt               string  `json:"startsAt"`
-	PublicDescription      string  `json:"publicDescription"`
-	LocationDisplay        string  `json:"locationDisplay"`
-	ImageURL               *string `json:"imageUrl"`
-	TicketAllocation       int     `json:"ticketAllocation"`
-	PricingMode            string  `json:"pricingMode" enum:"free,fixed"`
-	TicketPriceCents       int     `json:"ticketPriceCents"`
-	TicketCurrency         string  `json:"ticketCurrency"`
-	ReservedCount          int     `json:"reservedCount"`
-	CheckedInCount         int     `json:"checkedInCount"`
-	StaffingOpenCount      int     `json:"staffingOpenCount"`
-	StaffingAssignedCount  int     `json:"staffingAssignedCount"`
-	StaffingCompletedCount int     `json:"staffingCompletedCount"`
-	StaffingCancelledCount int     `json:"staffingCancelledCount"`
-	Status                 string  `json:"status" enum:"draft,published,cancelled,end_of_night"`
+	EndsAt            *string `json:"endsAt"`
+	ID                string  `json:"id"`
+	WorkspaceID       string  `json:"workspaceId"`
+	Title             string  `json:"title"`
+	StartsAt          string  `json:"startsAt"`
+	PublicDescription string  `json:"publicDescription"`
+	LocationDisplay   string  `json:"locationDisplay"`
+	ImageURL          *string `json:"imageUrl"`
+	TicketAllocation  int     `json:"ticketAllocation"`
+	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
+	TicketPriceCents  int     `json:"ticketPriceCents"`
+	TicketCurrency    string  `json:"ticketCurrency"`
+	// RefundNote is what the organizer adds to the rules. RefundPolicy is all that guests read.
+	RefundNote             string `json:"refundNote"`
+	RefundPolicy           string `json:"refundPolicy"`
+	ReservedCount          int    `json:"reservedCount"`
+	CheckedInCount         int    `json:"checkedInCount"`
+	StaffingOpenCount      int    `json:"staffingOpenCount"`
+	StaffingAssignedCount  int    `json:"staffingAssignedCount"`
+	StaffingCompletedCount int    `json:"staffingCompletedCount"`
+	StaffingCancelledCount int    `json:"staffingCancelledCount"`
+	Status                 string `json:"status" enum:"draft,published,cancelled,end_of_night"`
 	// CancelledAt stays set after a cancelled event is closed.
 	CancelledAt *string `json:"cancelledAt"`
 	PublicSlug  *string `json:"publicSlug"`
@@ -52,6 +55,7 @@ type eventRow struct {
 	PricingMode            string
 	TicketPriceCents       int
 	TicketCurrency         string
+	RefundNote             string
 	Status                 string
 	CancelledAt            sql.NullTime
 	PublicSlug             sql.NullString
@@ -79,6 +83,7 @@ type createEventRequest struct {
 	PricingMode       string  `json:"pricingMode"`
 	TicketPriceCents  int     `json:"ticketPriceCents"`
 	TicketCurrency    string  `json:"ticketCurrency"`
+	RefundNote        string  `json:"refundNote"`
 }
 
 type updateEventRequest struct {
@@ -93,6 +98,7 @@ type updateEventRequest struct {
 	PricingMode       *string `json:"pricingMode"`
 	TicketPriceCents  *int    `json:"ticketPriceCents"`
 	TicketCurrency    *string `json:"ticketCurrency"`
+	RefundNote        *string `json:"refundNote"`
 }
 
 func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
@@ -108,7 +114,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 
 	rows, err := a.db.Query(r.Context(), `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.cancelled_at, e.public_slug,
+		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
 		       coalesce(staffing.staffing_open_count, 0) as staffing_open_count,
@@ -137,7 +143,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	events := make([]eventDTO, 0)
 	for rows.Next() {
 		var row eventRow
-		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load events")
 			return
 		}
@@ -195,6 +201,11 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
+	refundNote, err := cleanRefundNote(pricingMode, req.RefundNote)
+	if err != nil {
+		writeCommandError(w, err, "could not check the refund note")
+		return
+	}
 	paidEvent := pricingMode != "free"
 	if paidEvent {
 		actorID, ok = a.requirePermission(r, workspaceID, permFinance)
@@ -223,10 +234,10 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	var eventID string
 	if err := tx.QueryRow(r.Context(), `
-		insert into events (workspace_id, title, starts_at, public_description, location_display, image_url, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at)
-		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, 'draft', $11, $12)
+		insert into events (workspace_id, title, starts_at, public_description, location_display, image_url, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at, refund_note)
+		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, 'draft', $11, $12, $13)
 		returning id
-	`, workspaceID, title, startsAt, publicDescription, locationDisplay, imageURL, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt).Scan(&eventID); err != nil {
+	`, workspaceID, title, startsAt, publicDescription, locationDisplay, imageURL, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt, refundNote).Scan(&eventID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create event")
 		return
 	}
@@ -242,6 +253,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		"pricingMode":       pricingMode,
 		"ticketPriceCents":  ticketPriceCents,
 		"ticketCurrency":    ticketCurrency,
+		"refundNote":        refundNote,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
@@ -251,7 +263,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, PublicDescription: publicDescription, LocationDisplay: locationDisplay, ImageURL: sql.NullString{String: imageURL, Valid: imageURL != ""}, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, Status: eventStatusDraft}
+	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, PublicDescription: publicDescription, LocationDisplay: locationDisplay, ImageURL: sql.NullString{String: imageURL, Valid: imageURL != ""}, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, RefundNote: refundNote, Status: eventStatusDraft}
 	writeJSON(w, http.StatusOK, a.eventDTOFromRow(row))
 }
 
@@ -345,7 +357,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		req.StartsAt = &startValue
 		req.EndsAt = &endValue
 	}
-	if req.Title == nil && req.StartsAt == nil && req.EndsAt == nil && req.PublicDescription == nil && req.LocationDisplay == nil && req.ImageURL == nil && req.TicketAllocation == nil && req.PricingMode == nil && req.TicketPriceCents == nil && req.TicketCurrency == nil {
+	if req.Title == nil && req.StartsAt == nil && req.EndsAt == nil && req.PublicDescription == nil && req.LocationDisplay == nil && req.ImageURL == nil && req.TicketAllocation == nil && req.PricingMode == nil && req.TicketPriceCents == nil && req.TicketCurrency == nil && req.RefundNote == nil {
 		writeError(w, http.StatusBadRequest, "no changes provided")
 		return
 	}
@@ -383,8 +395,8 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	// An owner demoted to organizer still coordinates, but can no longer
-	// commit a pricing change.
-	if !samePricing(before, event.eventRow) {
+	// commit a change to prices or to what guests are promised about refunds.
+	if !samePricing(before, event.eventRow) || before.RefundNote != event.RefundNote {
 		if actorID, ok = a.requirePermissionWith(r, tx, event.WorkspaceID, permFinance); !ok {
 			writeError(w, http.StatusForbidden, "forbidden")
 			return
@@ -405,6 +417,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		"pricingMode":       event.PricingMode,
 		"ticketPriceCents":  event.TicketPriceCents,
 		"ticketCurrency":    event.TicketCurrency,
+		"refundNote":        event.RefundNote,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
@@ -471,7 +484,12 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 			return refuse(http.StatusBadRequest, err.Error())
 		}
 	}
-	return nil
+	note := next.RefundNote
+	if req.RefundNote != nil {
+		note = *req.RefundNote
+	}
+	next.RefundNote, err = cleanRefundNote(next.PricingMode, note)
+	return err
 }
 
 func (a *App) handlePublishEvent(w http.ResponseWriter, r *http.Request) {
@@ -545,12 +563,12 @@ func (a *App) loadEventDetails(ctx context.Context, eventID string) (eventRow, e
 	}
 	err := a.db.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.cancelled_at, e.public_slug,
+		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount)
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount)
 	if err != nil {
 		return eventRow{}, err
 	}
@@ -578,7 +596,7 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 	}
 	if err := tx.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.cancelled_at, e.public_slug,
+		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'open') as staffing_open_count,
@@ -587,7 +605,7 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'cancelled') as staffing_cancelled_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
@@ -607,6 +625,8 @@ func (a *App) eventDTOFromRow(row eventRow) eventDTO {
 		PricingMode:            row.PricingMode,
 		TicketPriceCents:       row.TicketPriceCents,
 		TicketCurrency:         row.TicketCurrency,
+		RefundNote:             row.RefundNote,
+		RefundPolicy:           row.refundPolicy(),
 		ReservedCount:          row.ReservedCount,
 		CheckedInCount:         row.CheckedInCount,
 		StaffingOpenCount:      row.StaffingOpenCount,

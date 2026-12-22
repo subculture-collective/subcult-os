@@ -132,6 +132,28 @@ describe('event details', () => {
     expect(text()).toContain('Pricing is locked once tickets exist or after the event closes.');
     expect(text()).toContain('$15.00 USD');
   });
+
+  it('lets finance change the refund note while tickets sell', async () => {
+    const server = await open({ ...publishedEvent, reservedCount: 1 }, 'owner', { 'PATCH /api/events/event-1': { ...publishedEvent, refundNote: 'Write to us.', refundPolicy: 'The refund rules. Write to us.' } });
+    expect(text()).toContain('What guests read before they pay' + 'The refund rules.');
+    const note = screen.getByLabelText('Your refund note (optional)');
+    await waitFor(() => expect(note).toHaveProperty('disabled', false));
+    await userEvent.type(note, 'Write to us.');
+    await userEvent.click(within(details()).getByRole('button', { name: /^Save/ }));
+    expect(await screen.findByText('The refund rules. Write to us.')).toBeTruthy();
+    expect(server.sent('PATCH /api/events/event-1')).toEqual([expect.objectContaining({ refundNote: 'Write to us.' })]);
+  });
+
+  it.each<[EventDTO, WorkspaceRole]>([[publishedEvent, 'organizer'], [closedEvent, 'owner']])('keeps the refund note as it is %#', async (shown, viewer) => {
+    const server = await open(shown, viewer);
+    await waitFor(() => expect(server.sent('GET /api/workspaces/workspace-1')).not.toHaveLength(0));
+    expect(screen.getByLabelText('Your refund note (optional)')).toHaveProperty('disabled', true);
+  });
+
+  it('asks for no refund note on a free event', async () => {
+    await open({ ...event, pricingMode: 'free', ticketPriceCents: 0, refundPolicy: '' }, 'owner');
+    expect(screen.queryByLabelText('Your refund note (optional)')).toBeNull();
+  });
 });
 
 describe('role applications and participants', () => {

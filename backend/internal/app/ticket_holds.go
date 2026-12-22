@@ -60,11 +60,11 @@ func lockEventForTickets(ctx context.Context, tx pgx.Tx, kind ticketKind, slugOr
 	}
 	var event eventRow
 	err := tx.QueryRow(ctx, `
-		select e.id, e.workspace_id, e.title, e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.public_slug
+		select e.id, e.workspace_id, e.title, e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.public_slug
 		from events e
 		where `+condition+`
 		for update
-	`, slugOrID).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.PublicSlug)
+	`, slugOrID).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.RefundNote, &event.PublicSlug)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return eventRow{}, &ticketRefusal{http.StatusNotFound, "event not found"}
 	}
@@ -105,12 +105,12 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 		return ticketRow{}, &ticketRefusal{http.StatusConflict, "paid checkout is required for this event"}
 	}
 
-	paymentStatus, amountCents, currency, failed := "free", 0, event.TicketCurrency, "could not create ticket"
+	paymentStatus, amountCents, currency, policy, failed := "free", 0, event.TicketCurrency, "", "could not create ticket"
 	switch kind {
 	case freeTicket:
 		currency = "usd"
 	case paidTicket:
-		paymentStatus, amountCents = "pending", event.TicketPriceCents
+		paymentStatus, amountCents, policy = "pending", event.TicketPriceCents, event.refundPolicy()
 	case testTicket:
 		failed = "could not create test ticket"
 	}
@@ -120,10 +120,10 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 	}
 	var ticket ticketRow
 	if err := tx.QueryRow(ctx, `
-		insert into tickets (event_id, email, display_name, code, status, payment_status, amount_cents, currency)
-		values ($1, $2, $3, $4, 'reserved', $5, $6, $7)
+		insert into tickets (event_id, email, display_name, code, status, payment_status, amount_cents, currency, refund_policy)
+		values ($1, $2, $3, $4, 'reserved', $5, $6, $7, $8)
 		returning id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
-	`, event.ID, email, displayName, code, paymentStatus, amountCents, currency).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt); err != nil {
+	`, event.ID, email, displayName, code, paymentStatus, amountCents, currency, policy).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.DisplayName, &ticket.Code, &ticket.Status, &ticket.PaymentStatus, &ticket.AmountCents, &ticket.Currency, &ticket.CheckedInAt); err != nil {
 		return ticketRow{}, &ticketRefusal{http.StatusInternalServerError, failed}
 	}
 	return ticket, nil

@@ -28,6 +28,7 @@ type publicEventDTO struct {
 	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
 	TicketPriceCents  int     `json:"ticketPriceCents"`
 	TicketCurrency    string  `json:"ticketCurrency"`
+	RefundPolicy      string  `json:"refundPolicy"`
 	Status            string  `json:"status" enum:"published,cancelled"`
 	PublicSlug        string  `json:"publicSlug"`
 	PublicURL         string  `json:"publicUrl"`
@@ -51,6 +52,8 @@ type ticketDTO struct {
 	EventCancelled bool `json:"eventCancelled"`
 	// RefundFailed means that the ticket was refunded, but the guest's card did not take the money.
 	RefundFailed bool `json:"refundFailed"`
+	// RefundPolicy is what the guest read when they paid. Free tickets and those from before schema 47 have none.
+	RefundPolicy string `json:"refundPolicy"`
 }
 
 // doorTicketDTO contains only the fields needed to identify an attendee and
@@ -90,6 +93,7 @@ type ticketRow struct {
 	// Only loadTicketByCode sets these.
 	EventCancelled bool
 	RefundFailed   bool
+	RefundPolicy   string
 }
 
 type reservedTicketResponse struct {
@@ -142,6 +146,7 @@ func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
 		PricingMode:       event.PricingMode,
 		TicketPriceCents:  event.TicketPriceCents,
 		TicketCurrency:    event.TicketCurrency,
+		RefundPolicy:      event.refundPolicy(),
 		Status:            status,
 		PublicSlug:        slug,
 		PublicURL:         a.publicEventURL(slug),
@@ -293,14 +298,15 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 	// its follow-up persistence is ambiguous.
 	ticketURL := a.publicTicketURL(ticket.Code)
 	request, err := openCheckoutAttempt(r.Context(), tx, checkoutSessionRequest{
-		AccountID:   accountID,
-		TicketID:    ticket.ID,
-		EventID:     event.ID,
-		EventTitle:  event.Title,
-		AmountCents: event.TicketPriceCents,
-		Currency:    event.TicketCurrency,
-		SuccessURL:  ticketURL + "?checkout=success",
-		CancelURL:   a.publicEventURL(a.publicSlugValue(event)) + "?checkout=cancelled",
+		AccountID:    accountID,
+		TicketID:     ticket.ID,
+		EventID:      event.ID,
+		EventTitle:   event.Title,
+		AmountCents:  event.TicketPriceCents,
+		Currency:     event.TicketCurrency,
+		SuccessURL:   ticketURL + "?checkout=success",
+		CancelURL:    a.publicEventURL(a.publicSlugValue(event)) + "?checkout=cancelled",
+		RefundPolicy: event.refundPolicy(),
 	}, purchaseIntentKey)
 	if err != nil {
 		var databaseError *pgconn.PgError
@@ -739,13 +745,13 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orCancelled bool
 	}
 	if err := a.db.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
-		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.status, e.cancelled_at, e.public_slug,
+		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where `+publicEventMatch+`
 		  and (e.status = 'published' or ($2 and e.cancelled_at is not null))
-	`, slug, orCancelled).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
+	`, slug, orCancelled).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
@@ -763,7 +769,7 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		select t.id, t.event_id, t.email, t.display_name, t.code, t.status,
 		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
 		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null,
-		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents, false)
+		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents, false), t.refund_policy
 		from tickets t
 		join events e on e.id = t.event_id
 		cross join lateral (
@@ -771,7 +777,7 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 			from ticket_refunds where ticket_id = t.id
 		) r
 		where t.code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed); err != nil {
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.RefundPolicy); err != nil {
 		return ticketRow{}, err
 	}
 	return row, nil
@@ -801,6 +807,7 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 
 		EventCancelled: row.EventCancelled,
 		RefundFailed:   row.RefundFailed,
+		RefundPolicy:   row.RefundPolicy,
 	}
 	if row.DisplayName.Valid {
 		dto.DisplayName = &row.DisplayName.String

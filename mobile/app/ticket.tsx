@@ -210,6 +210,7 @@ export default function TicketScreen() {
         <View style={styles.notesCard}>
           <Text style={styles.notesTitle}>Arrival notes</Text>
           <Text style={styles.notesText}>{ticket ? ticketJourneyArrivalNotes(ticket) : 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.'}</Text>
+          {ticket?.refundPolicy ? <Text style={styles.notesText}>Refunds: {ticket.refundPolicy}</Text> : null}
           {ticket ? (
             <View style={styles.ticketActions}>
               <PrimaryButton onPress={() => void loadTicket()} style={styles.refreshButton} label="Refresh ticket" />

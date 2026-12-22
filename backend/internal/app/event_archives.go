@@ -313,7 +313,7 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 		var seeded eventRow
 		if err := tx.QueryRow(r.Context(), `
 			select id, workspace_id, title, starts_at, ends_at, public_description, location_display,
-			       ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency,
+			       ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, refund_note,
 			       status, public_slug, created_by_person_id
 			from events
 			where id = $1
@@ -329,6 +329,7 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 			&seeded.PricingMode,
 			&seeded.TicketPriceCents,
 			&seeded.TicketCurrency,
+			&seeded.RefundNote,
 			&seeded.Status,
 			&seeded.PublicSlug,
 			&seeded.CreatedByPersonID,
@@ -352,13 +353,13 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 		insert into events (
 			workspace_id, title, starts_at, public_description, location_display,
 			ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency,
-			status, created_by_person_id
+			status, created_by_person_id, refund_note
 		)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11)
 		returning id, workspace_id, title, starts_at, ends_at, public_description, location_display,
-		          ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency,
+		          ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, refund_note,
 		          status, public_slug, created_by_person_id
-	`, event.WorkspaceID, event.Title, seededStartsAt, event.PublicDescription, event.LocationDisplay, event.TicketAllocation, event.PricingMode, event.TicketPriceCents, event.TicketCurrency, actorID).Scan(
+	`, event.WorkspaceID, event.Title, seededStartsAt, event.PublicDescription, event.LocationDisplay, event.TicketAllocation, event.PricingMode, event.TicketPriceCents, event.TicketCurrency, actorID, event.RefundNote).Scan(
 		&seeded.ID,
 		&seeded.WorkspaceID,
 		&seeded.Title,
@@ -370,6 +371,7 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 		&seeded.PricingMode,
 		&seeded.TicketPriceCents,
 		&seeded.TicketCurrency,
+		&seeded.RefundNote,
 		&seeded.Status,
 		&seeded.PublicSlug,
 		&seeded.CreatedByPersonID,

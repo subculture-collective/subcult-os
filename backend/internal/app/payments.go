@@ -29,7 +29,9 @@ type checkoutSessionRequest struct {
 	Currency               string
 	SuccessURL             string
 	CancelURL              string
-	ExpiresAt              time.Time
+	// RefundPolicy is shown beside the button that pays. Requests from before schema 47 have none.
+	RefundPolicy string
+	ExpiresAt    time.Time
 }
 
 type checkoutSessionResponse struct {
@@ -73,6 +75,7 @@ type webhookTicketRow struct {
 	PaymentStatus           string
 	StripeCheckoutSessionID string
 	EventStatus             string
+	RefundPolicy            string
 }
 
 type stripePaymentProvider struct {
@@ -120,6 +123,9 @@ func (p *stripePaymentProvider) CreateCheckoutSession(ctx context.Context, req c
 				ProductData: &stripe.CheckoutSessionCreateLineItemPriceDataProductDataParams{Name: stripe.String(req.EventTitle)},
 			},
 		}},
+	}
+	if req.RefundPolicy != "" {
+		params.CustomText = &stripe.CheckoutSessionCreateCustomTextParams{Submit: &stripe.CheckoutSessionCreateCustomTextSubmitParams{Message: stripe.String(req.RefundPolicy)}}
 	}
 	if !req.ExpiresAt.IsZero() {
 		params.ExpiresAt = stripe.Int64(req.ExpiresAt.Unix())
@@ -315,12 +321,12 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	}
 
 	err := tx.QueryRow(ctx, `
-		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status
+		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status, t.refund_policy
 		from tickets t
 		join events e on e.id = t.event_id
 		where t.id = $1
 		for update
-	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus)
+	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus, &ticket.RefundPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return problem("unknown_ticket", "")
@@ -415,6 +421,9 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
 	if ticket.EventStatus == eventStatusCancelled {
 		body = fmt.Sprintf("%s was cancelled while you were paying. The organizer can see your payment and refund it.\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	}
+	if ticket.RefundPolicy != "" {
+		body += "\n\nRefund policy: " + ticket.RefundPolicy
 	}
 	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: ticket.Email, Subject: "Your ticket for " + ticket.EventTitle, Body: body, RelatedType: "ticket", RelatedID: ticket.ID}); err != nil {
 		return err

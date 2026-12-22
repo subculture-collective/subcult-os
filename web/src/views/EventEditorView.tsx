@@ -584,6 +584,32 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   {!canEditPricing ? <p className="mt-4 text-sm leading-6 text-fg-secondary">Fixed paid pricing requires an owner or finance workspace role. Free events can still be created.</p> : null}
                 </fieldset>
 
+                {form.pricingMode === 'fixed' ? (
+                  <div className="space-y-3 text-sm">
+                    <label className="block space-y-2">
+                      <span className="text-fg-secondary">Your refund note (optional)</span>
+                      <textarea
+                        className="field min-h-24 py-3"
+                        value={form.refundNote}
+                        onChange={(event) => setForm((current) => ({ ...current, refundNote: event.target.value }))}
+                        maxLength={500}
+                        aria-describedby="refund-note-help"
+                        disabled={closed || !canEditPricing}
+                      />
+                    </label>
+                    <p id="refund-note-help" className="leading-6 text-fg-secondary">
+                      Say how guests can reach you, and when else you give refunds. It is added to the refund rules, which are the same for every paid event.
+                      A change applies to tickets sold after it.
+                    </p>
+                    {event?.refundPolicy ? (
+                      <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4 leading-6">
+                        <p className="font-semibold text-fg-primary">What guests read before they pay</p>
+                        <p className="mt-1 whitespace-pre-wrap text-fg-secondary [overflow-wrap:anywhere]">{event.refundPolicy}</p>
+                      </div>
+                    ) : <p className="leading-6 text-fg-secondary">The rules appear here after you save.</p>}
+                  </div>
+                ) : null}
+
                 {!canEditEventDetails ? (
                   <p className="rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-sm text-fg-secondary">Owners and organizers edit event details.</p>
                 ) : !closed ? (

@@ -9,7 +9,7 @@ import { TicketView } from './TicketView';
 
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
-  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false,
+  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, refundPolicy: '',
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -58,6 +58,11 @@ describe('ticket', () => {
     expect(screen.getByRole('alert').textContent).toBe('This show is cancelled. The refund did not reach your card. Ask the organizer to pay you back another way.');
     for (const said of ['Refund failed', 'Payment: refund failed']) expect(pageText()).toContain(said);
     for (const claim of ['has been refunded', 'was refunded', 'Payment refunded']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('keeps the refund policy the ticket was sold under', async () => {
+    await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus: 'paid', amountCents: 1800, refundPolicy: 'The refund rules.' } });
+    expect(screen.getByText('Refunds').parentElement?.textContent).toBe('RefundsThe refund rules.');
   });
 
   it('falls back to the code when the QR image cannot be made', async () => {

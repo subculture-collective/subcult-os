@@ -452,6 +452,13 @@ function PublicEventPage({ slug }: { slug: string }) {
                     <input className={publicInputClass} type="text" autoComplete="name" value={displayName} onChange={(event) => { paidIntent.current = null; setDisplayName(event.target.value); }} placeholder="Optional" disabled={event.isFull || reserving || Boolean(pendingTicketURL)} />
                   </label>
 
+                  {event.refundPolicy ? (
+                    <div className="mt-4 text-sm leading-6 text-fg-secondary">
+                      <p className="font-semibold text-fg-primary">Refunds</p>
+                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{event.refundPolicy}</p>
+                    </div>
+                  ) : null}
+
                   <button className={`door-action mt-4 w-full ${publicPrimaryButtonClass}`} type="submit" disabled={reserving || event.isFull || Boolean(pendingTicketURL)}>
                     {publicEventPrimaryCtaLabel(event, reserving)}
                   </button>

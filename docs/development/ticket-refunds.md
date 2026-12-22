@@ -7,6 +7,33 @@ the whole payment to the card. Partial refunds are made in Stripe.
 The money goes back from the account that took the payment, whichever account the
 workspace sells on now. Stripe does not return its processing fee.
 
+## What guests are promised
+
+Every paid event has a refund policy (#227). It is one set of rules, the same for all
+organizers, plus an optional note from the organizer:
+
+> If the show is cancelled, the organizer refunds you in full. If its date or venue
+> changes, your ticket stays valid, or you can ask for a full refund before the show
+> starts. In any other case the organizer decides.
+
+The rules are the constant `refundRules` in `backend/internal/app/refund_policy.go`. They
+are a proposal for the Stripe sandbox. The platform's owner decides on the wording before
+real payments start.
+
+An owner or finance member writes the note on the event page, up to 500 characters. It
+can say how to reach the organizer and when else guests get their money back. It can be
+changed while tickets sell. Reusing a closed event copies it, but event templates do not
+hold it.
+
+The guest reads the policy above the button that starts the payment, and again beside
+Stripe's Pay button. The ticket keeps the text as it was then, in `tickets.refund_policy`,
+and shows it in the ticket email and on the ticket page. A later change applies only to
+tickets sold after it. Free tickets, and paid tickets from before schema 47, have no
+policy.
+
+The app does not refund anybody because of the policy. An owner or finance member asks for
+each refund.
+
 ## When a ticket changes
 
 `ticket_refunds` holds every refund that was asked for here or reported by Stripe.

@@ -2815,6 +2815,7 @@ func TestFirstEventLifecycleArchiveSeedsDraftWithoutPrivateData(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	event := createEventWithPricing(t, fx, "Night Market", 40, "fixed", 1500, "usd")
 	eventID := mustString(t, event, "id")
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID, map[string]any{"refundNote": "Write to the venue."}, http.StatusOK)
 	publishEvent(t, fx, eventID)
 
 	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/end-of-night", map[string]any{}, http.StatusOK)
@@ -2828,6 +2829,9 @@ func TestFirstEventLifecycleArchiveSeedsDraftWithoutPrivateData(t *testing.T) {
 	seeded := postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/archive/seed-draft", map[string]any{}, http.StatusOK)
 	draft := mustObject(t, seeded.JSON)
 	draftID := mustString(t, seeded.JSON, "id")
+	if draft["refundNote"] != "Write to the venue." {
+		t.Fatalf("seeded draft lost the refund note: %#v", draft)
+	}
 	expectedStartsAt := startsAt.AddDate(0, 0, 7).UTC().Format(time.RFC3339Nano)
 	if draftID == eventID || draft["status"] != "draft" || draft["title"] != event["title"] || draft["workspaceId"] != fx.workspaceID || draft["startsAt"] != expectedStartsAt {
 		t.Fatalf("unexpected seeded draft: %#v", draft)
