@@ -8,9 +8,9 @@
 
 | Checkout | Revision | Date / branch | What it represents |
 | --- | --- | --- | --- |
-| `/home/onnwee/Work/subcult/patchwork` | `29bb643e8eab33d42b5fe7cd30001e350ee0f8a2` | 2026-09-19, `codex/documentation-checkpoint-20260919` | Canonical working checkout reviewed. It has user-owned untracked `.playwright-cli/` and `output/` directories; neither was inspected or changed. |
-| `/home/onnwee/Work/subcult/patchwork-mobile-handoff` | `480535143e1176737a6fd075c2af7c2b3c712d12` | 2026-09-13, `codex/chicago-public-resources` | Separate, older handoff; its last commit adds private listing corrections and independent review. Its README frames requests at five-digit-US-ZIP precision and verified public-resource pins. Do not call it the newer source of truth. |
-| `/home/onnwee/.t3/worktrees/patchwork/t3code-2b92787d` | `79bb453bc9b0360090adbd3abfb5e665a92c0a47` | `t3code/source-refresh-chicago-data` | Separate newer routing/data-refresh worktree; not audited here. |
+| `~/Work/subcult/patchwork` | `29bb643e8eab33d42b5fe7cd30001e350ee0f8a2` | 2026-09-19, `codex/documentation-checkpoint-20260919` | Canonical working checkout reviewed. It has user-owned untracked `.playwright-cli/` and `output/` directories; neither was inspected or changed. |
+| `~/Work/subcult/patchwork-mobile-handoff` | `480535143e1176737a6fd075c2af7c2b3c712d12` | 2026-09-13, `codex/chicago-public-resources` | Separate, older handoff; its last commit adds private listing corrections and independent review. Its README frames requests at five-digit-US-ZIP precision and verified public-resource pins. Do not call it the newer source of truth. |
+| `~/.t3/worktrees/patchwork/t3code-2b92787d` | `79bb453bc9b0360090adbd3abfb5e665a92c0a47` | `t3code/source-refresh-chicago-data` | Separate newer routing/data-refresh worktree; not audited here. |
 
 The canonical checkout’s diff from the mobile handoff is unusually large (500 files changed, including deleted legacy seed/catalog paths). That is a material migration/documentation-risk signal. The current checkout’s own README and state matrix—not a historical release note or the handoff—should anchor fundraising claims.
 

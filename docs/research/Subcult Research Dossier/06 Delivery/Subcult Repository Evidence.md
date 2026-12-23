@@ -13,8 +13,8 @@ tags:
 
 The proposal research inspected source and documentation at these local revisions:
 
-- Subcults: revision `3cf88ec`, branch `fix/main-regression-recovery`, directory `/home/onnwee/Work/subcult/subcults`. Revision rechecked during packaging.
-- Subcult OS: base revision `abf3f50`, research worktree `/home/onnwee/.t3/worktrees/subcult-os/t3code-e6dba5a4`.
+- Subcults: revision `3cf88ec`, branch `fix/main-regression-recovery`, directory `~/Work/subcult/subcults`. Revision rechecked during packaging.
+- Subcult OS: base revision `abf3f50`, research worktree `~/.t3/worktrees/subcult-os/t3code-e6dba5a4`.
 
 Paths below are repository-relative provenance text. They are intentionally not links to machine-specific files so this dossier remains portable.
 

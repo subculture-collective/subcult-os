@@ -59,7 +59,7 @@ disabled and links are read from the held outbox.
 1. Start an isolated stack with a `subcult_qa_*` database, the API published on
    the LAN, and `PUBLIC_WEB_URL=https://HOST`, following the pattern in
    [the operations-panel rehearsal](../qa/operations-panels-2026-09-23.md).
-2. Build a development client: `cd mobile && SUBCULT_APP_LINK_HOST=HOST EXPO_PUBLIC_API_URL=http://KVANT_LAN_IP:API_PORT npx expo run:android`
+2. Build a development client: `cd mobile && SUBCULT_APP_LINK_HOST=HOST EXPO_PUBLIC_API_URL=http://DEV_HOST_LAN_IP:API_PORT npx expo run:android`
    (or `run:ios`). Expo Go cannot test app links.
 3. Print or open a link with
    `API_URL=http://127.0.0.1:API_PORT QA_DATABASE_URL=… QA_DISPOSABLE_DATABASE=1 scripts/device-link.sh verify|recover RECIPIENT@example.test [--adb]`.

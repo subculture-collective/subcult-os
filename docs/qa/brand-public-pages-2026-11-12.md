@@ -15,7 +15,7 @@ thirds empty".
 
 - Rendered pages, not source alone. Captures of `/discover` and `/login` at 1440
   and 390 px, light and dark, from a local build before and after each change
-  and from the live site after deploy. They are kept on Kvant under
+  and from the live site after deploy. They are kept on the production server under
   `~/.local/state/brand-site-review-20261112/subcult-os-fix/` (`before/`,
   `after/`, `live/`, `a11y/`).
 - Contrast: a Playwright script walked every visible text element and form

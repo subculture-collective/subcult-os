@@ -1,7 +1,7 @@
 # DSA Suite: Funding-Pitch Evidence Review
 
 **Review date:** 2026-09-19  
-**Scope:** Read-only review of the eight directories under `/home/onnwee/Work/subcult/dsa-suite`. This is repository evidence, not a live deployment audit, legal advice, a representation of any organization, or evidence of DSA endorsement.
+**Scope:** Read-only review of the eight directories under `~/Work/subcult/dsa-suite`. This is repository evidence, not a live deployment audit, legal advice, a representation of any organization, or evidence of DSA endorsement.
 
 ## Bottom line
 
@@ -79,7 +79,7 @@ No tests or runtime checks were run in this review. Test surfaces below mean rel
 ### dsa-seats — strong provenance research discipline; high partisan/election sensitivity
 
 - **Exact repository evidence:** `codex/nationwide-election-intake-20260821` at `8458a2848680`; two untracked spreadsheets are present: `Congressional Democrat Left Tracker.xlsx` and a Palestine Tracker workbook. No project-wide license is declared.
-- **Implemented source evidence:** Next.js/Drizzle/Postgres/PostGIS architecture in `ARCHITECTURE.md`, 18 migrations under `drizzle/`, source locks/acquisition/finalization scripts under `scripts/`, runtime-readiness modules and 400+ test files. Public data and source receipts live under `data/`; NUC operational scripts are under `deploy/nuc/`.
+- **Implemented source evidence:** Next.js/Drizzle/Postgres/PostGIS architecture in `ARCHITECTURE.md`, 18 migrations under `drizzle/`, source locks/acquisition/finalization scripts under `scripts/`, runtime-readiness modules and 400+ test files. Public data and source receipts live under `data/`; app-server operational scripts are under `deploy/nuc/`.
 - **Supported capability claim:** Repository documentation supports a reproducible, source-locked federal seat research platform with distinct source/review/publication states, address privacy constraints, migration/role boundaries, tests, and release-evidence structure. The README identifies it as research rather than voter profiling, persuasion, fundraising, or election prediction.
 - **Current maturity:** **Implemented research foundation with a limited declared public R1.** `ARCHITECTURE.md` says current published R1 covers 541 offices (441 House, 100 Senate) and 497 valid geometries. It equally says R2–R4 enrichment/maps/corrections/lookup work remains candidate, synthetic, disabled, or blocked. This must be stated alongside the R1 count.
 - **AT maturity:** **None found.** It could contribute provenance models or release receipts to an AT-oriented portfolio only as a future, separately scoped integration; do not imply existing AT integration.
@@ -96,7 +96,7 @@ No tests or runtime checks were run in this review. Test surfaces below mean rel
 
 ### dsa-pac — no evidence to present
 
-- **Exact directory evidence:** `/home/onnwee/Work/subcult/dsa-suite/dsa-pac` exists but is empty, has no Git metadata, no README, no license, no code, and no tests.
+- **Exact directory evidence:** `~/Work/subcult/dsa-suite/dsa-pac` exists but is empty, has no Git metadata, no README, no license, no code, and no tests.
 - **Pitch use:** Exclude entirely. Its name also creates immediate electoral/partisan ambiguity, so it should never be placed in a charitable/open-source funding narrative without a separately defined and counsel-reviewed entity/scope.
 
 ## Cross-portfolio funding and affiliation guardrails

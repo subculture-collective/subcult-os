@@ -11,7 +11,7 @@ import (
 
 func loginFrom(app *App, forwarded, email, password string) int {
 	r := httptest.NewRequest(http.MethodPost, "/api/auth/login", strings.NewReader(fmt.Sprintf(`{"email":%q,"password":%q}`, email, password)))
-	r.RemoteAddr = "10.0.0.200:4000"
+	r.RemoteAddr = "10.20.30.200:4000"
 	r.Header.Set("X-Forwarded-For", forwarded)
 	rec := httptest.NewRecorder()
 	app.Handler().ServeHTTP(rec, r)

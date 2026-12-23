@@ -10,7 +10,7 @@ Date: 2026-06-16
 - Added mobile organizer create/edit/publish flow with event image selection and backend-proxied upload.
 - Added backend CORS support for local Expo web development.
 - Added event `image_url` support, public event image exposure, ticket URL exposure, paid checkout recovery fields, partial ticket-code door search, and media upload endpoint.
-- Set up S3-compatible media configuration for local development against the Almaz MinIO bucket `subcult-os-media`.
+- Set up S3-compatible media configuration for local development against the main-server MinIO bucket `subcult-os-media`.
 - Updated root Makefile, README, stack docs, compose env wiring, and ignored generated/native/mobile artifacts.
 
 ## Local development notes

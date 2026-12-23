@@ -14,15 +14,15 @@ func TestClientAddressIgnoresWhatTheClientSent(t *testing.T) {
 		remote, want string
 		forwarded    []string
 	}{
-		"through Cloudflare and Caddy":  {"10.0.0.200:1", "198.51.100.7", []string{"198.51.100.7, 172.20.0.249"}},
-		"spoofed first entry":           {"10.0.0.200:1", "198.51.100.7", []string{"203.0.113.9, 198.51.100.7, 172.20.0.249"}},
-		"spoofed private entry":         {"10.0.0.200:1", "198.51.100.7", []string{"10.9.9.9, 198.51.100.7, 172.20.0.249"}},
-		"spoofed separate header":       {"10.0.0.200:1", "198.51.100.7", []string{"203.0.113.9", "198.51.100.7, 172.20.0.249"}},
-		"local network through a proxy": {"10.0.0.200:1", "10.0.0.61", []string{"10.0.0.61"}},
+		"through Cloudflare and Caddy":  {"10.20.30.200:1", "198.51.100.7", []string{"198.51.100.7, 172.20.0.249"}},
+		"spoofed first entry":           {"10.20.30.200:1", "198.51.100.7", []string{"203.0.113.9, 198.51.100.7, 172.20.0.249"}},
+		"spoofed private entry":         {"10.20.30.200:1", "198.51.100.7", []string{"10.9.9.9, 198.51.100.7, 172.20.0.249"}},
+		"spoofed separate header":       {"10.20.30.200:1", "198.51.100.7", []string{"203.0.113.9", "198.51.100.7, 172.20.0.249"}},
+		"local network through a proxy": {"10.20.30.200:1", "10.20.30.61", []string{"10.20.30.61"}},
 		"public peer is not a proxy":    {"198.51.100.7:1", "198.51.100.7", []string{"203.0.113.9"}},
-		"unreadable entry":              {"10.0.0.200:1", "10.0.0.200", []string{"203.0.113.9, nonsense"}},
+		"unreadable entry":              {"10.20.30.200:1", "10.20.30.200", []string{"203.0.113.9, nonsense"}},
 		"no proxy":                      {"127.0.0.1:1", "127.0.0.1", nil},
-		"IPv6 by network":               {"10.0.0.200:1", "2001:db8:1:2::/64", []string{"2001:db8:1:2:3:4:5:6, 172.20.0.249"}},
+		"IPv6 by network":               {"10.20.30.200:1", "2001:db8:1:2::/64", []string{"2001:db8:1:2:3:4:5:6, 172.20.0.249"}},
 	} {
 		r := httptest.NewRequest(http.MethodPost, "/", nil)
 		r.RemoteAddr = tc.remote

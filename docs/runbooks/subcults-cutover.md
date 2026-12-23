@@ -12,7 +12,7 @@ The product owner authorized Subcult OS to replace the existing legacy Subcults 
 
 ## Known public state
 
-On 2026-09-20 the public hostname served the legacy app through Cloudflare and Almaz Caddy. Live read-only host inspection confirmed that the active Caddy route sends `/api/*` and `/health/*` to Dozor `10.0.0.57:3025` and all other paths to Dozor `10.0.0.57:3024`. Historical NUC routes are stale and must not be used for cutover. These routes were observed without authentication:
+On 2026-09-20 the public hostname served the legacy app through Cloudflare and the edge server's Caddy. Live read-only host inspection confirmed that the active Caddy route sends `/api/*` and `/health/*` to the monitoring host `192.0.2.57:3025` and all other paths to the monitoring host `192.0.2.57:3024`. Historical app-server routes are stale and must not be used for cutover. These routes were observed without authentication:
 
 | Route | Observed behavior | Replacement contract |
 | --- | --- | --- |
@@ -24,7 +24,7 @@ On 2026-09-20 the public hostname served the legacy app through Cloudflare and A
 
 The legacy metadata described a confidential web client using `private_key_jwt`, ES256, DPoP, key ID `subcults-1`, and broader repository scopes. The replacement keeps the public URL identity and confidential-client shape but does not inherit repository permissions. Existing grants may require fresh authorization; verify this explicitly rather than weakening the replacement scope.
 
-The live Compose project is `/srv/containers/subcults` on Dozor. It currently runs `subcults-frontend`, `subcults-api`, `subcults-indexer`, `subcults-tap`, `subcults-redis`, and `pg16-postgis`; every container reported running, healthy where configured, and zero restarts. Exact image IDs captured on 2026-09-20 are:
+The live Compose project is `/srv/containers/subcults` on the monitoring host. It currently runs `subcults-frontend`, `subcults-api`, `subcults-indexer`, `subcults-tap`, `subcults-redis`, and `pg16-postgis`; every container reported running, healthy where configured, and zero restarts. Exact image IDs captured on 2026-09-20 are:
 
 - API `sha256:a9f3748d6e895862b0034bad343b22390cade56d37c81402b20f9702dbb606e9`
 - frontend `sha256:dd1976fa4696eedf0d69534eeb0c12e6dff3d991064da1de7366597b954f4257`

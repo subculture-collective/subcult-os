@@ -20,7 +20,7 @@ The commercial opportunity is recurring software for teams that maintain both a 
 
 Inspected local sources:
 
-- `subcults`, `/home/onnwee/Work/subcult/subcults`, branch `fix/main-regression-recovery`, revision `3cf88ec`; worktree clean when inspected.
+- `subcults`, `~/Work/subcult/subcults`, branch `fix/main-regression-recovery`, revision `3cf88ec`; worktree clean when inspected.
 - `subcult-os`, current research worktree, revision `abf3f50`; clean before this proposal.
 
 This is source and documentation research. No deployment, provider delivery, real event, or new browser journey was qualified in this investigation. The prior competitor response is background; new external claims below use the linked sources checked for this proposal.

@@ -114,7 +114,7 @@ Configure the API with:
 - `MEDIA_S3_REGION` — defaults to `us-east-1`.
 - `MEDIA_PUBLIC_BASE_URL` — public unauthenticated base URL used in event DTOs.
 
-For Almaz MinIO, note that `s3.subcult.tv` has historically been the protected
+For the main server's MinIO, note that `s3.subcult.tv` has historically been the protected
 console route. Use an API route or internal endpoint for `MEDIA_S3_ENDPOINT`,
 and expose only the media object base URL needed by attendee clients.
 

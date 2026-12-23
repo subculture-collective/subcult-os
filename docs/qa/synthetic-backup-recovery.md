@@ -67,7 +67,7 @@ two-database rehearsal. Run the command above explicitly when validating this
 recovery boundary. Full `make verify` and disposable `make test-db` remain the
 repository gates.
 
-The 2026-09-24 Kvant run `20260924T220704690747Z` passed all five phases
+The 2026-09-24 run on the production server `20260924T220704690747Z` passed all five phases
 (`seed`, `restore`, `wrong-identity`, `wrong-signing`, `verify`) and cleanup.
 It used base revision `fa8edd1e4ef32fa4c9d61b7638ff4ae3c966e008` plus the
 uncommitted rehearsal changes recorded in its source manifest. Both databases

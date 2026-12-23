@@ -4,7 +4,7 @@ Status: completed read-only audit for INV-01 on 2026-09-20. This manifest author
 
 ## Audited source and rights boundary
 
-- Source checkout: `/home/onnwee/Work/subcult/subcults`
+- Source checkout: `~/Work/subcult/subcults`
 - Revision: `3cf88ec66dffa52160331ecf2e24aee29d66e741`
 - Working tree at audit: clean
 - Candidate scope: 71 Go/Markdown files in six packages, nine `tv.subcult.*` Lexicon files and six selected migration pairs/fixtures from a 100-file migration directory
