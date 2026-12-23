@@ -267,6 +267,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/events/{eventID}/archive/seed-draft", a.handleSeedDraftFromArchive)
 	a.mux.HandleFunc("GET /api/events/{eventID}/settlement", a.handleGetSettlement)
 	a.mux.HandleFunc("GET /api/events/{eventID}/payment-problems", a.handleListPaymentProblems)
+	a.mux.HandleFunc("POST /api/events/{eventID}/payment-problems/{problemID}/handled", a.handlePaymentProblemHandled)
 	a.mux.HandleFunc("GET /api/events/{eventID}/paid-tickets", a.handleListPaidTickets)
 	a.mux.HandleFunc("POST /api/events/{eventID}/paid-tickets/{ticketID}/refund", a.handleRefundTicket)
 	a.mux.HandleFunc("POST /api/events/{eventID}/paid-tickets/{ticketID}/paid-back", a.handleTicketPaidBack)

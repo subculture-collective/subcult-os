@@ -894,6 +894,8 @@ export interface PaymentProblemDTO {
   amountReceivedCents: number | null;
   currency: string | null;
   ticket: PaymentProblemTicketDTO | null;
+  handledAt: string | null;
+  handledBy: string | null;
 }
 
 export interface PaymentProblemTicketDTO {

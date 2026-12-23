@@ -76,6 +76,17 @@ records it.
 A problem that names no event we know is emailed to nobody. The
 [operator alerts](../runbooks/operator-alerts.md) count it.
 
+### Marking a problem as handled
+
+Someone who handles money can mark a problem as handled on the event page, and can put it
+back: `POST /api/events/{eventID}/payment-problems/{problemID}/handled` with
+`{"handled": true}` or `false`. Handled problems are folded away with who marked them and
+when. A second person who marks the same problem does not replace the first. The audit log
+records `event.payment_problem_handled` and `event.payment_problem_reopened`.
+
+It is only a note for the people who handle money. It changes no ticket, tells Stripe
+nothing and does not change what the operator alerts count.
+
 ### What the guest sees
 
 The guest's ticket page follows the money, not only the ticket:

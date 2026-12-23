@@ -22,6 +22,15 @@ type paymentProblemDTO struct {
 	AmountReceivedCents *int64                   `json:"amountReceivedCents"`
 	Currency            *string                  `json:"currency"`
 	Ticket              *paymentProblemTicketDTO `json:"ticket"`
+	// HandledAt is null while the problem still needs someone.
+	HandledAt *string `json:"handledAt"`
+	// HandledBy is null when that person has given no name.
+	HandledBy *string `json:"handledBy"`
+}
+
+type paymentProblemHandledRequest struct {
+	// Handled is false to put the problem back.
+	Handled *bool `json:"handled"`
 }
 
 type paymentProblemTicketDTO struct {
@@ -51,18 +60,83 @@ func (a *App) handleListPaymentProblems(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	rows, err := a.db.Query(r.Context(), `
-		select p.id, p.outcome_reason, p.processed_at, p.amount_received_cents, p.received_currency,
-		       t.id, t.display_name, t.payment_status, t.amount_cents, t.currency
-		from payment_webhook_events p
-		left join tickets t on t.id = p.ticket_id
-		where p.event_id = $1 and p.outcome = 'anomalous'
-		  and not (p.outcome_reason = 'refund_failed' and exists (select 1 from ticket_refunds r where r.ticket_id = t.id and r.status = 'paid_back'))
-		order by p.processed_at desc, p.id
-	`, event.ID)
+	problems, err := loadPaymentProblems(r.Context(), a.db, event.ID)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load payment problems")
 		return
+	}
+	writeJSON(w, http.StatusOK, problems)
+}
+
+// handlePaymentProblemHandled records that someone has dealt with a problem, or puts it
+// back. It answers with the event's whole list.
+func (a *App) handlePaymentProblemHandled(w http.ResponseWriter, r *http.Request) {
+	if a.db == nil {
+		writeError(w, http.StatusInternalServerError, "database unavailable")
+		return
+	}
+	var req paymentProblemHandledRequest
+	if err := decodeJSON(r, &req); err != nil || req.Handled == nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return
+	}
+	ctx, eventID, problemID := r.Context(), r.PathValue("eventID"), r.PathValue("problemID")
+	var problems []paymentProblemDTO
+	if err := a.runOperatorCommand(r, permFinance, ofEvent(r), func(tx pgx.Tx, actorID string) (err error) {
+		if err := setPaymentProblemHandled(ctx, tx, eventID, problemID, actorID, *req.Handled); err != nil {
+			return err
+		}
+		problems, err = loadPaymentProblems(ctx, tx, eventID)
+		return err
+	}); err != nil {
+		writeCommandError(w, err, "could not change this payment problem")
+		return
+	}
+	writeJSON(w, http.StatusOK, problems)
+}
+
+// setPaymentProblemHandled keeps the first person and time when it is already handled.
+func setPaymentProblemHandled(ctx context.Context, tx pgx.Tx, eventID, problemID, actorID string, handled bool) error {
+	var was bool
+	err := tx.QueryRow(ctx, `
+		select handled_at is not null from payment_webhook_events
+		where id = $1 and event_id = $2 and outcome = 'anomalous'
+		for update
+	`, problemID, eventID).Scan(&was)
+	if errors.Is(err, pgx.ErrNoRows) {
+		return refuse(http.StatusNotFound, "payment problem not found")
+	}
+	if err != nil || was == handled {
+		return err
+	}
+	action := "event.payment_problem_handled"
+	if !handled {
+		action = "event.payment_problem_reopened"
+	}
+	if _, err := tx.Exec(ctx, `
+		update payment_webhook_events
+		set handled_at = case when $2 then now() end, handled_by_person_id = case when $2 then $3::uuid end
+		where id = $1
+	`, problemID, handled, actorID); err != nil {
+		return err
+	}
+	return auditTx(ctx, tx, actorID, action, "event", eventID, map[string]any{"stripeReference": problemID})
+}
+
+func loadPaymentProblems(ctx context.Context, q staffingQuerier, eventID string) ([]paymentProblemDTO, error) {
+	rows, err := q.Query(ctx, `
+		select p.id, p.outcome_reason, p.processed_at, p.amount_received_cents, p.received_currency,
+		       t.id, t.display_name, t.payment_status, t.amount_cents, t.currency,
+		       p.handled_at, nullif(btrim(h.display_name), '')
+		from payment_webhook_events p
+		left join tickets t on t.id = p.ticket_id
+		left join people h on h.id = p.handled_by_person_id
+		where p.event_id = $1 and p.outcome = 'anomalous'
+		  and not (p.outcome_reason = 'refund_failed' and exists (select 1 from ticket_refunds r where r.ticket_id = t.id and r.status = 'paid_back'))
+		order by p.processed_at desc, p.id
+	`, eventID)
+	if err != nil {
+		return nil, err
 	}
 	defer rows.Close()
 
@@ -71,14 +145,15 @@ func (a *App) handleListPaymentProblems(w http.ResponseWriter, r *http.Request) 
 		var problem paymentProblemDTO
 		var ticket paymentProblemTicketDTO
 		var receivedAt time.Time
+		var handledAt sql.NullTime
 		var ticketID, paymentStatus, currency sql.NullString
 		var amount sql.NullInt64
 		if err := rows.Scan(&problem.ID, &problem.Reason, &receivedAt, &problem.AmountReceivedCents, &problem.Currency,
-			&ticketID, &ticket.DisplayName, &paymentStatus, &amount, &currency); err != nil {
-			writeError(w, http.StatusInternalServerError, "could not load payment problems")
-			return
+			&ticketID, &ticket.DisplayName, &paymentStatus, &amount, &currency, &handledAt, &problem.HandledBy); err != nil {
+			return nil, err
 		}
 		problem.ReceivedAt = receivedAt.UTC().Format(time.RFC3339)
+		problem.HandledAt = nullableTimeString(handledAt)
 		if ticketID.Valid {
 			ticket.ID, ticket.PaymentStatus = ticketID.String, paymentStatus.String
 			ticket.AmountCents, ticket.Currency = int(amount.Int64), currency.String
@@ -86,11 +161,7 @@ func (a *App) handleListPaymentProblems(w http.ResponseWriter, r *http.Request) 
 		}
 		problems = append(problems, problem)
 	}
-	if err := rows.Err(); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not load payment problems")
-		return
-	}
-	writeJSON(w, http.StatusOK, problems)
+	return problems, rows.Err()
 }
 
 // paymentProblemAdvice tells the people who handle money what happened and what to do. It
@@ -156,6 +227,7 @@ func (a *App) emailPaymentProblem(ctx context.Context, tx pgx.Tx, reference, rea
 			Recipient: to.Email, Subject: "Payment problem: " + title, RelatedType: "payment_problem", RelatedID: eventID,
 			Body: "There is a problem with a payment for " + title + ".\n\n" + advice +
 				"\n\nThe event page lists it under Payment problems:\n" + strings.TrimRight(a.config.PublicWebURL, "/") + "/events/" + eventID +
+				"\nWhen you have dealt with it, mark it as handled there, so that the others know." +
 				"\n\nStripe reference: " + reference +
 				"\nIf you cannot sign in to the Stripe account that took the payment, ask the people who run this site." +
 				"\n\nYou get this email because you can handle money in " + strings.Join(strings.Fields(to.Workspace), " ") + ".",
