@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { api, postJSON } from '../api';
-import type { CancellationAudienceDTO, CancellationEmailDTO } from '../domain';
+import type { EventEmailDTO, EventEmailsDTO } from '../domain';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import { Button } from '../ui/Button';
 
@@ -9,7 +9,7 @@ function count(people: number, one: string, many: string) {
 }
 
 /** What became of the emails to one group, or nothing when none were asked for. */
-function Outcome({ name, audience: { toSend, waiting, held, sent, failed } }: { name: string; audience: CancellationAudienceDTO }) {
+function Outcome({ name, email: { toSend, waiting, held, sent, failed } }: { name: string; email: EventEmailDTO }) {
   const parts = [
     sent ? `${sent} sent` : '',
     waiting ? `${waiting} waiting to be sent` : '',
@@ -25,7 +25,7 @@ function Outcome({ name, audience: { toSend, waiting, held, sent, failed } }: { 
   );
 }
 
-function Message({ to, audience: { toSend, subject, body } }: { to: string; audience: CancellationAudienceDTO }) {
+function Message({ to, email: { toSend, subject, body } }: { to: string; email: EventEmailDTO }) {
   if (!toSend) return null;
   return (
     <div className="mt-3 rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
@@ -36,12 +36,18 @@ function Message({ to, audience: { toSend, subject, body } }: { to: string; audi
   );
 }
 
-/** Emails the guests and crew of a cancelled show, once its owner has read the messages and confirmed. */
-export function CancellationEmailPanel({ eventId, notices }: { eventId: string; notices: PageNotices }) {
-  const path = `/api/events/${eventId}/cancellation-email`;
-  const { data, setData, busy, change } = usePanel<CancellationEmailDTO>({
-    load: () => api<CancellationEmailDTO>(path),
-    loadError: 'Unable to load the emails about the cancellation',
+const NEWS = { cancellation: 'the cancellation', move: 'the new time' };
+
+/**
+ * Emails the guests and crew that a show is cancelled or has moved, once its owner has read
+ * the messages and confirmed. The messages give times in the owner's time zone and name it.
+ */
+export function EventEmailPanel({ eventId, about, notices }: { eventId: string; about: keyof typeof NEWS; notices: PageNotices }) {
+  const path = `/api/events/${eventId}/${about}-email?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+  const news = NEWS[about];
+  const { data, setData, busy, change } = usePanel<EventEmailsDTO>({
+    load: () => api<EventEmailsDTO>(path),
+    loadError: `Unable to load the emails about ${news}`,
     notices,
   });
   const [confirming, setConfirming] = useState(false);
@@ -53,9 +59,12 @@ export function CancellationEmailPanel({ eventId, notices }: { eventId: string; 
   const total = data.guests.toSend + data.crew.toSend;
   const asked = [data.guests, data.crew].some(({ waiting, held, sent, failed }) => waiting + held + sent + failed.length > 0);
 
+  // Most shows never move, so there is mostly nothing to say about it.
+  if (about === 'move' && !total && !asked) return null;
+
   function send() {
     void change('send', {
-      request: () => postJSON<CancellationEmailDTO>(path, {}),
+      request: () => postJSON<EventEmailsDTO>(path, {}),
       done: (latest) => {
         setData(() => latest);
         notices.setMessage(latest.guests.held + latest.crew.held ? 'This site does not send email, so nobody was told.' : 'The emails are on their way.');
@@ -66,23 +75,23 @@ export function CancellationEmailPanel({ eventId, notices }: { eventId: string; 
   }
 
   function check() {
-    void change('check', { request: () => api<CancellationEmailDTO>(path), done: (latest) => setData(() => latest), error: 'Unable to check the emails' });
+    void change('check', { request: () => api<EventEmailsDTO>(path), done: (latest) => setData(() => latest), error: 'Unable to check the emails' });
   }
 
   return (
     <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6 text-sm leading-6 text-fg-secondary">
       <h2 className="text-2xl font-bold text-fg-primary">Tell your guests and crew</h2>
       <div className="mt-2 space-y-2">
-        <Outcome name="Guests" audience={data.guests} />
-        <Outcome name="Crew" audience={data.crew} />
-        {total ? <p>{asked ? 'You can email the people who were not told yet.' : 'Nobody has been emailed about the cancellation yet.'}</p>
+        <Outcome name="Guests" email={data.guests} />
+        <Outcome name="Crew" email={data.crew} />
+        {total ? <p>{asked ? 'You can email the people who were not told yet.' : `Nobody has been emailed about ${news} yet.`}</p>
           : asked ? null : <p>Nobody has a ticket or is on the crew, so there is nobody to email.</p>}
       </div>
       {confirming && total ? (
-        <div role="group" aria-label="Email about the cancellation" className="mt-3 border-t border-stroke-subtle pt-3">
+        <div role="group" aria-label={`Email about ${news}`} className="mt-3 border-t border-stroke-subtle pt-3">
           <p className="text-fg-primary">Email {people}? Each person gets one email, and you cannot take it back.</p>
-          <Message to={guests} audience={data.guests} />
-          <Message to={crew} audience={data.crew} />
+          <Message to={guests} email={data.guests} />
+          <Message to={crew} email={data.crew} />
           <div className="mt-3 flex flex-wrap gap-3">
             <Button disabled={busy !== null} onClick={send}>Send {count(total, 'email', 'emails')}</Button>
             <Button variant="ghost" autoFocus onClick={() => setConfirming(false)}>Do not send</Button>

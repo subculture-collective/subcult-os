@@ -6,6 +6,7 @@ import (
 	"reflect"
 	"strings"
 	"testing"
+	"time"
 
 	mailprovider "git.subcult.tv/PatrickFanella/subcult-os/internal/mail"
 )
@@ -63,7 +64,7 @@ func TestOwnerEmailsEveryoneAboutACancellationOnce(t *testing.T) {
 	expect("guests", 1, 0, 0)
 	expect("crew", 1, 0, 0)
 	preview := state(getJSON(t, r.app, r.ownerCookie, path, http.StatusOK), "guests")["body"].(string)
-	if len(mail(guest)) != 0 || !strings.Contains(preview, "UTC is cancelled. Tickets no longer get you in.") || !strings.Contains(preview, "[link to their ticket]") {
+	if len(mail(guest)) != 0 || !strings.Contains(preview, "Night Market on Wednesday 1 July 2026 at 20:00 UTC is cancelled. Tickets no longer get you in.") || !strings.Contains(preview, "[link to their ticket]") {
 		t.Fatalf("preview = %q", preview)
 	}
 
@@ -128,4 +129,114 @@ func TestCancellationEmailIsHeldWhileMailIsOff(t *testing.T) {
 	if crew := mustObject(t, sent["crew"]); crew["toSend"] != float64(0) || crew["held"] != float64(0) {
 		t.Fatalf("crew = %v", crew)
 	}
+}
+
+func TestOwnerEmailsPeopleWhoKnowAnotherDate(t *testing.T) {
+	r := newRefundFixture(t)
+	r.app.config.MailDeliveryEnabled, r.app.config.MailFrom = true, "tickets@example.test"
+	first := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC) // createEvent's start.
+	r.app.now = func() time.Time { return first.AddDate(0, 0, -3) }
+	second, third := time.Date(2026, 11, 7, 1, 0, 0, 0, time.UTC), time.Date(2026, 12, 7, 1, 0, 0, 0, time.UTC)
+	path := "/api/events/" + r.eventID + "/move-email?timeZone=America/Chicago"
+	guest, late, crew := r.email("buyer"), r.email("late"), r.email("performer")
+	const firstText, secondText, thirdText = "Wednesday 1 July 2026 at 15:00 CDT", "Friday 6 November 2026 at 19:00 CST", "Sunday 6 December 2026 at 19:00 CST"
+	if _, err := r.app.db.Exec(t.Context(), `
+		with role as (
+			insert into event_roles (event_id, name, capacity, created_by_person_id) select id, 'Performer', 2, created_by_person_id from events where id = $1 returning id, event_id
+		)
+		insert into event_role_applications (event_id, role_id, applicant_name, applicant_email, status) select event_id, id, 'Alex', $2, 'accepted' from role
+	`, r.eventID, crew); err != nil {
+		t.Fatal(err)
+	}
+	expect := func(guests, crew float64) (toGuests, toCrew string) {
+		t.Helper()
+		got := mustObject(t, getJSON(t, r.app, r.ownerCookie, path, http.StatusOK).JSON)
+		g, c := mustObject(t, got["guests"]), mustObject(t, got["crew"])
+		if g["toSend"] != guests || c["toSend"] != crew {
+			t.Fatalf("to send = %v, want %v guests and %v crew", got, guests, crew)
+		}
+		return g["body"].(string), c["body"].(string)
+	}
+	send := func() {
+		t.Helper()
+		for range 2 {
+			postJSON(t, r.app, r.ownerCookie, path, map[string]any{}, http.StatusOK)
+		}
+		expect(0, 0)
+	}
+	mail := func(to string) (bodies []string) {
+		t.Helper()
+		if err := r.app.db.QueryRow(t.Context(), `select coalesce(array_agg(body order by created_at), '{}') from email_outbox where related_type = 'event_move' and recipient_email = $1`, to).Scan(&bodies); err != nil {
+			t.Fatal(err)
+		}
+		return bodies
+	}
+
+	expect(0, 0)
+	for cookie, status := range map[*http.Cookie]int{r.memberCookie: http.StatusForbidden, nil: http.StatusUnauthorized} {
+		getJSON(t, r.app, cookie, path, status)
+		postJSON(t, r.app, cookie, path, map[string]any{}, status)
+	}
+	getJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/move-email?timeZone=Nowhere", http.StatusBadRequest)
+
+	// Nobody was told of a move that was undone.
+	r.move(r.ownerCookie, second, false, http.StatusOK)
+	r.move(r.ownerCookie, first, false, http.StatusOK)
+	expect(0, 0)
+
+	r.move(r.ownerCookie, second, false, http.StatusOK)
+	toGuests, toCrew := expect(1, 1)
+	moved := "Night Market has moved. It was planned for " + firstText + ", and is now on " + secondText + "."
+	if !strings.HasPrefix(toGuests, moved+" Your ticket is still valid.") || !strings.Contains(toGuests, "full refund") || !strings.HasPrefix(toCrew, moved) || strings.Contains(toCrew, "ticket") {
+		t.Fatalf("guests read %q, crew read %q", toGuests, toCrew)
+	}
+	send()
+	if got := mail(guest); len(got) != 1 || got[0] != strings.Replace(toGuests, "[link to their ticket]", r.app.publicTicketURL(r.code), 1) {
+		t.Fatalf("guest was sent %q", got)
+	}
+	if got := mail(crew); len(got) != 1 || got[0] != toCrew {
+		t.Fatalf("crew was sent %q", got)
+	}
+
+	// Someone who gets a ticket now knows the date already, until it changes again.
+	patchJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID, map[string]any{"ticketAllocation": 2}, http.StatusOK)
+	buyLate := func() {
+		t.Helper()
+		id, _ := insertPendingStripeTicket(t, r.lifecycleFixture, r.eventID, late, "Late Guest", testStripeSessionID(t, "cs_late"))
+		if _, err := r.app.db.Exec(t.Context(), `update tickets set payment_status = 'paid', paid_at = now() where id = $1`, id); err != nil {
+			t.Fatal(err)
+		}
+	}
+	r.move(r.ownerCookie, third, false, http.StatusOK)
+	buyLate()
+	expect(1, 1)
+	r.move(r.ownerCookie, second, false, http.StatusOK)
+	if toGuests, _ = expect(1, 0); !strings.Contains(toGuests, "planned for "+thirdText+", and is now on "+secondText) {
+		t.Fatalf("a guest who knew the date in between reads %q", toGuests)
+	}
+	send()
+	if len(mail(guest)) != 1 || len(mail(late)) != 1 {
+		t.Fatal("someone who knew the date was emailed again, or the late guest was not")
+	}
+	r.move(r.ownerCookie, first, false, http.StatusOK)
+	expect(2, 1)
+	send()
+	if got := mail(guest); len(got) != 2 || !strings.Contains(got[1], "planned for "+secondText+", and is now on "+firstText) {
+		t.Fatalf("guest was sent %q", got)
+	}
+	if list := getJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/notifications", http.StatusOK); strings.Contains(list.Body, guest) {
+		t.Fatalf("the notification list names a guest: %s", list.Body)
+	}
+	var audits, queued int
+	if err := r.app.db.QueryRow(t.Context(), `select count(*), sum((metadata->>'queued')::int) from audit_entries where action = 'event.move_emailed'`).Scan(&audits, &queued); err != nil || audits != 3 || queued != 6 {
+		t.Fatalf("audited %d requests for %d emails, %v", audits, queued, err)
+	}
+
+	// Nobody is told once the show has started or is cancelled.
+	r.move(r.ownerCookie, second, false, http.StatusOK)
+	expect(2, 1)
+	r.app.now = func() time.Time { return second }
+	expect(0, 0)
+	r.cancel(r.ownerCookie, http.StatusOK)
+	getJSON(t, r.app, r.ownerCookie, path, http.StatusConflict)
 }

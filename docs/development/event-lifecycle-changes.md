@@ -66,6 +66,8 @@ owner has seen the messages and the number of people, and confirmed.
 - The page counts what was sent and what still waits. It lists addresses whose email was
   refused, bounced or never went out, so the owner can tell those people another way.
 - With `MAIL_DELIVERY_ENABLED` off the emails are held and never sent later. The page says so.
+- The address takes a `timeZone`, such as `America/Chicago`. The page gives the time zone of
+  the owner's browser, and the messages name it. An event has no time zone of its own.
 
 The emails stay out of the event's list of notifications, because that list would show
 guests' addresses to people who may not see guests. The audit log records
@@ -92,7 +94,7 @@ not get them in a second time.
 | Shift reminders | Go out again for a shift that has a new time. |
 | Listings (`event_occurrences`) | Do not change. Change each listing separately. |
 | Announcements, door links, commitments | Keep their dates. A door link for the old night does not open the new one. |
-| Guests and crew | Get no email. |
+| Guests and crew | Get no email until an owner asks for it. The event page then offers [an email to each of them](#emailing-people-about-the-new-time). |
 
 `event_moves` keeps the times before and after each move, and who made it. The earlier dates
 come from there, and moving a show back to a date makes the note about that date go away.
@@ -102,6 +104,24 @@ An organizer can still edit the start of a published show that has no tickets. T
 correction, so it is not recorded as a move.
 
 A show cannot be postponed without a new date yet.
+
+### Emailing people about the new time
+
+This works like [the emails about a cancellation](#emailing-guests-and-crew), at
+`/api/events/{eventID}/move-email`. It differs in who is told:
+
+- **Guests** are the addresses with a free or paid ticket that know another start than the
+  show has now. Someone knows the start from when they got their first ticket, or from the
+  last of these emails. The email names that start and the new one, and says that the ticket
+  is still valid. For a paid show it adds that the guest can ask for a full refund before
+  the show starts.
+- **Crew** are the same people as for a cancellation. When someone joined the crew is not
+  recorded, so a person who joined after the move is offered an email too.
+- Another move can be emailed again. A move that was undone before anyone was told needs no
+  email, and one that only changes the end gets none.
+- Nobody is emailed once the show has started, is cancelled or is closed.
+
+The audit log records `event.move_emailed` with a count.
 
 ## State matrix
 

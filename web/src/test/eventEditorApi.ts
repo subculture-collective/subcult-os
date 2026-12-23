@@ -1,5 +1,5 @@
 import type {
-  CancellationEmailDTO, CommitmentDTO, CurrentWorkspaceDTO, EventArchiveDTO, EventDTO, EventInputListDTO, EventParticipantDTO, EventReportDTO, EventRoleApplicationDTO,
+  CommitmentDTO, CurrentWorkspaceDTO, EventArchiveDTO, EventDTO, EventEmailsDTO, EventInputListDTO, EventParticipantDTO, EventReportDTO, EventRoleApplicationDTO,
   EventRoleDTO, EventSettlementDTO, EventStaffingItemDTO, EventTemplateDTO, NotificationEventDTO, ReminderEventDTO, WorkspaceRole,
 } from '../domain';
 import { fakeApi } from './dom';
@@ -14,11 +14,18 @@ export const publishedEvent: EventDTO = { ...event, status: 'published', publicS
 export const cancelledEvent: EventDTO = { ...publishedEvent, status: 'cancelled', cancelledAt: '2026-06-12T18:00:00Z', reservedCount: 26 };
 export const closedEvent: EventDTO = { ...publishedEvent, status: 'end_of_night', reservedCount: 26, checkedInCount: 20 };
 
-const cancellationMessage = { subject: 'Cancelled: Night Market', toSend: 0, waiting: 0, held: 0, sent: 0, failed: [] };
-export const cancellationEmail: CancellationEmailDTO = {
+const unsent = { toSend: 0, waiting: 0, held: 0, sent: 0, failed: [] };
+const cancellationMessage = { ...unsent, subject: 'Cancelled: Night Market' };
+export const cancellationEmail: EventEmailsDTO = {
   guests: { ...cancellationMessage, body: 'Night Market is cancelled.\n\nView your ticket: [link to their ticket]', toSend: 26 },
   crew: { ...cancellationMessage, body: 'Night Market is cancelled. You are no longer needed for it.', toSend: 1 },
 };
+const moveMessage = { ...unsent, subject: 'New date and time: Night Market' };
+/** The emails about a move that nobody needs to hear of. */
+export const moveEmail: EventEmailsDTO = { guests: { ...moveMessage, body: 'Night Market has moved. Your ticket is still valid.' }, crew: { ...moveMessage, body: 'Night Market has moved. Check the times of your shifts.' } };
+export function eventEmailPath(about: 'cancellation' | 'move') {
+  return `/api/events/event-1/${about}-email?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+}
 
 export function workspace(role: WorkspaceRole): CurrentWorkspaceDTO {
   return {
@@ -108,7 +115,8 @@ export function eventEditorApi(shown: EventDTO, viewer: WorkspaceRole, replies: 
     'GET /api/events/event-1/input-list': inputList,
     'GET /api/workspaces/workspace-1/profiles': [],
     'GET /api/workspaces/workspace-1/events': [shown],
-    ...(shown.cancelledAt ? { 'GET /api/events/event-1/cancellation-email': cancellationEmail } : {}),
+    [`GET ${eventEmailPath('cancellation')}`]: cancellationEmail,
+    [`GET ${eventEmailPath('move')}`]: moveEmail,
     ...(closed ? {
       'GET /api/events/event-1/report': report,
       'GET /api/events/event-1/settlement': settlement,
