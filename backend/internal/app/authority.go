@@ -63,7 +63,7 @@ const (
 	permManageImports       = "manage_imports"       // create review-only cultural import previews (IMPORT-01)
 	// connect or revoke an external announcement channel binding (#221)
 	permManageChannelBindings = "manage_channel_bindings"
-	permCloseEvents           = "close_events"       // run end of night, or cancel a show
+	permCloseEvents           = "close_events"       // run end of night, or cancel or move a show
 	permManageCommitments     = "manage_commitments" // create and change workspace commitments
 	permConnectPayments       = "connect_payments"   // connect the organizer's own Stripe account
 )

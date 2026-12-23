@@ -73,7 +73,7 @@ of the permissions below; it carries only `participate`:
 | `manage_announcements` (create/schedule/cancel/list announcements) | yes | yes | no | no | no |
 | `manage_imports` (create review-only cultural import previews) | yes | yes | no | no | no |
 | `manage_channel_bindings` (connect/revoke an announcement channel binding) | yes | yes | no | no | no |
-| `close_events` (cancel a show, email its guests and crew, run end of night) | yes | no | no | no | no |
+| `close_events` (cancel or move a show, email its guests and crew, run end of night) | yes | no | no | no | no |
 | `manage_commitments` (create and change commitments) | yes | no | no | no | no |
 | `connect_payments` (connect the workspace's Stripe account) | yes | no | no | no | no |
 

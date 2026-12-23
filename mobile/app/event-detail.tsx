@@ -6,7 +6,7 @@ import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatDate, formatTime, pricingLabel } from '@/api/format';
+import { formatDate, formatDateTime, formatTime, pricingLabel } from '@/api/format';
 import { createPaidReservation, getPublicEvent, listPublicEventRoles, reserveFreeTicket, submitPublicRoleApplication } from '@/api/events';
 import type { EventRoleDTO, PublicEventDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
@@ -253,6 +253,7 @@ export default function EventDetailScreen() {
           </View>
           <View style={styles.infoList}>
             <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title={formatDate(event.startsAt)} detail={formatTime(event.startsAt) || 'Time to be announced'} />
+            {event.movedFrom ? <Text style={styles.aboutText}>New date. It was planned for {formatDateTime(event.movedFrom)}.</Text> : null}
             <InfoRow icon={<MapPin size={20} color={tokens.color.text.primary} />} title={event.locationDisplay.split(',')[0] || 'Location to be announced'} detail={event.locationDisplay.split(',')[1]?.trim() || 'No further address listed'} />
           </View>
           <View style={styles.aboutBlock}>

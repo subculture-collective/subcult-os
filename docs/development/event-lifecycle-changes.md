@@ -18,7 +18,8 @@ time change on a published event after reservations exist. A public occurrence
 edit does not change tickets, admission, the operator start time, commitments,
 payments, notices or immutable archive snapshots. In particular, the existing
 occurrence `cancelled` state is **not an operational event cancellation**.
-[Cancelling the show](#cancelling-the-show) is a separate action on the event.
+[Cancelling the show](#cancelling-the-show) and [moving it](#moving-the-show) are
+separate actions on the event.
 
 The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 `event_lifecycle.go`, `tickets.go`, `reminders.go`, `notifications.go`,
@@ -70,9 +71,42 @@ The emails stay out of the event's list of notifications, because that list woul
 guests' addresses to people who may not see guests. The audit log records
 `event.cancellation_emailed` with a count.
 
+## Moving the show
+
+An owner can move a published show to another time on its event page, or with
+`POST /api/events/{eventID}/move` (#239). The request holds the new `startsAt`, the new
+`endsAt` (without one the show has no end time) and `moveShifts`. Repeating the request
+changes nothing.
+
+The new start must be in the future. A draft is edited instead, and a cancelled or closed
+show cannot move. A show cannot move once a guest is checked in, because that ticket would
+not get them in a second time.
+
+| Part | What moving does |
+| --- | --- |
+| Tickets | Stay valid with the same code. The ticket page and the app say what the date was when the guest got the ticket. |
+| Public page and Discover | Show the new date. The public page also says which date the show was published with. |
+| Payments | Do not change. The [refund rules](ticket-refunds.md) let a guest ask for a full refund before the show starts, and someone who handles money makes it. |
+| Open checkouts | Go on. A guest who was paying gets a ticket for the new date, and its page says that the date changed. |
+| Shifts | With `moveShifts`, open and assigned shifts and tasks move by as much as the start. Completed and cancelled ones do not. Without it all keep their times. |
+| Shift reminders | Go out again for a shift that has a new time. |
+| Listings (`event_occurrences`) | Do not change. Change each listing separately. |
+| Announcements, door links, commitments | Keep their dates. A door link for the old night does not open the new one. |
+| Guests and crew | Get no email. |
+
+`event_moves` keeps the times before and after each move, and who made it. The earlier dates
+come from there, and moving a show back to a date makes the note about that date go away.
+The audit log records `event.moved`.
+
+An organizer can still edit the start of a published show that has no tickets. That is a
+correction, so it is not recorded as a move.
+
+A show cannot be postponed without a new date yet.
+
 ## State matrix
 
-Cancelling the show, above, covers the operator part of a coordinated cancellation.
+Cancelling and moving the show, above, cover the operator part of a coordinated
+cancellation or reschedule.
 The other coordinated actions below are a specification for later implementation.
 Occurrence safeguards, the private worklist and notice previews are implemented
 as described below.
@@ -321,6 +355,7 @@ or assume a timeout means failure.
 | Two edits approved against one revision | `TestOccurrenceLifecycleConcurrentPreviewHasOneWinner` | Exactly one success and one conflict |
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
+| Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
 | Cancelling the show | `TestCancellingAShowStopsSalesAndAdmission`; `TestOnlyAPublishedShowCanBeCancelled`; `TestCancellingAShowEndsOpenCheckouts`; `TestAClosedCancelledShowStaysCancelled` | Sales, admission and open checkouts end; tickets and payments keep their state |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |

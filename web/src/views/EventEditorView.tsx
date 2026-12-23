@@ -10,6 +10,7 @@ import {
 	buildPayload,
 	buildStaffingMemberOptions,
 	emptyForm,
+	formatDateTime,
 	formFromEvent,
 	formsMatch,
 	getWorkspaceId,
@@ -26,6 +27,7 @@ import {
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
 import { CancellationEmailPanel } from '../components/CancellationEmailPanel';
 import { CancelShowPanel } from '../components/CancelShowPanel';
+import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
@@ -102,6 +104,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const notices = { setError, setMessage };
   const hasWorkspace = workspaceId !== '';
   const closed = isClosedEvent(event?.status);
+  const startLocked = event !== null && isPublishedEvent(event.status) && event.reservedCount > 0;
   const pricingLocked = (event?.reservedCount ?? 0) > 0 || closed;
   const financeWorkspaceID = event?.workspaceId ?? (creating ? workspaceId : undefined);
   const canManageFinance = canDownloadSettlementExport(currentWorkspace?.id, financeWorkspaceID, currentWorkspace?.role);
@@ -243,7 +246,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   }
 
   async function handleChoosePollOption(option: PollOption) {
-    if (dirty || saving || actioning || !event || !isDraftEvent(event.status)) throw new Error('Save event changes before choosing a poll option. Published events use the lifecycle/reschedule flow.');
+    if (dirty || saving || actioning || !event || !isDraftEvent(event.status)) throw new Error('Save event changes before choosing a poll option. An owner can move a published show to another time.');
     setActioning(true); setError(null); setMessage(null);
     try {
       const updated = await patchJSON<EventDTO>(`/api/events/${event.id}`, { pollOptionId: option.id });
@@ -291,6 +294,26 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setMessage('Published');
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to publish event');
+    } finally {
+      setActioning(false);
+    }
+  }
+
+  async function handleMoveShow(move: ShowMove) {
+    if (!event || saving || actioning || dirty) return;
+    setActioning(true);
+    setMessage(null);
+    setError(null);
+
+    try {
+      const moved = await postJSON<EventDTO>(`/api/events/${event.id}/move`, move);
+      const movedForm = formFromEvent(moved);
+      setEvent(moved);
+      setForm(movedForm);
+      setInitialForm(movedForm);
+      setMessage(`The show moved to ${formatDateTime(moved.startsAt)}. Nobody was emailed.`);
+    } catch (caught) {
+      setError(caught instanceof Error ? caught.message : 'Unable to move the show');
     } finally {
       setActioning(false);
     }
@@ -471,9 +494,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     value={form.startsAt}
                     onChange={(event) => setForm((current) => ({ ...current, startsAt: event.target.value }))}
                     required
-                    disabled={closed}
+                    disabled={closed || startLocked}
                   />
                 </label>
+                {startLocked ? <p className="text-sm leading-6 text-fg-secondary">Guests have tickets for this time. An owner can move the show to another time on this page.</p> : null}
 
                 <label className="block space-y-2 text-sm">
                   <span className="text-fg-secondary">Ends at (optional)</span>
@@ -684,7 +708,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               ) : null}
 
               {event && canReviewApplications && isPublishedEvent(event.status) ? (
-                <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void handleCancelShow()} />
+                <>
+                  <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
+                  <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void handleCancelShow()} />
+                </>
               ) : null}
 
               {event && isCancelledEvent(event.status) ? (
@@ -789,7 +816,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               ) : null}
 
               {event ? (
-                <StaffingBoardPanel key={`staffing:${event.id}`} eventId={event.id} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
+                <StaffingBoardPanel key={`staffing:${event.id}:${event.startsAt}`} eventId={event.id} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
                   notices={notices} onChanged={() => setNotificationsVersion((current) => current + 1)} />
               ) : null}
 

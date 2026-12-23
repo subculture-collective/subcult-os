@@ -970,6 +970,7 @@ export interface PublicEventDTO {
   id: string;
   title: string;
   startsAt: string;
+  movedFrom: string | null;
   publicDescription: string;
   locationDisplay: string;
   imageUrl: string | null;
@@ -1093,6 +1094,7 @@ export interface TicketReservationDTO {
 export interface TicketShowDTO {
   title: string;
   startsAt: string;
+  movedFrom: string | null;
   locationDisplay: string;
 }
 

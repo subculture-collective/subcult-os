@@ -8,7 +8,7 @@ import { role } from '../test/eventEditorApi';
 import { PublicEventView } from './PublicEventView';
 
 const paid: PublicEventDTO = {
-  id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
+  id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', movedFrom: null, endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
   imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', refundPolicy: 'The refund rules.', status: 'published', publicSlug: 'night-market',
   publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
 };
@@ -49,6 +49,12 @@ describe('public event', () => {
   it('promises nothing about refunds on a free event', async () => {
     await open(free);
     expect(screen.queryByText('Refunds')).toBeNull();
+  });
+
+  it('says that the date is new and what it was', async () => {
+    await open({ ...paid, movedFrom: '2026-05-30T23:00:00Z' });
+    const before = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-05-30T23:00:00Z'));
+    expect(pageText()).toContain(`New date. It was planned for ${before}.`);
   });
 
   it('says that a show is cancelled and offers nothing', async () => {

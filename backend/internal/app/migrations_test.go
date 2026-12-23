@@ -16,7 +16,7 @@ import (
 
 // undoNewestMigrations removes what migrations 42 and later added, for the tests
 // that take the schema back to an older version by hand.
-const undoNewestMigrations = `alter table events drop column refund_note; alter table tickets drop column refund_policy; alter table events drop constraint events_status_check, drop column cancelled_at, add constraint events_status_check check (status in ('draft', 'published', 'end_of_night')); drop table ticket_refunds; alter table workspaces drop column sells_on_own_account; alter table payment_checkout_attempts drop column provider_account_id; drop table workspace_payment_accounts; drop table event_money_summaries; `
+const undoNewestMigrations = `drop table event_moves; alter table events drop column refund_note; alter table tickets drop column refund_policy; alter table events drop constraint events_status_check, drop column cancelled_at, add constraint events_status_check check (status in ('draft', 'published', 'end_of_night')); drop table ticket_refunds; alter table workspaces drop column sells_on_own_account; alter table payment_checkout_attempts drop column provider_account_id; drop table workspace_payment_accounts; drop table event_money_summaries; `
 
 func TestLoadMigrationsValidatesSequence(t *testing.T) {
 	tests := []struct {

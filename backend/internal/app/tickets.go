@@ -18,10 +18,12 @@ import (
 )
 
 type publicEventDTO struct {
-	EndsAt            *string `json:"endsAt"`
-	ID                string  `json:"id"`
-	Title             string  `json:"title"`
-	StartsAt          string  `json:"startsAt"`
+	EndsAt   *string `json:"endsAt"`
+	ID       string  `json:"id"`
+	Title    string  `json:"title"`
+	StartsAt string  `json:"startsAt"`
+	// MovedFrom is the first start that the published show had, if it has another one now.
+	MovedFrom         *string `json:"movedFrom"`
 	PublicDescription string  `json:"publicDescription"`
 	LocationDisplay   string  `json:"locationDisplay"`
 	ImageURL          *string `json:"imageUrl"`
@@ -62,9 +64,11 @@ type ticketDTO struct {
 
 // ticketShowDTO is the show that a ticket is for.
 type ticketShowDTO struct {
-	Title           string `json:"title"`
-	StartsAt        string `json:"startsAt"`
-	LocationDisplay string `json:"locationDisplay"`
+	Title    string `json:"title"`
+	StartsAt string `json:"startsAt"`
+	// MovedFrom is the start when the guest got the ticket, if the show has another one now.
+	MovedFrom       *string `json:"movedFrom"`
+	LocationDisplay string  `json:"locationDisplay"`
 }
 
 // doorTicketDTO contains only the fields needed to identify an attendee and
@@ -153,6 +157,7 @@ func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
 		ID:                event.ID,
 		Title:             event.Title,
 		StartsAt:          event.StartsAt.UTC().Format(time.RFC3339Nano),
+		MovedFrom:         nullableTimeString(event.MovedFrom),
 		PublicDescription: event.PublicDescription,
 		LocationDisplay:   event.LocationDisplay,
 		ImageURL:          nullableString(event.ImageURL),
@@ -760,11 +765,12 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orCancelled bool
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
-		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
+		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
+		       `+movedFromSQL("'-infinity'")+`
 		from events e
 		where `+publicEventMatch+`
 		  and (e.status = 'published' or ($2 and e.cancelled_at is not null))
-	`, slug, orCancelled).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount); err != nil {
+	`, slug, orCancelled).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.MovedFrom); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
@@ -776,6 +782,7 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orCancelled bool
 func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, error) {
 	row := ticketRow{Show: &ticketShowDTO{}}
 	var startsAt time.Time
+	var movedFrom sql.NullTime
 	if code == "" {
 		return row, pgx.ErrNoRows
 	}
@@ -784,7 +791,7 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
 		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null,
 		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents and not r.paid_back, false),
-		       coalesce(r.paid_back, false), t.refund_policy, e.title, e.starts_at, e.location_display
+		       coalesce(r.paid_back, false), t.refund_policy, e.title, e.starts_at, `+movedFromSQL("t.created_at")+`, e.location_display
 		from tickets t
 		join events e on e.id = t.event_id
 		cross join lateral (
@@ -793,10 +800,10 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 			from ticket_refunds where ticket_id = t.id
 		) r
 		where t.code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy, &row.Show.Title, &startsAt, &row.Show.LocationDisplay); err != nil {
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy, &row.Show.Title, &startsAt, &movedFrom, &row.Show.LocationDisplay); err != nil {
 		return ticketRow{}, err
 	}
-	row.Show.StartsAt = startsAt.UTC().Format(time.RFC3339Nano)
+	row.Show.StartsAt, row.Show.MovedFrom = startsAt.UTC().Format(time.RFC3339Nano), nullableTimeString(movedFrom)
 	return row, nil
 }
 

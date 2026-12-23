@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
-import { describe, expect, it } from 'vitest';
+import { describe, expect, it, vi } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
+import { toInputValue } from '../modules/eventEditor/eventEditorModel';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
 import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
@@ -86,6 +87,41 @@ describe('event details', () => {
     reply.send(publishedEvent);
     expect(await screen.findByRole('button', { name: 'End of night' })).toBeTruthy();
     expect(details()).toHaveProperty('disabled', false);
+  });
+
+  it('moves a show only after its owner confirms the new time', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+    try {
+      const move = 'POST /api/events/event-1/move';
+      const shown = { ...publishedEvent, endsAt: '2026-06-14T03:00:00Z', reservedCount: 26 };
+      const moved = { ...shown, startsAt: '2026-06-20T23:00:00.000Z', endsAt: '2026-06-21T03:00:00.000Z' };
+      const server = await open(shown, 'owner', { [move]: moved });
+      const section = await panel('Move the show');
+      expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').disabled).toBe(true);
+      const start = within(section).getByLabelText<HTMLInputElement>('New start');
+      const ask = () => userEvent.click(within(section).getByRole('button', { name: 'Move the show…' }));
+      await ask();
+      expect(text(section)).toContain('The show is already at this time.');
+      fireEvent.change(start, { target: { value: toInputValue('2026-06-01T23:00:00Z') } });
+      await ask();
+      expect(text(section)).toContain('Choose a start in the future.');
+
+      fireEvent.change(start, { target: { value: toInputValue('2026-06-20T23:00:00Z') } });
+      expect(within(section).getByLabelText<HTMLInputElement>('New end (optional)').value).toBe(toInputValue('2026-06-21T03:00:00Z'));
+      await ask();
+      const question = within(section).getByRole('group', { name: 'Move the show' });
+      for (const said of ['Move Night Market from', 'Tickets stay valid.', 'Open shifts move by the same amount of time.', 'Nobody is emailed or refunded.']) expect(text(question)).toContain(said);
+      await userEvent.click(within(question).getByRole('button', { name: 'Keep the date' }));
+      expect(server.sent(move)).toHaveLength(0);
+
+      await ask();
+      await userEvent.click(within(section).getByRole('button', { name: 'Move the show' }));
+      await waitFor(() => expect(text()).toContain('The show moved to'));
+      expect(server.sent(move)).toEqual([{ startsAt: moved.startsAt, endsAt: moved.endsAt, moveShifts: true }]);
+      expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').value).toBe(toInputValue(moved.startsAt));
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('cancels a show only after its owner confirms it', async () => {
