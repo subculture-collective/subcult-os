@@ -79,6 +79,8 @@ Do not commit real secrets to `.env`, `.env.example`, docs, or compose files.
 
 - `/api/health`: process is serving HTTP.
 - `/api/ready`: API can reach the database.
+- `/app/ops-status` in the API image: mail, payments, refunds and announcements that are stuck.
+  [Operator alerts](operator-alerts.md) says how to be told and what to do.
 
 Use `/api/ready` for load balancer or orchestrator readiness checks when available.
 

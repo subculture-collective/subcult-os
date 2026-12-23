@@ -41,6 +41,7 @@ test-qa-scripts: ## Check rehearsal helpers without a database or network
 	bash scripts/qa-identity.test.sh
 	bash scripts/dev-env.test.sh
 	bash scripts/dev-stack-gc.test.sh
+	python3 scripts/ops-alert.test.py
 	python3 -c 'import ast; from pathlib import Path; ast.parse(Path("scripts/qa-backup-recovery.py").read_text())'
 	cd backend && go test -tags recovery_rehearsal ./internal/app -run '^$$'
 

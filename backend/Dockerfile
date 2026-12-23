@@ -10,6 +10,7 @@ RUN go build -o /out/identity-rekey ./cmd/identity-rekey
 RUN go build -o /out/atproto-project ./cmd/atproto-project
 RUN go build -o /out/backline-handoff ./cmd/backline-handoff
 RUN go build -o /out/listmonk-relay ./cmd/listmonk-relay
+RUN go build -o /out/ops-status ./cmd/ops-status
 
 FROM alpine:3.22
 WORKDIR /app
@@ -21,5 +22,6 @@ COPY --from=build /out/identity-rekey /app/identity-rekey
 COPY --from=build /out/atproto-project /app/atproto-project
 COPY --from=build /out/backline-handoff /app/backline-handoff
 COPY --from=build /out/listmonk-relay /app/listmonk-relay
+COPY --from=build /out/ops-status /app/ops-status
 EXPOSE 8080
 CMD ["/app/api"]
