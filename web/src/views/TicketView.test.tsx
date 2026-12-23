@@ -10,7 +10,7 @@ import { TicketView } from './TicketView';
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
   status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
-  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', locationDisplay: 'Echo Hall' },
+  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', movedFrom: null, locationDisplay: 'Echo Hall' },
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -53,6 +53,26 @@ describe('ticket', () => {
       for (const claim of ['Reserved', 'Payment is not confirmed', 'Not ready for entry']) expect(pageText()).not.toContain(claim);
     }
     for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('tells a guest with a valid ticket that the date changed', async () => {
+    const moved: TicketDTO = { ...ticket, show: { ...ticket.show!, movedFrom: '2026-05-30T23:00:00Z' } };
+    const { server } = await open({ 'GET /api/tickets/ABCD1234': moved });
+    const when = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value));
+    const said = `This show was planned for ${when('2026-05-30T23:00:00Z')}. It is now on ${when('2026-06-13T23:00:00Z')}, and your ticket is still valid.`;
+    expect(pageText()).toContain(said);
+    expect(pageText()).not.toContain('refund');
+
+    const reload = async (loaded: TicketDTO) => {
+      server.routes['GET /api/tickets/ABCD1234'] = loaded;
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
+    };
+    await reload({ ...moved, paymentStatus: 'paid', amountCents: 1800 });
+    await waitFor(() => expect(pageText()).toContain('ask the organizer for a full refund before the show starts'));
+    for (const over of [{ paymentStatus: 'refunded' }, { eventCancelled: true }] as Partial<TicketDTO>[]) {
+      await reload({ ...moved, ...over });
+      await waitFor(() => expect(pageText()).not.toContain('The date changed.'));
+    }
   });
 
   it.each<[TicketDTO['paymentStatus'], string]>([

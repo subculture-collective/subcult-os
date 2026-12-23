@@ -1,0 +1,91 @@
+import { useState } from 'react';
+import type { EventDTO } from '../domain';
+import { pollInstantFromInput } from '../modules/availabilityPolls/model';
+import { formatDateTime, toInputValue } from '../modules/eventEditor/eventEditorModel';
+import { Button } from '../ui/Button';
+
+export interface ShowMove {
+  startsAt: string;
+  endsAt: string | null;
+  moveShifts: boolean;
+}
+
+/** The end that keeps the show as long as it is now. */
+function sameLengthEnd({ startsAt, endsAt }: EventDTO, start: string) {
+  if (!endsAt) return '';
+  const moved = Date.parse(start) + Date.parse(endsAt) - Date.parse(startsAt);
+  return Number.isNaN(moved) ? toInputValue(endsAt) : toInputValue(new Date(moved).toISOString());
+}
+
+/** A time field holds no seconds, so one that was not changed keeps the saved time. */
+function readTime(value: string, saved: string | null) {
+  return saved && value === toInputValue(saved) ? saved : pollInstantFromInput(value);
+}
+
+/** The times the owner chose, or what is wrong with them. */
+function readMove(event: EventDTO, start: string, end: string): { startsAt: string; endsAt: string | null } | { problem: string } {
+  try {
+    const startsAt = readTime(start, event.startsAt);
+    const endsAt = end ? readTime(end, event.endsAt) : null;
+    if (startsAt === event.startsAt && endsAt === event.endsAt) return { problem: 'The show is already at this time.' };
+    if (Date.parse(startsAt) <= Date.now()) return { problem: 'Choose a start in the future.' };
+    if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return { problem: 'The show must end after it starts.' };
+    return { startsAt, endsAt };
+  } catch (caught) {
+    return { problem: caught instanceof Error ? caught.message : 'Choose a valid local date and time.' };
+  }
+}
+
+/** Moves a published show to another time once its owner has confirmed it. */
+export function MoveShowPanel({ event, dirty, disabled, onMove }: { event: EventDTO; dirty: boolean; disabled: boolean; onMove: (move: ShowMove) => void }) {
+  const [start, setStart] = useState(() => toInputValue(event.startsAt));
+  const [chosenEnd, setChosenEnd] = useState<string | null>(null);
+  const [moveShifts, setMoveShifts] = useState(true);
+  const [problem, setProblem] = useState<string | null>(null);
+  const [confirming, setConfirming] = useState<ShowMove | null>(null);
+
+  const end = chosenEnd ?? sameLengthEnd(event, start);
+
+  function review() {
+    const move = readMove(event, start, end);
+    if ('problem' in move) {
+      setProblem(move.problem);
+      return;
+    }
+    setProblem(null);
+    setConfirming({ ...move, moveShifts });
+  }
+
+  return (
+    <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6 text-sm leading-6 text-fg-secondary">
+      <h2 className="text-2xl font-bold text-fg-primary">Move the show</h2>
+      {confirming ? (
+        <div role="group" aria-label="Move the show" className="mt-3">
+          <p className="text-fg-primary [overflow-wrap:anywhere]">
+            Move {event.title} from {formatDateTime(event.startsAt)} to {formatDateTime(confirming.startsAt)}{confirming.endsAt ? `, until ${formatDateTime(confirming.endsAt)}` : ''}?
+          </p>
+          <ul className="mt-2 list-disc space-y-1 pl-5">
+            <li>Tickets stay valid. The public page and each ticket say what the date was before.</li>
+            <li>{confirming.moveShifts ? 'Open shifts move by the same amount of time.' : 'Shifts keep their times.'}</li>
+            <li>Listings, announcements, door links, commitments and payments do not change. Check their dates yourself.</li>
+            <li>Nobody is emailed{event.pricingMode === 'free' ? '' : ' or refunded'}.</li>
+          </ul>
+          <div className="mt-3 flex flex-wrap gap-3">
+            <Button disabled={disabled || dirty} onClick={() => onMove(confirming)}>Move the show</Button>
+            <Button variant="ghost" autoFocus onClick={() => setConfirming(null)}>Keep the date</Button>
+          </div>
+        </div>
+      ) : (
+        <form className="mt-2 space-y-3" noValidate onSubmit={(submitted) => { submitted.preventDefault(); review(); }}>
+          <p>Choose a new time. Tickets stay valid.</p>
+          <label className="block">New start<input className="field mt-1 py-3" type="datetime-local" required value={start} onChange={(changed) => setStart(changed.target.value)} /></label>
+          <label className="block">New end (optional)<input className="field mt-1 py-3" type="datetime-local" value={end} onChange={(changed) => setChosenEnd(changed.target.value)} /></label>
+          <label className="flex items-start gap-3"><input className="mt-1" type="checkbox" checked={moveShifts} onChange={(changed) => setMoveShifts(changed.target.checked)} />Move open shifts by the same amount of time</label>
+          {problem ? <p role="alert" className="text-status-danger">{problem}</p> : null}
+          {dirty ? <p className="text-status-warning">Save your changes before moving the show.</p> : null}
+          <Button variant="secondary" type="submit" disabled={disabled || dirty}>Move the show…</Button>
+        </form>
+      )}
+    </section>
+  );
+}

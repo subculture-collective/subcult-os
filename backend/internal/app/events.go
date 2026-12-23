@@ -58,6 +58,7 @@ type eventRow struct {
 	RefundNote             string
 	Status                 string
 	CancelledAt            sql.NullTime
+	MovedFrom              sql.NullTime // Only loadPublicEvent sets this.
 	PublicSlug             sql.NullString
 	ReservedCount          int
 	CheckedInCount         int
@@ -331,7 +332,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		if !event.lifecycle().IsDraft() {
-			writeError(w, http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
+			writeError(w, http.StatusConflict, "an owner can move a published show to another time")
 			return
 		}
 		if req.StartsAt != nil || req.EndsAt != nil {

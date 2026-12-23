@@ -37,6 +37,7 @@ var responseTypes = map[string]string{
 	"POST /api/events/{eventID}/door/check-ins":                                                            "DoorTicketDTO",
 	"GET /api/events/{eventID}/door/tickets":                                                               "DoorTicketDTO[]",
 	"POST /api/events/{eventID}/cancel":                                                                    "EventDTO",
+	"POST /api/events/{eventID}/move":                                                                      "EventDTO",
 	"GET /api/events/{eventID}/cancellation-email":                                                         "CancellationEmailDTO",
 	"POST /api/events/{eventID}/cancellation-email":                                                        "CancellationEmailDTO",
 	"POST /api/events/{eventID}/end-of-night":                                                              "EventReportDTO",

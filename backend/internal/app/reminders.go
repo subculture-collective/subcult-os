@@ -342,14 +342,15 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 				idempotencyPrefix = "staffing_upcoming"
 			}
 			created, err := a.createReminderAndNotification(ctx, tx, reminderActionParams{
-				WorkspaceID:       workspaceID,
-				EventID:           row.EventID,
-				SourceType:        "staffing",
-				SourceID:          row.ID,
-				ReminderType:      reminderType,
-				RecipientEmail:    recipient,
-				DueAt:             row.StartsAt.UTC(),
-				IdempotencyKey:    idempotencyPrefix + ":" + row.ID + ":" + recipient,
+				WorkspaceID:    workspaceID,
+				EventID:        row.EventID,
+				SourceType:     "staffing",
+				SourceID:       row.ID,
+				ReminderType:   reminderType,
+				RecipientEmail: recipient,
+				DueAt:          row.StartsAt.UTC(),
+				// A shift that moves is due again.
+				IdempotencyKey:    idempotencyPrefix + ":" + row.ID + ":" + recipient + ":" + row.StartsAt.UTC().Format(time.RFC3339),
 				NotificationType:  reminderType,
 				RelatedType:       "event_staffing_item",
 				RelatedID:         row.ID,

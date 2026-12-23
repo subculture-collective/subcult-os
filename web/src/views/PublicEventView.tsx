@@ -356,6 +356,7 @@ function PublicEventPage({ slug }: { slug: string }) {
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Date & time</p>
                   <p className="mt-2 text-sm font-bold text-fg-primary">{event ? formatDateTime(event.startsAt) : loading ? 'Loading event…' : 'Date unavailable'}</p>
+                  {event?.movedFrom && !cancelledShow ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatDateTime(event.movedFrom)}.</p> : null}
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Location</p>

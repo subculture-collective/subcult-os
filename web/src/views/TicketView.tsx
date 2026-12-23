@@ -191,6 +191,12 @@ export function TicketView({ code }: { code: string }) {
                   This show is cancelled. {cancelledShowPaymentCopy(ticket)}
                 </p>
               ) : null}
+              {ticket.show?.movedFrom && !ticket.eventCancelled && ticketPaymentAllowsAdmission(ticket.paymentStatus) ? (
+                <p role="status" className="border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm font-bold leading-6 text-status-warning">
+                  The date changed. This show was planned for {formatShowTime(ticket.show.movedFrom)}. It is now on {formatShowTime(ticket.show.startsAt)}, and your ticket is still valid.
+                  {ticket.paymentStatus === 'paid' ? ' If you cannot come, ask the organizer for a full refund before the show starts.' : ''}
+                </p>
+              ) : null}
               <div className="overflow-hidden rounded-hero border border-stroke-subtle bg-surface-panel">
                 <TicketStub kicker="Subcult OS / Admit one" className="rounded-b-none">
                   <div className="mt-4 flex items-start justify-between gap-3">

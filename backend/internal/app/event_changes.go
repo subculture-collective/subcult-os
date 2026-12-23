@@ -122,9 +122,9 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 	case !lifecycle.CanChangeTitle(next.Title):
 		return false, refuse(http.StatusConflict, "title cannot change after publish")
 	case !lifecycle.CanChangeStartsAt(next.StartsAt):
-		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist")
+		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist; an owner can move the show")
 	case endsAtChanged && !lifecycle.IsDraft():
-		return false, refuse(http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
+		return false, refuse(http.StatusConflict, "an owner can move a published show to another time")
 	case !lifecycle.CanChangeTicketAllocation(next.TicketAllocation):
 		return false, refuse(http.StatusConflict, "ticket allocation cannot go below reserved tickets")
 	case !lifecycle.CanChangePricing(next.PricingMode, next.TicketPriceCents, next.TicketCurrency):

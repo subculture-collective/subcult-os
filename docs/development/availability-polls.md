@@ -44,7 +44,7 @@ Use option is disabled while the editor has unsaved changes. It calls the
 existing event PATCH with `pollOptionId`: the server locks the event, checks
 current coordinator access and draft status, copies the selected start/end,
 closes the poll and audits the event update in one transaction. A published
-event returns a conflict pointing to the lifecycle/reschedule flow. Poll
+event returns a conflict: an owner [moves the show](event-lifecycle-changes.md#moving-the-show) instead. Poll
 selection never edits public occurrences or emits an AT record. Optional event
 ends are stored as UTC instants and must follow the start. Unrelated web edits
 preserve the exact end instant, including sub-millisecond precision.

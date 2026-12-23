@@ -227,7 +227,7 @@ func (a *App) handleManageAvailabilityPoll(w http.ResponseWriter, r *http.Reques
 		return
 	}
 	if event.Status != eventStatusDraft {
-		writeError(w, http.StatusConflict, "use the lifecycle/reschedule flow for a published event")
+		writeError(w, http.StatusConflict, "an owner can move a published show to another time")
 		return
 	}
 	var id string
