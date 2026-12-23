@@ -93,8 +93,9 @@ tell the organizer. See [ticket refunds](../development/ticket-refunds.md).
 
 Stripe reported something that a person has to decide: a dispute, a refund that failed, or a
 payment that matches no ticket. The event page lists it with the reason and Stripe's event ID,
-for people who handle money in that workspace. Answer a dispute in Stripe before its
-deadline.
+for people who handle money in that workspace. They also get
+[an email](../development/ticket-refunds.md#who-is-told-about-a-payment-problem) when they
+have to act. Check that someone answers a dispute in Stripe before its deadline.
 
 Some problems belong to no event. Find those with:
 

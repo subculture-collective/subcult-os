@@ -447,20 +447,23 @@ func (a *App) recordPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventI
 	return a.markPaymentProblem(ctx, tx, webhookEventID, reason, ticket.ID, attemptID, eventID, received, string(session.Currency))
 }
 
-// markPaymentProblem lists a provider notice under the event's payment problems.
+// markPaymentProblem lists a provider notice under the event's payment problems, and
+// emails the people who have to act on it.
 // received is what the guest paid, or nil when nothing was paid.
 func (a *App) markPaymentProblem(ctx context.Context, tx pgx.Tx, webhookEventID, reason, ticketID, attemptID, eventID string, received *int64, currency string) error {
 	if err := a.setStripeWebhookOutcomeLink(ctx, tx, webhookEventID, "anomalous", reason, ticketID, attemptID); err != nil {
 		return err
 	}
-	_, err := tx.Exec(ctx, `
+	if _, err := tx.Exec(ctx, `
 		update payment_webhook_events
 		set event_id = (select id from events where id = nullif($2, '')::uuid),
 		    amount_received_cents = $3,
 		    received_currency = case when $3::bigint is null then null else nullif(lower($4), '') end
 		where id = $1
-	`, webhookEventID, eventID, received, strings.TrimSpace(currency))
-	return err
+	`, webhookEventID, eventID, received, strings.TrimSpace(currency)); err != nil {
+		return err
+	}
+	return a.emailPaymentProblem(ctx, tx, webhookEventID, reason, eventID, received)
 }
 
 func (a *App) setStripeWebhookOutcomeLink(ctx context.Context, tx pgx.Tx, eventID, outcome, reason, ticketID, attemptID string) error {
