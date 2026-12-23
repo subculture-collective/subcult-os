@@ -95,8 +95,8 @@ func (a *App) enqueueNotification(ctx context.Context, tx pgx.Tx, params enqueue
 	return true, nil
 }
 
-// handleListEventNotifications leaves out the emails about a cancellation, which go to
-// every guest: this list would name them all to people who cannot see the guests.
+// handleListEventNotifications leaves out the emails about a cancellation or a move, which
+// go to every guest: this list would name them all to people who cannot see the guests.
 func (a *App) handleListEventNotifications(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
@@ -119,7 +119,7 @@ func (a *App) handleListEventNotifications(w http.ResponseWriter, r *http.Reques
 	rows, err := a.db.Query(r.Context(), `
 		select id, event_id, recipient_email, notification_type, related_type, related_id, subject, preview, status, created_at
 		from notification_events
-		where event_id = $1 and related_type <> 'event_cancellation'
+		where event_id = $1 and related_type not in ('event_cancellation', 'event_move')
 		order by created_at desc
 		limit 50
 	`, event.ID)

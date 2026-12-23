@@ -68,7 +68,7 @@ export function MoveShowPanel({ event, dirty, disabled, onMove }: { event: Event
             <li>Tickets stay valid. The public page and each ticket say what the date was before.</li>
             <li>{confirming.moveShifts ? 'Open shifts move by the same amount of time.' : 'Shifts keep their times.'}</li>
             <li>Listings, announcements, door links, commitments and payments do not change. Check their dates yourself.</li>
-            <li>Nobody is emailed{event.pricingMode === 'free' ? '' : ' or refunded'}.</li>
+            <li>Nobody is emailed until you ask for it{event.pricingMode === 'free' ? '' : ', and nobody is refunded'}.</li>
           </ul>
           <div className="mt-3 flex flex-wrap gap-3">
             <Button disabled={disabled || dirty} onClick={() => onMove(confirming)}>Move the show</Button>

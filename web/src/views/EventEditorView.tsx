@@ -25,11 +25,11 @@ import {
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
-import { CancellationEmailPanel } from '../components/CancellationEmailPanel';
 import { CancelShowPanel } from '../components/CancelShowPanel';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
+import { EventEmailPanel } from '../components/EventEmailPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
 import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
@@ -311,7 +311,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setEvent(moved);
       setForm(movedForm);
       setInitialForm(movedForm);
-      setMessage(`The show moved to ${formatDateTime(moved.startsAt)}. Nobody was emailed.`);
+      setMessage(`The show moved to ${formatDateTime(moved.startsAt)}.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to move the show');
     } finally {
@@ -709,6 +709,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canReviewApplications && isPublishedEvent(event.status) ? (
                 <>
+                  <EventEmailPanel key={`move-email:${event.id}:${event.startsAt}`} eventId={event.id} about="move" notices={notices} />
                   <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
                   <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void handleCancelShow()} />
                 </>
@@ -735,7 +736,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {event?.cancelledAt && canReviewApplications ? <CancellationEmailPanel key={`cancellation-email:${event.id}`} eventId={event.id} notices={notices} /> : null}
+              {event?.cancelledAt && canReviewApplications ? <EventEmailPanel key={`cancellation-email:${event.id}`} eventId={event.id} about="cancellation" notices={notices} /> : null}
 
               {!creating && effective && !isClosedEvent(effective.status) ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">

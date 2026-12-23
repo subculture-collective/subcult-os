@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
 import { toInputValue } from '../modules/eventEditor/eventEditorModel';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
-import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
 
 async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
@@ -95,12 +95,20 @@ describe('event details', () => {
       const move = 'POST /api/events/event-1/move';
       const shown = { ...publishedEvent, endsAt: '2026-06-14T03:00:00Z', reservedCount: 26 };
       const moved = { ...shown, startsAt: '2026-06-20T23:00:00.000Z', endsAt: '2026-06-21T03:00:00.000Z' };
-      const server = await open(shown, 'owner', { [move]: moved });
+      const path = eventEmailPath('move');
+      const untold = { guests: { ...moveEmail.guests, toSend: 26 }, crew: moveEmail.crew };
+      let emails = moveEmail;
+      const server = await open(shown, 'owner', {
+        [move]: () => { emails = untold; return moved; },
+        [`GET ${path}`]: () => emails,
+        [`POST ${path}`]: { ...untold, guests: { ...untold.guests, toSend: 0, waiting: 26 } },
+      });
       const section = await panel('Move the show');
       expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').disabled).toBe(true);
       const start = within(section).getByLabelText<HTMLInputElement>('New start');
       const ask = () => userEvent.click(within(section).getByRole('button', { name: 'Move the show…' }));
       await ask();
+      expect(screen.queryByRole('heading', { name: 'Tell your guests and crew' })).toBeNull();
       expect(text(section)).toContain('The show is already at this time.');
       fireEvent.change(start, { target: { value: toInputValue('2026-06-01T23:00:00Z') } });
       await ask();
@@ -110,7 +118,7 @@ describe('event details', () => {
       expect(within(section).getByLabelText<HTMLInputElement>('New end (optional)').value).toBe(toInputValue('2026-06-21T03:00:00Z'));
       await ask();
       const question = within(section).getByRole('group', { name: 'Move the show' });
-      for (const said of ['Move Night Market from', 'Tickets stay valid.', 'Open shifts move by the same amount of time.', 'Nobody is emailed or refunded.']) expect(text(question)).toContain(said);
+      for (const said of ['Move Night Market from', 'Tickets stay valid.', 'Open shifts move by the same amount of time.', 'Nobody is emailed until you ask for it, and nobody is refunded.']) expect(text(question)).toContain(said);
       await userEvent.click(within(question).getByRole('button', { name: 'Keep the date' }));
       expect(server.sent(move)).toHaveLength(0);
 
@@ -119,6 +127,13 @@ describe('event details', () => {
       await waitFor(() => expect(text()).toContain('The show moved to'));
       expect(server.sent(move)).toEqual([{ startsAt: moved.startsAt, endsAt: moved.endsAt, moveShifts: true }]);
       expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').value).toBe(toInputValue(moved.startsAt));
+
+      await userEvent.click(await screen.findByRole('button', { name: 'Email 26 guests…' }));
+      expect(text(screen.getByRole('group', { name: 'Email about the new time' }))).toContain('Your ticket is still valid.');
+      expect(server.sent(`POST ${path}`)).toHaveLength(0);
+      await userEvent.click(screen.getByRole('button', { name: 'Send 26 emails' }));
+      expect(text(await panel('Guests:'))).toContain('Guests: 26 waiting to be sent.');
+      expect(server.sent(`POST ${path}`)).toHaveLength(1);
     } finally {
       vi.useRealTimers();
     }
@@ -152,7 +167,7 @@ describe('event details', () => {
   });
 
   it('emails guests and crew only after the owner has read the messages', async () => {
-    const path = '/api/events/event-1/cancellation-email';
+    const path = eventEmailPath('cancellation');
     const { guests, crew } = cancellationEmail;
     const queued = { guests: { ...guests, toSend: 0, waiting: 26 }, crew: { ...crew, toSend: 0, waiting: 1 } };
     const delivered = { guests: { ...queued.guests, waiting: 0, sent: 25, failed: ['gone@example.com'] }, crew: { ...queued.crew, waiting: 0, sent: 1 } };
@@ -184,7 +199,7 @@ describe('event details', () => {
     [{ toSend: 0, held: 3 }, 'Guests: 3 not sent, because this site does not send email.'],
     [{ toSend: 2, sent: 3 }, 'Guests: 3 sent, 2 not emailed yet.'],
   ])('says who was told about the cancellation %#', async (guests, said) => {
-    await open(cancelledEvent, 'owner', { 'GET /api/events/event-1/cancellation-email': { guests: { ...cancellationEmail.guests, ...guests }, crew: { ...cancellationEmail.crew, toSend: 0 } } });
+    await open(cancelledEvent, 'owner', { [`GET ${eventEmailPath('cancellation')}`]: { guests: { ...cancellationEmail.guests, ...guests }, crew: { ...cancellationEmail.crew, toSend: 0 } } });
     await waitFor(() => expect(text(screen.getByRole('heading', { name: 'Tell your guests and crew' }).closest('section')!)).toContain(said));
   });
 
