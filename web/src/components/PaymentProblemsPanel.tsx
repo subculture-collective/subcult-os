@@ -1,8 +1,10 @@
-import { api } from '../api';
+import { useRef } from 'react';
+import { api, postJSON } from '../api';
 import type { PaymentProblemDTO } from '../domain';
 import { loadPaymentProblems } from '../modules/eventEditor/eventEditorLoaders';
 import { formatMoney } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { Button } from '../ui/Button';
 
 const unmatched = 'The payment does not match the checkout we started for this ticket.';
 const noTicket = 'The payment names a ticket that does not exist.';
@@ -34,41 +36,69 @@ const ticketStates: Record<NonNullable<PaymentProblemDTO['ticket']>['paymentStat
 
 /** Payments that need someone to look at them in Stripe. Shows nothing when there are none. */
 export function PaymentProblemsPanel({ eventId, notices }: { eventId: string; notices: PageNotices }) {
-  const { data: problems } = usePanel<PaymentProblemDTO[]>({
+  const { data: problems, setData, busy, change } = usePanel<PaymentProblemDTO[]>({
     load: () => loadPaymentProblems(api, eventId),
     loadError: 'Unable to load payment problems',
     notices,
   });
+  const heading = useRef<HTMLHeadingElement>(null);
   if (!problems?.length) return null;
+  const open = problems.filter((problem) => !problem.handledAt);
+  const handled = problems.filter((problem) => problem.handledAt);
+
+  function setHandled({ id }: PaymentProblemDTO, isHandled: boolean) {
+    void change(id, {
+      request: () => postJSON<PaymentProblemDTO[]>(`/api/events/${eventId}/payment-problems/${encodeURIComponent(id)}/handled`, { handled: isHandled }),
+      done: (updated) => {
+        setData(() => updated);
+        // The button that was pressed moves to the other list, so keep the keyboard in this panel.
+        heading.current?.focus();
+        notices.setMessage(isHandled ? 'Marked as handled.' : 'The problem is open again.');
+      },
+      error: 'Unable to change this payment problem',
+    });
+  }
+
+  const item = (problem: PaymentProblemDTO) => (
+    <li key={problem.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <p className="font-semibold text-fg-primary">{reasons[problem.reason]}</p>
+        <p className="font-semibold text-fg-primary">
+          {problem.amountReceivedCents !== null && problem.currency
+            ? `${formatMoney(problem.amountReceivedCents, problem.currency)} received`
+            : problem.reason === 'account_disconnected' ? 'Payment not known' : 'No money received'}
+        </p>
+      </div>
+      <p className="mt-1">
+        {problem.ticket
+          ? `Ticket: ${problem.ticket.displayName || 'No name given'}, ${formatMoney(problem.ticket.amountCents, problem.ticket.currency)}, ${ticketStates[problem.ticket.paymentStatus]}`
+          : 'Ticket: not known'}
+      </p>
+      <p className="mt-1">Received {new Date(problem.receivedAt).toLocaleString()}</p>
+      <p className="mt-1 break-all" id={`problem-${problem.id}`}>Stripe reference: {problem.id}</p>
+      {problem.handledAt ? <p className="mt-1">Handled by {problem.handledBy ?? 'someone without a name'} on {new Date(problem.handledAt).toLocaleString()}</p> : null}
+      <Button className="mt-3" variant="secondary" aria-describedby={`problem-${problem.id}`} busy={busy === problem.id} disabled={busy !== null} onClick={() => setHandled(problem, !problem.handledAt)}>
+        {problem.handledAt ? 'Put back' : 'Mark as handled'}
+      </Button>
+    </li>
+  );
 
   return (
-    <section className="rounded-panel border border-status-warning/20 bg-surface-panel p-6">
-      <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Needs attention</p>
-      <h2 className="mt-2 text-2xl font-bold text-fg-primary">Payment problems</h2>
+    <section className={`rounded-panel border bg-surface-panel p-6 ${open.length ? 'border-status-warning/20' : 'border-stroke-subtle'}`}>
+      {open.length ? <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Needs attention</p> : null}
+      <h2 ref={heading} tabIndex={-1} className="mt-2 text-2xl font-bold text-fg-primary">Payment problems</h2>
       <p className="mt-2 text-sm leading-6 text-fg-secondary">
-        Find each payment in Stripe by its reference to decide what to do. Subcult OS does not fix these by itself.
+        {open.length
+          ? 'Find each payment in Stripe by its reference to decide what to do. Subcult OS does not fix these by itself. Mark a problem as handled when you have dealt with it. That changes nothing in Stripe or on the ticket.'
+          : 'Every problem has been marked as handled.'}
       </p>
-      <ul className="mt-4 space-y-3">
-        {problems.map((problem) => (
-          <li key={problem.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm leading-6 text-fg-secondary">
-            <div className="flex flex-wrap items-start justify-between gap-3">
-              <p className="font-semibold text-fg-primary">{reasons[problem.reason]}</p>
-              <p className="font-semibold text-fg-primary">
-                {problem.amountReceivedCents !== null && problem.currency
-                  ? `${formatMoney(problem.amountReceivedCents, problem.currency)} received`
-                  : problem.reason === 'account_disconnected' ? 'Payment not known' : 'No money received'}
-              </p>
-            </div>
-            <p className="mt-1">
-              {problem.ticket
-                ? `Ticket: ${problem.ticket.displayName || 'No name given'}, ${formatMoney(problem.ticket.amountCents, problem.ticket.currency)}, ${ticketStates[problem.ticket.paymentStatus]}`
-                : 'Ticket: not known'}
-            </p>
-            <p className="mt-1">Received {new Date(problem.receivedAt).toLocaleString()}</p>
-            <p className="mt-1 break-all">Stripe reference: {problem.id}</p>
-          </li>
-        ))}
-      </ul>
+      {open.length ? <ul className="mt-4 space-y-3">{open.map(item)}</ul> : null}
+      {handled.length ? (
+        <details className="mt-4">
+          <summary className="cursor-pointer text-sm font-semibold text-fg-primary">Handled ({handled.length})</summary>
+          <ul className="mt-3 space-y-3">{handled.map(item)}</ul>
+        </details>
+      ) : null}
     </section>
   );
 }
