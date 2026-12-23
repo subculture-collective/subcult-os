@@ -23,6 +23,7 @@ import {
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
 import { ClosedShowView } from './ClosedShowView';
+import { LostTicketForm } from './LostTicketForm';
 
 const publicInputClass = 'field py-3';
 
@@ -393,84 +394,87 @@ function PublicEventPage({ slug }: { slug: string }) {
                 <p className="mt-3 whitespace-pre-wrap text-sm leading-7 text-fg-secondary">{event.publicDescription}</p>
               </section>
 
-              {cancelledShow ? (
-                <section className="rounded-panel border border-status-danger/20 bg-status-surface-danger p-5">
-                  <h2 className="text-2xl font-bold text-fg-primary">This show is cancelled</h2>
-                  <p className="mt-3 text-sm leading-6 text-fg-secondary">
-                    Tickets no longer get you in.{event.pricingMode === 'fixed' ? ' If you bought one, the organizer handles your refund. Your ticket page shows when it has been made.' : ''}
-                  </p>
-                </section>
-              ) : reservation ? (
-                <section className="rounded-panel border border-status-success/20 bg-status-surface-success p-5">
-                  <p className={publicEyebrowClass}>Reservation confirmed</p>
-                  <h2 className="mt-3 text-2xl font-bold text-fg-primary">Your ticket is ready</h2>
+              <div className="space-y-6">
+                {cancelledShow ? (
+                  <section className="rounded-panel border border-status-danger/20 bg-status-surface-danger p-5">
+                    <h2 className="text-2xl font-bold text-fg-primary">This show is cancelled</h2>
+                    <p className="mt-3 text-sm leading-6 text-fg-secondary">
+                      Tickets no longer get you in.{event.pricingMode === 'fixed' ? ' If you bought one, the organizer handles your refund. Your ticket page shows when it has been made.' : ''}
+                    </p>
+                  </section>
+                ) : reservation ? (
+                  <section className="rounded-panel border border-status-success/20 bg-status-surface-success p-5">
+                    <p className={publicEyebrowClass}>Reservation confirmed</p>
+                    <h2 className="mt-3 text-2xl font-bold text-fg-primary">Your ticket is ready</h2>
 
-                  <div className="mt-5 grid gap-3 text-sm text-fg-secondary">
-                    <div className="rounded-3xl bg-surface-panel p-4">
-                      <p className={publicEyebrowClass}>Ticket holder</p>
-                      <p className="mt-2 font-bold text-fg-primary">{reservation.displayName ?? '—'}</p>
-                      <p className="mt-1 text-fg-secondary">{reservation.email}</p>
-                    </div>
+                    <div className="mt-5 grid gap-3 text-sm text-fg-secondary">
+                      <div className="rounded-3xl bg-surface-panel p-4">
+                        <p className={publicEyebrowClass}>Ticket holder</p>
+                        <p className="mt-2 font-bold text-fg-primary">{reservation.displayName ?? '—'}</p>
+                        <p className="mt-1 text-fg-secondary">{reservation.email}</p>
+                      </div>
 
-                    <div className="rounded-3xl bg-surface-panel p-4">
-                      <p className={publicEyebrowClass}>Access code</p>
-                      <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold tracking-[0.2em] text-fg-primary">
-                        {chunkCode(reservation.code).map((part, index) => (
-                          <span key={`${part}-${index}`} className="rounded-2xl border border-stroke-subtle bg-surface-inset px-3 py-2 font-mono">
-                            {part}
-                          </span>
-                        ))}
+                      <div className="rounded-3xl bg-surface-panel p-4">
+                        <p className={publicEyebrowClass}>Access code</p>
+                        <div className="mt-3 flex flex-wrap gap-2 text-sm font-bold tracking-[0.2em] text-fg-primary">
+                          {chunkCode(reservation.code).map((part, index) => (
+                            <span key={`${part}-${index}`} className="rounded-2xl border border-stroke-subtle bg-surface-inset px-3 py-2 font-mono">
+                              {part}
+                            </span>
+                          ))}
+                        </div>
                       </div>
                     </div>
-                  </div>
 
-                  <a className={`${publicPrimaryButtonClass} mt-5 w-full`} href={reservation.ticketUrl}>
-                    Open ticket
-                  </a>
+                    <a className={`${publicPrimaryButtonClass} mt-5 w-full`} href={reservation.ticketUrl}>
+                      Open ticket
+                    </a>
 
-                  <p className="mt-3 text-sm text-status-success">{publicEventReservationSuccessCopy(reservation)}</p>
-                </section>
-              ) : (
-                <form className={publicCardClass} onSubmit={handleSubmit}>
-                  <p className={publicEyebrowClass}>{publicEventPrimaryCtaLabel(event, reserving)}</p>
-                  <p className={`mt-2 leading-6 ${publicMutedTextClass}`}>
-                    {event?.pricingMode === 'fixed'
-                      ? 'Email is required for the checkout session. Display name is optional.'
-                      : 'Email is required so we can send the ticket. Display name is optional.'}
-                  </p>
+                    <p className="mt-3 text-sm text-status-success">{publicEventReservationSuccessCopy(reservation)}</p>
+                  </section>
+                ) : (
+                  <form className={publicCardClass} onSubmit={handleSubmit}>
+                    <p className={publicEyebrowClass}>{publicEventPrimaryCtaLabel(event, reserving)}</p>
+                    <p className={`mt-2 leading-6 ${publicMutedTextClass}`}>
+                      {event?.pricingMode === 'fixed'
+                        ? 'Email is required for the checkout session. Display name is optional.'
+                        : 'Email is required so we can send the ticket. Display name is optional.'}
+                    </p>
 
-                  <label className="mt-4 block space-y-2 text-sm font-semibold text-fg-primary">
-                    <span>
-                      Email <span className="text-status-danger">required</span>
-                    </span>
-                    <input className={publicInputClass} type="email" autoComplete="email" required value={email} onChange={(event) => { paidIntent.current = null; setEmail(event.target.value); }} disabled={event.isFull || reserving || Boolean(pendingTicketURL)} />
-                  </label>
+                    <label className="mt-4 block space-y-2 text-sm font-semibold text-fg-primary">
+                      <span>
+                        Email <span className="text-status-danger">required</span>
+                      </span>
+                      <input className={publicInputClass} type="email" autoComplete="email" required value={email} onChange={(event) => { paidIntent.current = null; setEmail(event.target.value); }} disabled={event.isFull || reserving || Boolean(pendingTicketURL)} />
+                    </label>
 
-                  <label className="mt-4 block space-y-2 text-sm font-semibold text-fg-primary">
-                    <span>
-                      Display name <span className="text-fg-muted">optional</span>
-                    </span>
-                    <input className={publicInputClass} type="text" autoComplete="name" value={displayName} onChange={(event) => { paidIntent.current = null; setDisplayName(event.target.value); }} placeholder="Optional" disabled={event.isFull || reserving || Boolean(pendingTicketURL)} />
-                  </label>
+                    <label className="mt-4 block space-y-2 text-sm font-semibold text-fg-primary">
+                      <span>
+                        Display name <span className="text-fg-muted">optional</span>
+                      </span>
+                      <input className={publicInputClass} type="text" autoComplete="name" value={displayName} onChange={(event) => { paidIntent.current = null; setDisplayName(event.target.value); }} placeholder="Optional" disabled={event.isFull || reserving || Boolean(pendingTicketURL)} />
+                    </label>
 
-                  {event.refundPolicy ? (
-                    <div className="mt-4 text-sm leading-6 text-fg-secondary">
-                      <p className="font-semibold text-fg-primary">Refunds</p>
-                      <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{event.refundPolicy}</p>
-                    </div>
-                  ) : null}
+                    {event.refundPolicy ? (
+                      <div className="mt-4 text-sm leading-6 text-fg-secondary">
+                        <p className="font-semibold text-fg-primary">Refunds</p>
+                        <p className="whitespace-pre-wrap [overflow-wrap:anywhere]">{event.refundPolicy}</p>
+                      </div>
+                    ) : null}
 
-                  <button className={`door-action mt-4 w-full ${publicPrimaryButtonClass}`} type="submit" disabled={reserving || event.isFull || Boolean(pendingTicketURL)}>
-                    {publicEventPrimaryCtaLabel(event, reserving)}
-                  </button>
+                    <button className={`door-action mt-4 w-full ${publicPrimaryButtonClass}`} type="submit" disabled={reserving || event.isFull || Boolean(pendingTicketURL)}>
+                      {publicEventPrimaryCtaLabel(event, reserving)}
+                    </button>
 
-                  {event.isFull ? (
-                    <p className="mt-3 text-sm text-status-danger">This event is sold out. {event?.pricingMode === 'fixed' ? 'Paid checkout is closed.' : 'Reservations are closed.'}</p>
-                  ) : (
-                    <p className="mt-3 text-sm text-fg-secondary">No account needed, just your email.</p>
-                  )}
-                </form>
-              )}
+                    {event.isFull ? (
+                      <p className="mt-3 text-sm text-status-danger">This event is sold out. {event?.pricingMode === 'fixed' ? 'Paid checkout is closed.' : 'Reservations are closed.'}</p>
+                    ) : (
+                      <p className="mt-3 text-sm text-fg-secondary">No account needed, just your email.</p>
+                    )}
+                  </form>
+                )}
+                {reservation ? null : <LostTicketForm slug={slug} />}
+              </div>
             </div>
 
             {cancelledShow ? null : <section className={publicCardClass}>

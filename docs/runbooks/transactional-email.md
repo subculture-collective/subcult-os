@@ -24,6 +24,12 @@ When the provider refuses our key, account or sender domain (HTTP 401 or 403 fro
 
 `accepted` means Resend accepted the request, not that the recipient received it. Aggregate status exposes counts only. Monitor pending/leased/failed/quarantined/suppressed counts; investigate provider configuration and verify provider-side evidence before manually deciding whether a new message is appropriate. Do not log raw queue bodies, recipients, provider errors or API keys.
 
+## Sending a ticket again (#247)
+
+A guest can ask for their tickets again under **Lost your ticket?** on the event page. `POST /api/public/events/{slug}/ticket-emails` with `{"email"}` queues one email (`ticket_resend`) with a link to each free or paid ticket that address holds for the event. It creates no ticket. It works while the event is published or cancelled, also when it is full.
+
+The answer is always `202 {"ok": true}` for a valid address, so it does not show who has a ticket. An address gets at most one of these emails a minute and five in 30 minutes for each event. A request over the limit gets the same answer and sends nothing.
+
 ## Signed feedback and suppression (#105)
 
 Version 7 adds minimal durable receipts and recipient suppression. Configure `RESEND_WEBHOOK_SECRET` and register `POST /api/resend/webhook` with Resend before enabling delivery. Enabling mail requires a valid signing secret; when unset, the webhook returns 404. Feedback remains active when sending is disabled. Subscribe to `email.delivered`, `email.failed`, `email.suppressed`, `email.bounced` and `email.complained`; other authenticated event types are ignored.
