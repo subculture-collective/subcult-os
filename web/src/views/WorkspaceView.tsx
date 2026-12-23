@@ -286,9 +286,9 @@ export function WorkspaceView() {
 			{me ? <a className="btn-secondary px-4 text-sm" href="/participant">
 			  My assignments
 			</a> : null}
-            <a className="btn-secondary px-4 text-sm" href="/login">
+            {!me && !loading ? <a className="btn-secondary px-4 text-sm" href="/login">
               Sign in
-            </a>
+            </a> : null}
             <a className="btn-secondary px-4 text-sm" href="/discover">
               Public discovery
             </a>

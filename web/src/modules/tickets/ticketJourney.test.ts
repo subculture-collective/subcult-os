@@ -24,6 +24,10 @@ describe('ticketJourney helpers', () => {
 			const ticket = { status, paymentStatus };
 			if (allowed) {
 				expect(ticketJourneyStatusBadge(ticket)).toBe(status === 'reserved' ? 'Bring to door' : 'Already checked in');
+			} else if (rawStatus === 'cancelled' || rawStatus === 'refunded') {
+				expect(ticketJourneyStatusBadge(ticket)).toBe('Not valid for entry');
+				expect(ticketJourneyStatusCopy(ticket, 'Earlier')).toBe('This ticket no longer gets you in.');
+				expect(ticketJourneyCodeCopy(ticket)).toBe('Keep this code in case the organizer asks for it.');
 			} else {
 				expect(ticketJourneyStatusBadge(ticket)).toBe('Not ready for entry');
 				expect(ticketJourneyStatusCopy(ticket, 'Earlier')).toContain('not ready for entry');

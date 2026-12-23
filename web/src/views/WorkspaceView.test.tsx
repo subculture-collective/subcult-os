@@ -31,6 +31,17 @@ describe('workspace', () => {
     for (const control of ownerControls) expect(screen.getAllByRole('button', { name: control })).not.toHaveLength(0);
   });
 
+  it('does not offer to sign in to someone who is signed in', async () => {
+    await open('owner');
+    expect(screen.queryByRole('link', { name: 'Sign in' })).toBeNull();
+  });
+
+  it('offers to sign in when the session has ended', async () => {
+    workspaceApi('owner', { 'GET /api/me': refuse(401, 'unauthorized') });
+    renderAt('/workspace', <WorkspaceView />);
+    expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/login');
+  });
+
   it('shows an organizer the same panels without controls', async () => {
     await open('organizer');
     await screen.findByText(reminder.subject);

@@ -26,6 +26,7 @@ import {
   ticketJourneyStatusCopy,
   ticketJourneyStatusLabel,
   ticketPaymentAllowsAdmission,
+  ticketPaymentEnded,
 } from '../modules/tickets/ticketJourney';
 
 function formatHumanTime(value: string | null) {
@@ -44,7 +45,7 @@ function formatHumanTime(value: string | null) {
 
 function ticketStatusTone(ticket: TicketDTO) {
   if (ticket.eventCancelled) return 'danger';
-  if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticket.paymentStatus === 'cancelled' || ticket.paymentStatus === 'refunded' ? 'danger' : 'warning';
+  if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticketPaymentEnded(ticket.paymentStatus) ? 'danger' : 'warning';
   return ticket.status === 'checked_in' ? 'success' : 'warning';
 }
 
@@ -65,6 +66,7 @@ function ticketPaymentTone(paymentStatus: TicketDTO['paymentStatus']) {
 function ticketArrivalNotes({ paymentStatus, eventCancelled }: TicketDTO) {
   if (eventCancelled) return `The show is cancelled, so there is no door to come to.${paymentStatus === 'paid' ? ' The organizer handles your refund. This page shows when it has been made.' : ''}`;
   if (paymentStatus === 'pending') return 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.';
+  if (ticketPaymentEnded(paymentStatus)) return 'This ticket no longer gets you in. Contact the organizer if you need help.';
   if (!ticketPaymentAllowsAdmission(paymentStatus)) return 'This ticket is not ready for entry. Contact the organizer if you need help with payment.';
   return 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.';
 }
@@ -198,7 +200,7 @@ export function TicketView({ code }: { code: string }) {
 
                 <div className="grid gap-3 px-6 pt-5 text-sm font-semibold text-fg-secondary sm:grid-cols-2">
                   <p>Payment: {ticket.refundFailed ? 'refund failed' : ticket.paidBackOutside ? 'paid back by the organizer' : ticket.paymentStatus}</p>
-                  <p>Status: {ticket.status}</p>
+                  <p>Status: {ticketPaymentEnded(ticket.paymentStatus) ? 'no longer valid' : ticket.status}</p>
                 </div>
 
                 <div className="p-6">
@@ -241,7 +243,7 @@ export function TicketView({ code }: { code: string }) {
                   <div className="flex items-start justify-between gap-3">
                     <div>
                       <p className={publicEyebrowClass}>Status</p>
-                      <p className="mt-2 text-2xl font-bold tracking-[-0.03em] text-fg-primary">{ticketJourneyStatusLabel(ticket.status)}</p>
+                      <p className="mt-2 text-2xl font-bold tracking-[-0.03em] text-fg-primary">{ticketPaymentEnded(ticket.paymentStatus) ? 'No longer valid' : ticketJourneyStatusLabel(ticket.status)}</p>
                     </div>
                     <span className={publicStatusPillClass(ticketStatusTone(ticket))}>{ticketJourneyStatusBadge(ticket)}</span>
                   </div>
