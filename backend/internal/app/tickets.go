@@ -56,6 +56,15 @@ type ticketDTO struct {
 	PaidBackOutside bool `json:"paidBackOutside"`
 	// RefundPolicy is what the guest read when they paid. Free tickets and those from before schema 47 have none.
 	RefundPolicy string `json:"refundPolicy"`
+	// Show is set only on the guest's own ticket page.
+	Show *ticketShowDTO `json:"show"`
+}
+
+// ticketShowDTO is the show that a ticket is for.
+type ticketShowDTO struct {
+	Title           string `json:"title"`
+	StartsAt        string `json:"startsAt"`
+	LocationDisplay string `json:"locationDisplay"`
 }
 
 // doorTicketDTO contains only the fields needed to identify an attendee and
@@ -97,6 +106,7 @@ type ticketRow struct {
 	RefundFailed    bool
 	PaidBackOutside bool
 	RefundPolicy    string
+	Show            *ticketShowDTO
 }
 
 type reservedTicketResponse struct {
@@ -764,7 +774,8 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orCancelled bool
 // change the ticket, and one can still fail after it did, so what the guest reads about the
 // money comes from the refunds themselves. Refunds from before schema 45 have no row.
 func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, error) {
-	var row ticketRow
+	row := ticketRow{Show: &ticketShowDTO{}}
+	var startsAt time.Time
 	if code == "" {
 		return row, pgx.ErrNoRows
 	}
@@ -773,7 +784,7 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
 		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null,
 		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents and not r.paid_back, false),
-		       coalesce(r.paid_back, false), t.refund_policy
+		       coalesce(r.paid_back, false), t.refund_policy, e.title, e.starts_at, e.location_display
 		from tickets t
 		join events e on e.id = t.event_id
 		cross join lateral (
@@ -782,9 +793,10 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 			from ticket_refunds where ticket_id = t.id
 		) r
 		where t.code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy); err != nil {
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy, &row.Show.Title, &startsAt, &row.Show.LocationDisplay); err != nil {
 		return ticketRow{}, err
 	}
+	row.Show.StartsAt = startsAt.UTC().Format(time.RFC3339Nano)
 	return row, nil
 }
 
@@ -814,6 +826,7 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 		RefundFailed:    row.RefundFailed,
 		PaidBackOutside: row.PaidBackOutside,
 		RefundPolicy:    row.RefundPolicy,
+		Show:            row.Show,
 	}
 	if row.DisplayName.Valid {
 		dto.DisplayName = &row.DisplayName.String

@@ -10,6 +10,8 @@ export interface TicketWalletSnapshotInput {
 	refundFailed?: boolean;
 	/** The organizer paid the guest back, but not through Stripe. Missing on tickets saved before. */
 	paidBackOutside?: boolean;
+	/** Missing on tickets saved before. */
+	showTitle?: string;
 	ticketUrl?: string;
 	checkoutSessionId?: string;
 }

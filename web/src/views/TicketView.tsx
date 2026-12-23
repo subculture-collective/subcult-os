@@ -43,6 +43,10 @@ function formatHumanTime(value: string | null) {
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
 }
 
+function formatShowTime(value: string) {
+  return new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value));
+}
+
 function ticketStatusTone(ticket: TicketDTO) {
   if (ticket.eventCancelled) return 'danger';
   if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return ticketPaymentEnded(ticket.paymentStatus) ? 'danger' : 'warning';
@@ -190,10 +194,18 @@ export function TicketView({ code }: { code: string }) {
               <div className="overflow-hidden rounded-hero border border-stroke-subtle bg-surface-panel">
                 <TicketStub kicker="Subcult OS / Admit one" className="rounded-b-none">
                   <div className="mt-4 flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 break-all font-display text-3xl uppercase leading-none sm:text-4xl">Ticket {ticket.code}</h2>
+                    <h2 className="min-w-0 font-display text-3xl uppercase leading-none [overflow-wrap:anywhere] sm:text-4xl">{ticket.show?.title ?? `Ticket ${ticket.code}`}</h2>
                     <span className={`${publicStatusPillClass(ticketStatusTone(ticket))} shrink-0`}>{ticketJourneyStatusBadge(ticket)}</span>
                   </div>
-                  <p className="mb-4 mt-2 text-sm">{ticketJourneyDisplayName(ticket)}</p>
+                  <div className="mb-4 mt-2 space-y-1 text-sm [overflow-wrap:anywhere]">
+                    {ticket.show ? (
+                      <>
+                        <p className="font-bold">{formatShowTime(ticket.show.startsAt)}</p>
+                        <p>{ticket.show.locationDisplay}</p>
+                      </>
+                    ) : null}
+                    <p>{ticketJourneyDisplayName(ticket)}</p>
+                  </div>
                 </TicketStub>
 
                 <div className="ticket-perforation" aria-hidden="true" />

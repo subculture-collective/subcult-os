@@ -13,6 +13,7 @@ export interface SavedTicket {
   eventCancelled?: boolean;
   refundFailed?: boolean;
   paidBackOutside?: boolean;
+  showTitle?: string;
   ticketUrl?: string;
   checkoutSessionId?: string;
   savedAt: string;
@@ -22,6 +23,7 @@ export interface PendingPaidTicketInput {
   code: string;
   email: string;
   displayName: string | null;
+  showTitle: string;
   ticketUrl: string;
   checkoutSessionId: string;
 }
@@ -48,6 +50,7 @@ export async function saveTicketToWallet(ticket: TicketDTO) {
     eventCancelled: ticket.eventCancelled,
     refundFailed: ticket.refundFailed,
     paidBackOutside: ticket.paidBackOutside,
+    showTitle: ticket.show?.title,
     ticketUrl: ticket.ticketUrl,
   });
   const next = [saved, ...current.filter((item) => item.code !== ticket.code)].slice(0, 50);
@@ -63,6 +66,7 @@ export async function savePendingPaidTicket(ticket: PendingPaidTicketInput) {
     displayName: ticket.displayName,
     status: 'reserved',
     paymentStatus: 'pending',
+    showTitle: ticket.showTitle,
     ticketUrl: ticket.ticketUrl,
     checkoutSessionId: ticket.checkoutSessionId,
   });

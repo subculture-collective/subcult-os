@@ -9,6 +9,7 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'rea
 import QRCode from 'react-native-qrcode-svg';
 import { captureRef } from 'react-native-view-shot';
 
+import { formatDateTime } from '@/api/format';
 import { getTicket } from '@/api/tickets';
 import type { TicketDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
@@ -189,12 +190,18 @@ export default function TicketScreen() {
             {ticket ? <Pill tone={ticketJourneyTone(ticket)}>{ticketJourneyTicketBadge(ticket)}</Pill> : <Pill>Ticket</Pill>}
             <Pressable disabled={!ticket} onPress={openShareMenu} style={styles.circleBadge}><Share2 size={22} color={tokens.color.text.primary} /></Pressable>
           </View>
-          <Text style={styles.eventTitle}>{ticket ? `Ticket ${ticket.code}` : 'Ticket lookup'}</Text>
+          <Text style={styles.eventTitle}>{ticket ? ticket.show?.title ?? `Ticket ${ticket.code}` : 'Ticket lookup'}</Text>
           <Text style={styles.subtitle}>{ticket?.displayName || ticket?.email || 'Load a ticket by code'}</Text>
 
           <View style={styles.metaList}>
-            <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>Payment: {ticket?.paymentStatus ?? '—'}</Text></View>
-            <View style={styles.metaRow}><MapPin size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>Status: {ticket?.status ?? '—'}</Text></View>
+            {ticket?.show ? (
+              <>
+                <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{formatDateTime(ticket.show.startsAt)}</Text></View>
+                <View style={styles.metaRow}><MapPin size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.show.locationDisplay}</Text></View>
+              </>
+            ) : null}
+            <Text style={styles.metaText}>Payment: {ticket?.paymentStatus ?? '—'}</Text>
+            <Text style={styles.metaText}>Status: {ticket?.status ?? '—'}</Text>
           </View>
 
           <View style={styles.dashedRule} />
@@ -238,7 +245,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   subtitle: { color: tokens.color.text.muted, marginBottom: 24, fontSize: 14 },
   metaList: { gap: 12, marginBottom: 24 },
   metaRow: { flexDirection: 'row', alignItems: 'center', gap: 12 },
-  metaText: { color: tokens.color.text.secondary, fontWeight: '600', fontSize: 14 },
+  metaText: { color: tokens.color.text.secondary, fontWeight: '600', fontSize: 14, flexShrink: 1 },
   dashedRule: { borderTopWidth: 2, borderStyle: 'dashed', borderColor: tokens.color.border.subtle, marginVertical: 20 },
   qrBlock: { alignItems: 'center', justifyContent: 'center', paddingVertical: 10 },
   qrBox: { width: 208, height: 208, borderRadius: 20, backgroundColor: tokens.color.surface.panel, borderWidth: 1, borderColor: tokens.color.border.subtle, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },

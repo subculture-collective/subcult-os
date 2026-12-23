@@ -74,7 +74,7 @@ export default function TicketsScreen() {
           ) : savedTickets.map((ticket) => (
             <Pressable key={ticket.code} onPress={() => router.push({ pathname: '/ticket', params: { code: ticket.code } })} style={styles.savedTicketCard}>
               <View style={styles.savedTicketCopy}>
-                <Text style={styles.savedTicketName}>{ticket.displayName || ticket.email}</Text>
+                <Text style={styles.savedTicketName}>{ticket.showTitle || ticket.displayName || ticket.email}</Text>
                 <Text style={styles.savedTicketCode}>{ticket.code}</Text>
               </View>
               <View style={styles.savedTicketMetaBlock}>

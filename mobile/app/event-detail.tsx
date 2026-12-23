@@ -186,6 +186,7 @@ export default function EventDetailScreen() {
           code: checkout.ticketCode,
           email: reservationEmail,
           displayName: reservationDisplayName || null,
+          showTitle: event.title,
           ticketUrl: checkout.ticketUrl,
           checkoutSessionId: checkout.checkoutSessionId,
         });
