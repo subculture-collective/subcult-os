@@ -183,7 +183,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
           <p className="mt-3 text-xs leading-5 text-fg-muted">{doorToken ? 'Up to 20 matches. Refine the name or use the full code. Guest details are not saved on this device.' : 'A full ticket code returns one guest. A name or email may return several.'}</p>
         </form>
 
-        {error ? <p className="border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm font-bold text-status-danger">{error}</p> : null}
+        {error ? <p role="alert" className="border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm font-bold text-status-danger">{error}</p> : null}
         {notice ? (
           <p className={`border px-4 py-3 text-sm ${noticeClassName(notice.kind)}`} aria-live="polite">
             {notice.text}

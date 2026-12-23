@@ -236,7 +236,7 @@ export function WorkspaceTemplatesPanel({ workspaceId, canManage, notices }: Wor
                   onChange={() => setForm((current) => ({ ...current, pricingMode: 'free', ticketPriceDollars: '0.00' }))}
                 />
                 <p className="text-sm font-semibold">Free reservation</p>
-                <p className="mt-1 text-sm leading-6 text-current/70">Use this for no-cost plans.</p>
+                <p className="mt-1 text-sm leading-6 text-current/80">Use this for no-cost plans.</p>
               </label>
 
               <label className={`cursor-pointer rounded-2xl border p-4 transition focus-within:outline-2 focus-within:outline-offset-2 focus-within:outline-stroke-focus ${form.pricingMode === 'fixed' ? 'border-action-primary bg-surface-panel text-fg-primary ring-1 ring-action-primary' : 'border-stroke-subtle bg-surface-inset text-fg-secondary hover:border-stroke-strong'}`}>
@@ -249,7 +249,7 @@ export function WorkspaceTemplatesPanel({ workspaceId, canManage, notices }: Wor
                   onChange={() => setForm((current) => ({ ...current, pricingMode: 'fixed' }))}
                 />
                 <p className="text-sm font-semibold">Fixed paid ticket</p>
-                <p className="mt-1 text-sm leading-6 text-current/70">Use a saved USD price for paid plans.</p>
+                <p className="mt-1 text-sm leading-6 text-current/80">Use a saved USD price for paid plans.</p>
               </label>
             </div>
 
@@ -278,7 +278,7 @@ export function WorkspaceTemplatesPanel({ workspaceId, canManage, notices }: Wor
             {busy === 'save' ? 'Saving…' : editingId ? 'Save template' : 'Add template'}
           </button>
 
-          {notice ? <p className="rounded-2xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success">{notice}</p> : null}
+          {notice ? <p role="status" className="rounded-2xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success">{notice}</p> : null}
         </form>
       ) : null}
     </section>
