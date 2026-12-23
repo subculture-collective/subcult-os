@@ -91,7 +91,7 @@ candidate or close BACKUP-01.
 
 ## Update 2026-10-02: candidate recovery and rollback evidence
 
-The cutover release recorded the remaining recovery evidence on Dozor, under `/srv/apps/subcult-os/releases/abda8c3…/evidence/`. Only sanitized fields are reproduced here.
+The cutover release recorded the remaining recovery evidence on the monitoring host, under `/srv/apps/subcult-os/releases/abda8c3…/evidence/`. Only sanitized fields are reproduced here.
 
 - **Candidate** (`candidate-backup/receipt.json`):
   - The restore of a 245,118-byte dump matched all six source counts (`counts_match: true`).
@@ -103,6 +103,6 @@ The cutover release recorded the remaining recovery evidence on Dozor, under `/s
   - Counts matched (`counts_match: true`) and owner ACLs matched (`owner_effective_acl_match: true`).
   - The restore container was removed.
 - **Rollback:**
-  - The legacy database, images and containers are retained on Dozor (`/srv/containers/subcults`).
-  - No byte-exact copy of the pre-cutover Almaz proxy file was kept. The legacy route is the one documented in the cutover runbook: `/api/*` and `/health/*` to Dozor `:3025`, all other paths to `:3024`.
-  - Later proxy backups are under `/opt/server/management/backups/` and `umami-sites/edge-before/` on Almaz.
+  - The legacy database, images and containers are retained on the monitoring host (`/srv/containers/subcults`).
+  - No byte-exact copy of the pre-cutover main-server proxy file was kept. The legacy route is the one documented in the cutover runbook: `/api/*` and `/health/*` to the monitoring host `:3025`, all other paths to `:3024`.
+  - Later proxy backups are under the server management backups directory and `umami-sites/edge-before/` on the edge server.

@@ -483,7 +483,7 @@ runtime image. No migration or coordinated cancellation worker was added.
 Before the fix, focused tests showed stale-preview fields rejected as unknown
 JSON (400 rather than a supported conflict check) and an invalid timezone
 accepted with 200. The final seven occurrence/lifecycle tests passed with
-`-race` in the installed T3 disposable PostgreSQL environment on Kvant, including
+`-race` in the installed T3 disposable PostgreSQL environment on the production server, including
 one-winner concurrent edits and cancellation preserving private event/ticket
 rows and the email queue. `make verify && make test-db` passed: 306 top-level
 database tests, 430 including subtests, zero failures or skips; web 221 and
@@ -512,7 +512,7 @@ session secrets. Migration 14 adds the token table and an announcement/address
 unique constraint. The synthetic journey now uses the HTTP consent handlers.
 
 The revised implementation passed focused consent/announcement/delivery tests
-and `make verify && make test-db` on Kvant through the installed T3 environment.
+and `make verify && make test-db` on the production server through the installed T3 environment.
 For this run only, the test recipe declared its disposable PostgreSQL service
 and `TEST_DATABASE_URL`; the installed profile files were unchanged. The full
 database gate passed 302 top-level tests (426 including subtests), with zero
@@ -1390,7 +1390,7 @@ Reconciled implemented migration/identity decisions and stale AT HTTP/UI and agg
 
 ## 2026-09-20 — Live legacy deployment reconciliation
 
-Read-only host inspection corrected the historical deployment assumption. The NUC has no running Subcults containers or listeners on 3024/3025. Active Almaz Caddy instead routes Subcults API/health traffic to Dozor `10.0.0.57:3025` and frontend traffic to `10.0.0.57:3024`. Dozor runs the six-service `subcults` Compose project from `/srv/containers/subcults`; all roles were running with zero restarts, and exact current image IDs are recorded in the cutover runbook.
+Read-only host inspection corrected the historical deployment assumption. The app server has no running Subcults containers or listeners on 3024/3025. The edge server's Caddy instead routes Subcults API/health traffic to the monitoring host `192.0.2.57:3025` and frontend traffic to `192.0.2.57:3024`. The monitoring host runs the six-service `subcults` Compose project from `/srv/containers/subcults`; all roles were running with zero restarts, and exact current image IDs are recorded in the cutover runbook.
 
 The live PostgreSQL database is at migration 46 with `dirty=false`. Row-count-only queries found zero users, events, profiles, OAuth links, OAuth sessions and OAuth requests. No credential values or personal rows were read. This evidence removes the need to design a retained-user migration for the currently deployed database, but it does not authorize deletion and must be reconfirmed at cutover. The unprivileged account could not inspect the protected backup directory, so a fresh backup plus isolated restore remains mandatory. No service, image, proxy, database or configuration was changed.
 
@@ -1608,7 +1608,7 @@ for exact geometry and remaining journey/device/provider limits.
 
 PR #180 (`e25312ef23807aef861579ec916bb07965289ad6`) passed PR11069/job20019
 and push11070/job20020: 286 web/34 mobile tests and 421/599 DB tests, no
-failures/skips. The existing kvant instance runner handled both jobs; no owned
+failures/skips. The existing CI instance runner handled both jobs; no owned
 runner or credentials were created. Shared runner preserved; zero repository
 registrations verified. PR/issue #26 receipts were reconciled and read back.
 
@@ -1628,7 +1628,7 @@ See [role setup](participation-role-setup.md) and the
 
 PR #181 (`6ed01556ff91b51b7997f74543b77e6802b26731`) passed push11075/job20026
 and PR11076/job20027: 296 web/34 mobile and DB421/599, no failures/skips.
-Existing kvant runner preserved; no owned runner or credentials created. PR and
+Existing CI runner preserved; no owned runner or credentials created. PR and
 issue #25 receipts were read back. Normal invitation acceptance and member
 read-only role UI passed; an unauthorized creation returned403 with roles4→4.
 An anonymous public application persisted as submitted, with staffing0.
@@ -1652,7 +1652,7 @@ recovery; no live email was sent. Hosted qualification follows publication.
 
 PR #182 (`7d9563c3368e04282070df953d02375bae66c02d`) passed push11077/job20028
 and PR11078/job20029: 296 web/34 mobile tests, DB421/599, no failures/skips.
-Existing kvant runner preserved; no owned credentials or runner created; qualified
+Existing CI runner preserved; no owned credentials or runner created; qualified
 PR body and head were read back. The disposable API operations rehearsal passed
 36/36 using separate synthetic accounts/events and held mail.
 
@@ -1670,7 +1670,7 @@ application review, assignment/participant views, ticket/door, finance and reuse
 
 PR #183 (`b4369fa5a806133961a4c3dc061b7d011928c888`) passed push11081/job20033
 and PR11082/job20034: 304 web/34 mobile, DB421/599, no failures/skips. Existing
-kvant runner preserved; qualified PR body/head read back, no owned runner needed.
+CI runner preserved; qualified PR body/head read back, no owned runner needed.
 
 The free-ticket API rehearsal found a stale baseline-member door assumption.
 The current server correctly rejected it403. The repaired script proves that
@@ -1690,7 +1690,7 @@ rehearsal, Bash syntax and ShellCheck with sourced files also passed.
 
 PR #184 (`40a55c4bac0e53ce9efd06e48998342c7ef887df`) passed push11083/job20035
 and PR11084/job20036: 304 web/34 mobile, DB421/599, no failures/skips. Existing
-kvant runner preserved; qualified PR body/head read back, no owned runner needed.
+CI runner preserved; qualified PR body/head read back, no owned runner needed.
 
 The next slice makes roster roles and server-derived access status truthful
 before owner role-management UI. Private current/scoped workspace reads expose
@@ -1711,7 +1711,7 @@ devices, screen readers and provider/deployment gates remain separate.
 PR #185 (`32a474ec77ca2e188332f9e5f40930921719c7b9`) passed both hosted
 checks: push11089/job20041 and PR11090/job20042. Each passed315 web/34 mobile
 and DB422 top-level/606 including nested, with no failures/skips. The existing
-kvant runner was preserved; no owned runner or credentials were created and
+CI runner was preserved; no owned runner or credentials were created and
 repository runner registrations remain0. Qualified PR body/head read back.
 
 Owners now have a dedicated Member roles page linked from their workspace.
@@ -1758,7 +1758,7 @@ complete rerun. Scoped review, edited Markdown links and diffcheck passed.
 
 PR #186 (`dc095ffad2d7b639ed2cae5a91a5bc068bd8ec32`) passed push11093/job20046
 and PR11094/job20047:337 web/34 mobile, DB422 top-level/606 including nested,
-no failures/skips. Existing kvant runner preserved; no owned runner/credentials,
+no failures/skips. Existing CI runner preserved; no owned runner/credentials,
 repository registrations0. Qualified PR body/head and issue #25 read back.
 
 On separate disposable alpha workspace3449e469-cbde-44bf-9a32-3a3e1996bb1e,
@@ -1821,7 +1821,7 @@ pending; no live provider/deployment/retained-state action.
 
 PR #187 (`1cdd075f4c7eed9344a92e55ab89317cdb07538e`) passed push11097/job20050
 and PR11098/job20051:361 web/34 mobile, DB422 top-level/606 including nested,
-no failures/skips. Existing kvant runner preserved; no owned runner/credentials,
+no failures/skips. Existing CI runner preserved; no owned runner/credentials,
 repository registrations0. Qualified PR body/head/base and issue #25 read back.
 
 Read-only exports on the earlier synthetic finalized event passed owner200,
@@ -1868,7 +1868,7 @@ ShellCheck and scoped review passed; no broader acceptance closure.
 
 PR #188 (`fee51e77b254dcc43cbbe284f0b3dc294426aaf6`) passed both hosted
 checks: push11101/job20055 and PR11102/job20056, with361 web/34 mobile tests
-and DB422 top-level/606 including nested, no failures/skips. The existing kvant
+and DB422 top-level/606 including nested, no failures/skips. The existing CI
 runner was preserved; no owned runner or credentials, repository registrations0.
 Qualified PR body/head/base and issue #25 receipts were read back.
 
@@ -1902,7 +1902,7 @@ selection remain open. No live provider, deployment or retained-data action.
 The earlier stack through #188 is now merged into main (observed main52c5ad7).
 PR #189 ataa13a855dadaf271e155c656b0bb46da74893d62 targets main and is linked
 to the thread. Its push11160/job20126 and PR11161/job20127 are queued behind
-merge runs; the shared kvant runner is online/busy and was left intact. Normal
+merge runs; the shared CI runner is online/busy and was left intact. Normal
 web login and description-only Save event on the precision fixture preserved
 2026-11-01T07:30:45.123456Z and one reservation, returning No changes. This
 qualifies the web edit path for that fixture, not native or deliberate DST editing.
@@ -2086,7 +2086,7 @@ No overflow on any captured route at 390 px.
 
 ## Production origin moved to os.subcult.tv — 2026-10-02
 
-The owner moved the canonical origin from `subcults.subcult.tv` to `os.subcult.tv`. DNS and the Cloudflare tunnel already covered `*.subcult.tv`, and no PDS handle used `os`. Almaz Caddy serves the new host. The old host keeps `/api`, health and the legacy service-worker retirement, and 301-redirects every other path with its query, so already-sent email links keep working. The analytics proxy maps both hosts to the same site. Production `PUBLIC_WEB_URL` and the disabled AT OAuth URLs point to the new host. The API and email worker were recreated with unchanged images. Sessions are host-only, so operators sign in again on the new host. Verified: new-host pages return 200 and `/api/ready` reports ready. The API allows the new origin. Old-host page links redirect with path and query preserved. Backups and rollback are on Almaz under `/opt/server/management/backups/os-subcult-tv-*`.
+The owner moved the canonical origin from `subcults.subcult.tv` to `os.subcult.tv`. DNS and the Cloudflare tunnel already covered `*.subcult.tv`, and no PDS handle used `os`. The edge server's Caddy serves the new host. The old host keeps `/api`, health and the legacy service-worker retirement, and 301-redirects every other path with its query, so already-sent email links keep working. The analytics proxy maps both hosts to the same site. Production `PUBLIC_WEB_URL` and the disabled AT OAuth URLs point to the new host. The API and email worker were recreated with unchanged images. Sessions are host-only, so operators sign in again on the new host. Verified: new-host pages return 200 and `/api/ready` reports ready. The API allows the new origin. Old-host page links redirect with path and query preserved. Backups and rollback are on the main server under `$SERVER_ROOT/management/backups/os-subcult-tv-*`.
 
 ## Brevo empty display-name rejection — 2026-10-02
 

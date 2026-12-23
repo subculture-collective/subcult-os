@@ -88,8 +88,10 @@ identity-rekey-status: ## Show aggregate identity/AT-OAuth rekey row counts agai
 identity-rekey: ## Re-encrypt identity/AT-OAuth rows from IDENTITY_PROTECTION_KEY_PREVIOUS to IDENTITY_PROTECTION_KEY in bounded batches
 	docker compose -p $(COMPOSE_PROJECT_NAME) run --rm --no-deps api /app/identity-rekey -limit 500
 
-dev-mobile: ## Start the Expo mobile app
-	EXPO_PUBLIC_API_URL=http://10.0.0.50:38080 pnpm --dir mobile run start --clear
+EXPO_PUBLIC_API_URL ?= http://127.0.0.1:38080
+
+dev-mobile: ## Start the Expo mobile app (set EXPO_PUBLIC_API_URL to a LAN-reachable API URL for a device)
+	EXPO_PUBLIC_API_URL=$(EXPO_PUBLIC_API_URL) pnpm --dir mobile run start --clear
 
 dev: ## Start the full subcult-os stack
 	docker compose -p $(COMPOSE_PROJECT_NAME) up

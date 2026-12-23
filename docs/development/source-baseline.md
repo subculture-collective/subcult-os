@@ -4,7 +4,7 @@ Inspection date: 2026-09-20. Evidence tier: repository source and checked-in doc
 | Repository | Checkout / revision | Observed boundary |
 | --- | --- | --- |
 | Subcult OS | Current task worktree; abf3f500364d2cce60879c449cb6711346cd675f | Go API, React/Vite web, Expo mobile, PostgreSQL |
-| Subcults | /home/onnwee/Work/subcult/subcults; 3cf88ec66dffa52160331ecf2e24aee29d66e741 | Read-only extraction source: Go services, React web, public AT authoring/projection and historic private operations |
+| Subcults | ~/Work/subcult/subcults; 3cf88ec66dffa52160331ecf2e24aee29d66e741 | Read-only extraction source: Go services, React web, public AT authoring/projection and historic private operations |
 
 Subcults branch: fix/main-regression-recovery, clean at inspection. OS contained the earlier user-requested uncommitted research/funding documents; preserve them. These hashes identify source snapshots, not the deployed artifact.
 

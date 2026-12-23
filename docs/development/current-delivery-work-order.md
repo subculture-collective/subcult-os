@@ -1,6 +1,6 @@
 # Current delivery work order
 
-Observed 2026-09-29 on Kvant. Source and fetched `origin/main` both point to
+Observed 2026-09-29 on the production server. Source and fetched `origin/main` both point to
 `89b6ea9203db0bc3e42d51eb217614e8edc38061`. The working branch is
 `t3code/complete-development-issues`; it was clean before this documentation
 update. Gitea reports 68 open issues and no open pull requests. This is a dated
@@ -312,7 +312,7 @@ technology and physical/native/provider qualification remain unfinished.
 
 PR #180 (`e25312ef23807aef861579ec916bb07965289ad6`) passed PR11069/job20019
 and push11070/job20020: 286 web/34 mobile and DB421/599, no failures/skips.
-Existing kvant runner preserved; no owned credentials/runner created, zero
+Existing CI runner preserved; no owned credentials/runner created, zero
 repository registrations verified. PR and issue #26 receipts read back.
 
 The separate disposable operator environment now has real browser-created
@@ -331,7 +331,7 @@ screen readers and provider/deployment gates remain separate.
 
 PR #181 (`6ed01556ff91b51b7997f74543b77e6802b26731`) passed push11075/job20026
 and PR11076/job20027: 296 web/34 mobile and DB421/599, no failures/skips.
-Existing kvant runner preserved; no owned runner or credentials created. PR and
+Existing CI runner preserved; no owned runner or credentials created. PR and
 issue #25 receipts were read back. Normal invitation acceptance and member
 read-only role UI passed; an unauthorized creation returned403 with roles4→4.
 An anonymous public application persisted as submitted, with staffing0.
@@ -355,7 +355,7 @@ recovery; no live email was sent. Hosted qualification follows publication.
 
 PR #182 (`7d9563c3368e04282070df953d02375bae66c02d`) passed push11077/job20028
 and PR11078/job20029: 296 web/34 mobile tests, DB421/599, no failures/skips.
-Existing kvant runner preserved; no owned credentials or runner created; qualified
+Existing CI runner preserved; no owned credentials or runner created; qualified
 PR body and head were read back. The disposable API operations rehearsal passed
 36/36 using separate synthetic accounts/events and held mail.
 
@@ -373,7 +373,7 @@ application review, assignment/participant views, ticket/door, finance and reuse
 
 PR #183 (`b4369fa5a806133961a4c3dc061b7d011928c888`) passed push11081/job20033
 and PR11082/job20034: 304 web/34 mobile, DB421/599, no failures/skips. Existing
-kvant runner preserved; qualified PR body/head read back, no owned runner needed.
+CI runner preserved; qualified PR body/head read back, no owned runner needed.
 
 The free-ticket API rehearsal found a stale baseline-member door assumption.
 The current server correctly rejected it403. The repaired script proves that
@@ -393,7 +393,7 @@ rehearsal, Bash syntax and ShellCheck with sourced files also passed.
 
 PR #184 (`40a55c4bac0e53ce9efd06e48998342c7ef887df`) passed push11083/job20035
 and PR11084/job20036: 304 web/34 mobile, DB421/599, no failures/skips. Existing
-kvant runner preserved; qualified PR body/head read back, no owned runner needed.
+CI runner preserved; qualified PR body/head read back, no owned runner needed.
 
 The next slice makes roster roles and server-derived access status truthful
 before owner role-management UI. Private current/scoped workspace reads expose
@@ -413,7 +413,7 @@ devices, screen readers and provider/deployment gates remain separate.
 
 PR #185 passed both hosted checks at32a474ec77ca2e188332f9e5f40930921719c7b9:
 push11089/job20041, PR11090/job20042,315 web/34 mobile, DB422/606, no failures
-or skips. Existing kvant runner preserved; qualified PR body/head read back.
+or skips. Existing CI runner preserved; qualified PR body/head read back.
 
 The next slice adds a dedicated owner Member roles page using the existing
 role-only API. Capability review precedes assignment; canonical refresh follows
@@ -437,7 +437,7 @@ complete rerun. Scoped review, edited Markdown links and diffcheck passed.
 
 PR #186 atdc095ffad2d7b639ed2cae5a91a5bc068bd8ec32 passed both hosted checks,
 push11093/job20046 and PR11094/job20047:337 web/34 mobile, DB422/606, no
-failures/skips. Existing kvant runner preserved; qualified body/head read back.
+failures/skips. Existing CI runner preserved; qualified body/head read back.
 Separate normal API finance/private-closeout/reuse rehearsal passed; original
 browser actors/event unchanged and all21mailheld. See [the operator report](../qa/operator-journey-2026-09-30.md).
 
@@ -465,7 +465,7 @@ pending; no live provider/deployment/retained-state action.
 
 PR #187 passed both hosted checks at1cdd075f4c7eed9344a92e55ab89317cdb07538e,
 push11097/job20050 and PR11098/job20051:361 web/34 mobile, DB422/606, no
-failures/skips. Existing kvant runner preserved; qualified body/head read back.
+failures/skips. Existing CI runner preserved; qualified body/head read back.
 
 The next slice adds `make finance-closeout-qa`, a repeatable normal API journey
 with fresh verified synthetic actors and records, guarded disposable targets,
