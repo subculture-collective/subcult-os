@@ -28,8 +28,14 @@ export function ticketPaymentAllowsAdmission(paymentStatus: TicketDTO['paymentSt
 	return paymentStatus === 'free' || paymentStatus === 'paid';
 }
 
+/** The payment ended, so no later payment makes this ticket valid. */
+export function ticketPaymentEnded(paymentStatus: TicketDTO['paymentStatus']) {
+	return paymentStatus === 'cancelled' || paymentStatus === 'refunded';
+}
+
 export function ticketJourneyStatusBadge(ticket: AdmissionTicket) {
 	if (ticket.eventCancelled) return 'Show cancelled';
+	if (ticketPaymentEnded(ticket.paymentStatus)) return 'Not valid for entry';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Not ready for entry';
 	return ticket.status === 'checked_in' ? 'Already checked in' : 'Bring to door';
 }
@@ -40,6 +46,7 @@ export function ticketJourneyDoorStatusBadge(status: TicketDTO['status']) {
 
 export function ticketJourneyStatusCopy(ticket: AdmissionTicket, checkedInAt: string) {
 	if (ticket.eventCancelled) return 'The show is cancelled. This ticket no longer gets you in.';
+	if (ticketPaymentEnded(ticket.paymentStatus)) return 'This ticket no longer gets you in.';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Payment is not confirmed. This ticket is not ready for entry.';
 	return ticket.status === 'checked_in'
 		? `Checked in at ${checkedInAt}`
@@ -59,7 +66,7 @@ export function doorCheckInButtonLabel(checkingIn: boolean, checkedIn: boolean) 
 }
 
 export function ticketJourneyCodeCopy(ticket: AdmissionTicket) {
-	if (ticket.eventCancelled) return 'Keep this code in case the organizer asks for it.';
+	if (ticket.eventCancelled || ticketPaymentEnded(ticket.paymentStatus)) return 'Keep this code in case the organizer asks for it.';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Keep this code for support. It does not bypass payment requirements.';
 	return ticket.status === 'checked_in'
 		? 'This reservation has already been scanned.'

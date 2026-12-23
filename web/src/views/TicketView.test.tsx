@@ -28,6 +28,7 @@ describe('ticket', () => {
     ['paid', 1800, 'Paid ticket', '$18.00'],
     ['pending', 1800, 'Payment pending', 'Checkout may still be processing'],
     ['cancelled', 1800, 'Payment cancelled', 'This ticket is not valid for entry'],
+    ['refunded', 1800, 'Payment refunded', 'This ticket is no longer valid for entry'],
   ])('explains a %s ticket', async (paymentStatus, amountCents, banner, summary) => {
     await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents } });
     expect(pageText()).toContain(banner);
@@ -38,7 +39,12 @@ describe('ticket', () => {
       expect(pageText()).toContain('Bring to door');
       return;
     }
-    expect(pageText()).toContain('Not ready for entry');
+    if (paymentStatus === 'pending') {
+      expect(pageText()).toContain('Not ready for entry');
+    } else {
+      for (const said of ['No longer valid', 'Not valid for entry', 'This ticket no longer gets you in. Contact the organizer']) expect(pageText()).toContain(said);
+      for (const claim of ['Reserved', 'Payment is not confirmed', 'Not ready for entry']) expect(pageText()).not.toContain(claim);
+    }
     for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
   });
 
