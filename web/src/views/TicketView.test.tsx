@@ -10,6 +10,7 @@ import { TicketView } from './TicketView';
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
   status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
+  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', locationDisplay: 'Echo Hall' },
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -18,11 +19,17 @@ beforeEach(() => { vi.spyOn(QRCode, 'toDataURL').mockImplementation((async (code
 async function open(replies: Record<string, unknown> = {}) {
   const server = fakeApi({ 'GET /api/tickets/ABCD1234': ticket, ...replies });
   const view = renderAt('/tickets/ABCD1234', <TicketView code="ABCD1234" />);
-  await screen.findByRole('heading', { name: 'Ticket ABCD1234' });
+  await screen.findByRole('heading', { name: 'Night Market' });
   return { server, view };
 }
 
 describe('ticket', () => {
+  it('says which show it is for, when and where', async () => {
+    await open();
+    const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date('2026-06-13T23:00:00Z'));
+    for (const said of [when, 'Echo Hall']) expect(pageText()).toContain(said);
+  });
+
   it.each<[TicketDTO['paymentStatus'], number, string, string]>([
     ['free', 0, 'Free ticket', 'No payment needed'],
     ['paid', 1800, 'Paid ticket', '$18.00'],
@@ -91,7 +98,7 @@ describe('ticket', () => {
     view.rerender(<TicketView code="WXYZ5678" />);
     await waitFor(() => expect(pageText()).not.toContain('ABCD1234'));
     held.send({ ...ticket, code: 'WXYZ5678' });
-    await screen.findByRole('heading', { name: 'Ticket WXYZ5678' });
+    await screen.findByRole('heading', { name: 'Night Market' });
     expect(pageText()).toContain('Preparing QR');
     expect(document.querySelector('img[alt^="QR code"]')).toBeNull();
   });
@@ -102,7 +109,7 @@ describe('ticket', () => {
     expect((await screen.findByRole('alert')).textContent).toBe('Synthetic outage');
     server.routes['GET /api/tickets/ABCD1234'] = ticket;
     await userEvent.click(screen.getByRole('button', { name: 'Retry ticket' }));
-    expect(await screen.findByRole('heading', { name: 'Ticket ABCD1234' })).toBeTruthy();
+    expect(await screen.findByRole('heading', { name: 'Night Market' })).toBeTruthy();
     expect(screen.queryByRole('alert')).toBeNull();
   });
 
@@ -111,6 +118,6 @@ describe('ticket', () => {
     server.routes['GET /api/tickets/ABCD1234'] = refuse(503, 'Synthetic outage');
     await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Showing the last loaded ticket');
-    expect(screen.getByRole('heading', { name: 'Ticket ABCD1234' })).toBeTruthy();
+    expect(screen.getByRole('heading', { name: 'Night Market' })).toBeTruthy();
   });
 });

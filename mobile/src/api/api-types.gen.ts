@@ -1061,6 +1061,7 @@ export interface TicketDTO {
   refundFailed: boolean;
   paidBackOutside: boolean;
   refundPolicy: string;
+  show: TicketShowDTO | null;
 }
 
 export interface TicketRefundDTO {
@@ -1086,6 +1087,13 @@ export interface TicketReservationDTO {
   refundFailed: boolean;
   paidBackOutside: boolean;
   refundPolicy: string;
+  show: TicketShowDTO | null;
+}
+
+export interface TicketShowDTO {
+  title: string;
+  startsAt: string;
+  locationDisplay: string;
 }
 
 export interface VenueAccessPlaceDTO {

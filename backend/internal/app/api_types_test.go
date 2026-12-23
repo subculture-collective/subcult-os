@@ -112,6 +112,7 @@ var apiTypes = map[string]any{
 	"ReminderEventDTO":              reminderEventDTO{},
 	"SignupResultDTO":               signupResultDTO{},
 	"TicketDTO":                     ticketDTO{},
+	"TicketShowDTO":                 ticketShowDTO{},
 	"TicketReservationDTO":          reservedTicketResponse{},
 	"VenueAccessPlaceDTO":           venueAccessPlaceDTO{},
 	"VenueAccessPlaceIndexDTO":      venueAccessPlaceIndexDTO{},

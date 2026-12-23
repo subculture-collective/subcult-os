@@ -49,8 +49,12 @@ func TestCancellingAShowStopsSalesAndAdmission(t *testing.T) {
 	postJSON(t, r.app, nil, public+"/paid-reservations", map[string]any{"email": r.email("late")}, http.StatusNotFound)
 	postJSON(t, r.app, nil, public+"/reservations", map[string]any{"email": r.email("late")}, http.StatusNotFound)
 	getJSON(t, r.app, nil, public+"/roles", http.StatusNotFound)
-	if ticket := mustObject(t, getJSON(t, r.app, nil, "/api/tickets/"+r.code, http.StatusOK).JSON); ticket["eventCancelled"] != true || ticket["paymentStatus"] != "paid" {
+	ticket := mustObject(t, getJSON(t, r.app, nil, "/api/tickets/"+r.code, http.StatusOK).JSON)
+	if ticket["eventCancelled"] != true || ticket["paymentStatus"] != "paid" {
 		t.Fatalf("ticket = %v", ticket)
+	}
+	if show := mustObject(t, ticket["show"]); show["title"] != page["title"] || show["startsAt"] != page["startsAt"] || show["locationDisplay"] != page["locationDisplay"] {
+		t.Fatalf("ticket is for %v, page = %v", show, page)
 	}
 	if door := postJSON(t, r.app, r.memberCookie, "/api/events/"+r.eventID+"/door/check-ins", map[string]any{"code": r.code}, http.StatusConflict); !strings.Contains(door.Body, "cancelled") {
 		t.Fatalf("door says %s", door.Body)
