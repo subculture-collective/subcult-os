@@ -1,9 +1,11 @@
 package app
 
 import (
+	"context"
 	"database/sql"
 	"errors"
 	"net/http"
+	"strings"
 	"time"
 
 	"github.com/jackc/pgx/v5"
@@ -89,4 +91,77 @@ func (a *App) handleListPaymentProblems(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	writeJSON(w, http.StatusOK, problems)
+}
+
+// paymentProblemAdvice tells the people who handle money what happened and what to do. It
+// is empty when nobody has to act: no money arrived, or someone refunded it in Stripe.
+func paymentProblemAdvice(reason string, received *int64) string {
+	switch reason {
+	case "disputed":
+		return "A guest disputed their payment with their bank. Answer the dispute in Stripe before the deadline it shows. Without an answer the guest gets the money."
+	case "refund_failed":
+		return "A refund failed, so the guest does not have all their money back. Find their ticket under Paid tickets on the event page to see what you can do."
+	case "account_disconnected":
+		return "The Stripe account was disconnected while a guest was at checkout, so we could not ask whether they paid. Their ticket was released. If they did pay, refund them in Stripe."
+	case "partly_refunded", "refunded_after_close":
+		return ""
+	}
+	if received == nil {
+		return ""
+	}
+	switch reason {
+	case "paid_after_release":
+		return "A guest's payment arrived after their ticket had been released, so they paid and have no ticket. If you cannot let them in, refund them in Stripe."
+	case "event_closed":
+		return "A guest's payment arrived after the event had closed, so they paid and have no ticket. Refund them in Stripe."
+	}
+	return "A guest paid, but we could not match the payment to a ticket that was waiting for it. Look at the payment in Stripe and decide whether to refund it."
+}
+
+// emailPaymentProblem tells everyone who may handle the workspace's money. It does not name
+// the guest: the event page does, for people who may see it. A problem of no event reaches
+// nobody here; ops-status counts it for the person who runs the site.
+func (a *App) emailPaymentProblem(ctx context.Context, tx pgx.Tx, reference, reason, eventID string, received *int64) error {
+	advice := paymentProblemAdvice(reason, received)
+	if advice == "" || eventID == "" {
+		return nil
+	}
+	var roles []string
+	for role := range rolePermissions {
+		if roleHasPermission(role, permFinance) {
+			roles = append(roles, role)
+		}
+	}
+	rows, err := tx.Query(ctx, `
+		select distinct lower(btrim(p.email)), e.title, w.name
+		from events e
+		join workspaces w on w.id = e.workspace_id
+		join workspace_members m on m.workspace_id = w.id
+		join people p on p.id = m.person_id
+		where e.id = $1 and m.role = any($2) and m.removed_at is null and m.revoked_at is null
+		  and (m.expires_at is null or m.expires_at > now())
+		order by 1
+	`, eventID, roles)
+	if err != nil {
+		return err
+	}
+	type recipient struct{ Email, Title, Workspace string }
+	recipients, err := pgx.CollectRows(rows, pgx.RowToStructByPos[recipient])
+	if err != nil {
+		return err
+	}
+	for _, to := range recipients {
+		title := strings.Join(strings.Fields(to.Title), " ")
+		if _, err := a.enqueueEmailTx(ctx, tx, consentPurposeTransactional, outgoingEmail{
+			Recipient: to.Email, Subject: "Payment problem: " + title, RelatedType: "payment_problem", RelatedID: eventID,
+			Body: "There is a problem with a payment for " + title + ".\n\n" + advice +
+				"\n\nThe event page lists it under Payment problems:\n" + strings.TrimRight(a.config.PublicWebURL, "/") + "/events/" + eventID +
+				"\n\nStripe reference: " + reference +
+				"\nIf you cannot sign in to the Stripe account that took the payment, ask the people who run this site." +
+				"\n\nYou get this email because you can handle money in " + strings.Join(strings.Fields(to.Workspace), " ") + ".",
+		}); err != nil {
+			return err
+		}
+	}
+	return nil
 }

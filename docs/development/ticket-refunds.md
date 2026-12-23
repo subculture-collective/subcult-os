@@ -59,6 +59,23 @@ after the event closed, the event's payment problems list it as `partly_refunded
 `refund_failed` or `refunded_after_close`. The list of paid tickets shows a refund
 however the API learned of it.
 
+### Who is told about a payment problem
+
+When a problem needs a decision, the workspace's owner and finance members also get an
+email. It says what happened and what to do, links to the event page and gives Stripe's
+reference. It does not name the guest. Each problem is emailed once, in the transaction that
+records it.
+
+| Problem | Emailed |
+| --- | --- |
+| `disputed`, `refund_failed`, `account_disconnected` | Always |
+| A payment that arrived and has no ticket waiting for it | Always |
+| A checkout where no money arrived | Never |
+| `partly_refunded`, `refunded_after_close` | Never: someone made that refund on purpose |
+
+A problem that names no event we know is emailed to nobody. The
+[operator alerts](../runbooks/operator-alerts.md) count it.
+
 ### What the guest sees
 
 The guest's ticket page follows the money, not only the ticket:
