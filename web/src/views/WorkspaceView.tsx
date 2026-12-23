@@ -302,7 +302,7 @@ export function WorkspaceView() {
           <p>{error}</p>
           {!workspace && !loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
         </div> : null}
-        {workspaceNotice ? <p className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">{workspaceNotice}</p> : null}
+        {workspaceNotice ? <p role="status" className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">{workspaceNotice}</p> : null}
         {!loading && me ? <ATProtoIdentityPanel /> : null}
 
         {loading ? (

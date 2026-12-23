@@ -25,6 +25,7 @@ import {
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { ActionNotice } from '../ui/ActionNotice';
 import { CancelShowPanel } from '../components/CancelShowPanel';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
@@ -438,7 +439,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
         </header>
 
         {loading ? <div className="rounded-panel border border-stroke-subtle bg-surface-inset p-6 text-sm text-fg-secondary">Loading event…</div> : null}
-        {error ? <p className="rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">{error}</p> : null}
+        <ActionNotice error={error} message={message} onDismiss={() => { setError(null); setMessage(null); }} />
         {workspaceError ? <div role="alert" className="rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">
           <p>Workspace access could not be loaded: {workspaceError}</p>
           <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => setWorkspaceRefreshTick((value) => value + 1)}>Retry workspace access</button>
@@ -450,7 +451,6 @@ export function EventEditorView({ eventId }: { eventId: string }) {
         {financeAccessDenied ? <div role="alert" className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">
           Financial closeout details require an owner or finance workspace role.
         </div> : null}
-        {message ? <p className="rounded-2xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success">{message}</p> : null}
 
         {!loading ? (
           <>
@@ -565,7 +565,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       <div className="flex flex-col-reverse items-start gap-2">
                         <div>
                           <p className="text-sm font-semibold">Free reservation</p>
-                          <p className="mt-1 text-sm leading-6 text-current/70">Guests reserve without paying.</p>
+                          <p className="mt-1 text-sm leading-6 text-current/80">Guests reserve without paying.</p>
                         </div>
                         <span className="border border-current/15 px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em]">Free</span>
                       </div>
@@ -584,7 +584,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       <div className="flex flex-col-reverse items-start gap-2">
                         <div>
                           <p className="text-sm font-semibold">Fixed paid ticket</p>
-                          <p className="mt-1 text-sm leading-6 text-current/70">Guests pay through Stripe Checkout in USD.</p>
+                          <p className="mt-1 text-sm leading-6 text-current/80">Guests pay through Stripe Checkout in USD.</p>
                         </div>
                         <span className="border border-current/15 px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em]">Paid</span>
                       </div>

@@ -283,6 +283,7 @@ function FinanceLedger({ eventId }: { eventId: string }) {
       <section className="mt-6" aria-labelledby="finance-current-totals">
         <h4 id="finance-current-totals" className="text-xs uppercase tracking-[0.2em] text-fg-muted">Current ledger totals</h4>
         <p className="mt-1 text-sm text-fg-secondary">Each category remains separate from ticket settlement receipts.</p>
+        {access === 'ready' && totals.length === 0 ? <p className="mt-3 text-sm text-fg-secondary">No current finance lines recorded.</p> : null}
         <dl className="mt-3 grid gap-2 sm:grid-cols-2">
           {totals.map((total) => (
             <div key={total.key} className="border border-stroke-subtle bg-surface-inset p-3 text-sm">
@@ -290,7 +291,6 @@ function FinanceLedger({ eventId }: { eventId: string }) {
               <dd className="mt-1 font-semibold text-fg-primary">{money(total.amountCents, total.currency)}</dd>
             </div>
           ))}
-          {access === 'ready' && totals.length === 0 && <p className="text-sm text-fg-secondary sm:col-span-2">No current finance lines recorded.</p>}
         </dl>
       </section>
 

@@ -269,12 +269,14 @@ button {
 }
 
 /* Native controls keep their semantics; shared interaction rules cover legacy markup too. */
-:where(a, button, input, textarea, select, summary):focus-visible {
+:where(a, button, input, textarea, select, summary, [tabindex="0"]):focus-visible {
   outline: 2px solid var(--color-stroke-focus);
   outline-offset: 3px;
 }
 /* Keep the whole 5px ring on screen when keyboard focus scrolls a control into view. */
 :where(a, button, input, textarea, select, summary) { scroll-margin-block: 0.5rem; }
+/* A notice that stays at the top must not cover the control that has the focus. */
+:root:has(.action-notice) :where(a, button, input, textarea, select, summary) { scroll-margin-top: 7rem; }
 @layer base {
   :where(button, input, select):not([type="checkbox"]):not([type="radio"]) { min-height: var(--spacing-touch); }
 }

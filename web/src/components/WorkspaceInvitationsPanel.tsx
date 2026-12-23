@@ -24,9 +24,9 @@ export function WorkspaceInvitationsPanel({ invitations }: { invitations: Curren
 
           return (
             <article key={invitation.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
-                  <p className="font-medium text-fg-primary">{invitation.email}</p>
+                  <p className="font-medium text-fg-primary [overflow-wrap:anywhere]">{invitation.email}</p>
                   <p className="mt-1 text-fg-secondary">{roleLabel(invitation.role)}</p>
                 </div>
                 <span className={`border px-3 py-1 text-[11px] uppercase tracking-[0.2em] ${accepted ? 'border-status-success/20 bg-status-surface-success text-status-success' : 'border-status-warning/20 bg-status-surface-warning text-status-warning'}`}>
