@@ -297,6 +297,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/public/events/{slug}/role-applications", a.handleSubmitPublicRoleApplication)
 	a.mux.HandleFunc("POST /api/public/events/{slug}/reservations", a.handleReserveTicket)
 	a.mux.HandleFunc("POST /api/public/events/{slug}/paid-reservations", a.handleCreatePaidReservation)
+	a.mux.HandleFunc("POST /api/public/events/{slug}/ticket-emails", a.handleResendTickets)
 	a.mux.HandleFunc("POST /api/public/consent/{token}/confirm", a.handleConfirmConsentGrant)
 	a.mux.HandleFunc("POST /api/public/consent/{token}/withdraw", a.handleWithdrawConsentGrant)
 	a.mux.HandleFunc("POST /api/stripe/webhook", a.handleStripeWebhook)

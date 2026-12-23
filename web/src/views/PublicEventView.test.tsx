@@ -62,9 +62,25 @@ describe('public event', () => {
     expect(screen.getByRole('heading', { name: 'This show is cancelled' })).toBeTruthy();
     expect(pageText()).toContain('the organizer handles your refund');
     for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate']) expect(pageText()).not.toContain(shown);
-    expect(document.querySelector('form')).toBeNull();
+    expect(screen.queryByLabelText(/^Display name/)).toBeNull();
+    expect(screen.getByText('Lost your ticket?')).toBeTruthy();
     expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
     expect(document.title).toBe('Cancelled: Night Market | Subcult OS');
+  });
+
+  it('emails a lost ticket again and does not say whether there is one', async () => {
+    const route = 'POST /api/public/events/night-market/ticket-emails';
+    const server = await open({ ...paid, remainingTickets: 0, isFull: true }, { [route]: refuse(500, 'could not send tickets') });
+    await userEvent.click(screen.getByText('Lost your ticket?'));
+    await userEvent.type(screen.getByLabelText('The email address you used'), 'guest@example.test');
+    const send = screen.getByRole('button', { name: 'Email my ticket again' });
+    await userEvent.click(send);
+    expect((await screen.findByRole('alert')).textContent).toBe('could not send tickets');
+    server.routes[route] = { ok: true };
+    await userEvent.click(send);
+    expect((await screen.findByRole('status')).textContent).toContain('If guest@example.test has a ticket for this show, it is on its way.');
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(server.sent(route)).toEqual([{ email: 'guest@example.test' }, { email: 'guest@example.test' }]);
   });
 
   it('opens an event by its ID and gives its readable address as the canonical one', async () => {
