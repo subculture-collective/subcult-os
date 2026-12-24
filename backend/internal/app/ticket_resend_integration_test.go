@@ -5,7 +5,45 @@ import (
 	"strings"
 	"sync"
 	"testing"
+
+	"github.com/stripe/stripe-go/v85"
 )
+
+func TestTicketEmailsSayWhenAndWhere(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	body := func(ticketID string) (body string) {
+		t.Helper()
+		if err := fx.app.db.QueryRow(t.Context(), `select body from email_outbox where related_type = 'ticket' and related_id = $1`, ticketID).Scan(&body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+	freeID := mustString(t, createEvent(t, fx, "Night Market", 3), "id")
+	slug := mustString(t, publishEvent(t, fx, freeID), "publicSlug")
+	reserve := func() string {
+		t.Helper()
+		return body(mustString(t, postJSON(t, fx.app, nil, "/api/public/events/"+slug+"/reservations", map[string]any{"email": fx.email("guest")}, http.StatusOK).JSON, "id"))
+	}
+	// Without a time zone there is no hour to name; the ticket page shows it in the guest's own.
+	if got := reserve(); !strings.HasPrefix(got, "Your ticket for Night Market\n\nWarehouse District\n\nView your ticket: http") {
+		t.Fatalf("email without a time zone = %q", got)
+	}
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+freeID, map[string]any{"timeZone": "America/Chicago"}, http.StatusOK)
+	const details = "\n\nWednesday 1 July 2026 at 15:00 CDT\nWarehouse District\n\nView your ticket: http"
+	if got := reserve(); !strings.HasPrefix(got, "Your ticket for Night Market"+details) {
+		t.Fatalf("free ticket email = %q", got)
+	}
+
+	paidID := mustString(t, createEventWithPricing(t, fx, "Paid Market", 3, "fixed", 1500, "usd"), "id")
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+paidID, map[string]any{"timeZone": "America/Chicago"}, http.StatusOK)
+	ticketID, sessionID := insertPendingStripeTicket(t, fx, paidID, fx.email("buyer"), "Buyer", testStripeSessionID(t, "cs_when_and_where"))
+	if err := fx.app.processStripeWebhookEvent(t.Context(), stripeCheckoutSessionEvent(t, stripe.EventTypeCheckoutSessionCompleted, testStripeEventID(t, "evt_when_and_where"), sessionID, ticketID, paidID, stripe.CheckoutSessionPaymentStatusPaid, 1500, "usd")); err != nil {
+		t.Fatal(err)
+	}
+	if got := body(ticketID); !strings.HasPrefix(got, "Your ticket for Paid Market"+details) {
+		t.Fatalf("paid ticket email = %q", got)
+	}
+}
 
 func TestLostTicketsAreEmailedToTheirGuestAgain(t *testing.T) {
 	fx := newLifecycleFixture(t)
@@ -58,7 +96,7 @@ func TestLostTicketsAreEmailedToTheirGuestAgain(t *testing.T) {
 		t.Fatalf("emails = %q", bodies)
 	}
 	if !strings.HasPrefix(bodies[0], "Your tickets for Night Market\n") || !strings.Contains(bodies[0], "/tickets/"+first+"\n") ||
-		!strings.Contains(bodies[0], "/tickets/"+second+"\n") || strings.Contains(bodies[0], other) || strings.Contains(bodies[0], "cancelled") {
+		!strings.Contains(bodies[0], "/tickets/"+second+"\n") || !strings.Contains(bodies[0], "\n\nWarehouse District\n\n") || strings.Contains(bodies[0], other) || strings.Contains(bodies[0], "cancelled") {
 		t.Fatalf("email = %q", bodies[0])
 	}
 	var tickets int

@@ -15,7 +15,9 @@ data. This is a bounded online capability rather than a workspace invitation.
 
 The URL uses `/door-link/{eventID}#token`. Its fragment is never sent as a URL
 or referrer; the client presents it in `X-Door-Link` to
-`/api/door-links/{eventID}/tickets` and `/check-ins`. The client omits cookies,
+`/api/door-links/{eventID}/show`, `/tickets` and `/check-ins`. `/show` answers with
+the show's title, time, time zone and place, so a volunteer sees that they have the
+right link, and with nothing about its guests. The client omits cookies,
 session refresh and caching. It does not persist the token or roster in browser
 storage. The fragment remains available for reload; anyone using that browser
 can reopen the link until expiry or revocation. Remove the tab/history entry
@@ -43,8 +45,8 @@ only in the answer that admitted the guest. The door page and the app show a use
 ticket as a warning, because it may be a copy.
 
 A link's records carry no ticket code, because `GET /api/tickets/{code}` answers
-with the guest's email; the client checks a guest in by ticket ID instead. Search
-and check-in share a database-backed budget of 60 requests per link per minute.
+with the guest's email; the client checks a guest in by ticket ID instead. The three
+routes share a database-backed budget of 60 requests per link per minute.
 Responses are `private, no-store`; requests, headers and tokens are not logged.
 A request budget bounds enumeration speed; it does not make a bearer link safe
 to publish. No offline roster or camera scanner is implemented by this change.

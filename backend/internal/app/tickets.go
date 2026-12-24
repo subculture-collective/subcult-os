@@ -229,7 +229,7 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	ticketURL := a.publicTicketURL(ticket.Code)
-	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", event.Title, ticketURL)
+	body := fmt.Sprintf("Your ticket for %s\n\n%sView your ticket: %s", event.Title, whenAndWhere(event.StartsAt, event.TimeZone, event.LocationDisplay), ticketURL)
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 	if err := a.audit(txCtx, "", "ticket.reserved", "ticket", ticket.ID, map[string]any{
 		"eventId":     event.ID,
@@ -250,6 +250,23 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 	}
 
 	writeJSON(w, http.StatusOK, reservedTicketResponse{ticketDTO: a.ticketDTOFromRow(ticket), TicketURL: ticketURL})
+}
+
+// whenAndWhere tells a guest when and where the show is. An event without a time zone gives
+// no time, because the wrong hour is worse than none: the ticket page shows it in the
+// reader's own zone.
+func whenAndWhere(startsAt time.Time, timeZone sql.NullString, location string) string {
+	lines := ""
+	if zone := showLocation(timeZone, nil); zone != nil {
+		lines = eventEmailTime(startsAt, zone) + "\n"
+	}
+	if place := strings.Join(strings.Fields(location), " "); place != "" {
+		lines += place + "\n"
+	}
+	if lines != "" {
+		lines += "\n"
+	}
+	return lines
 }
 
 func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request) {

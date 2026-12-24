@@ -10,6 +10,7 @@ import {
   toLocalDateTime,
 } from '../modules/financeLines/financeLineModel';
 
+import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { createFinanceLineSession } from '../modules/financeLines/financeLineSession';
 import { Button } from '../ui/Button';
 
@@ -63,6 +64,11 @@ function FinanceLedger({ eventId }: { eventId: string }) {
     () => lines.filter((line) => line.entryType === 'payable' && !line.correctsLineId),
     [lines],
   );
+
+  function describe(id: string) {
+    const line = lines.find((item) => item.id === id);
+    return line ? `${line.label} · ${money(line.amountCents, line.currency)}` : 'a line that is not in this list';
+  }
 
   function clearPrivateState() {
     setLines([]);
@@ -304,9 +310,9 @@ function FinanceLedger({ eventId }: { eventId: string }) {
                 <strong>{money(line.amountCents, line.currency)}</strong>
               </div>
               <p className="mt-2 text-fg-secondary">{line.reason}</p>
-              <p className="mt-2 break-all text-xs text-fg-muted">Recorded by {line.createdByPersonId} at {line.createdAt}</p>
-              {line.correctsLineId && <p className="break-all text-xs text-fg-muted">Corrects {line.correctsLineId}</p>}
-              {line.payableLineId && <p className="break-all text-xs text-fg-muted">Stable payable obligation {line.payableLineId}</p>}
+              <p className="mt-2 text-xs text-fg-muted [overflow-wrap:anywhere]">Recorded by {line.createdByName ?? 'someone without a name'} on {formatDateTime(line.createdAt)}</p>
+              {line.correctsLineId && <p className="text-xs text-fg-muted [overflow-wrap:anywhere]">Corrects {describe(line.correctsLineId)}</p>}
+              {line.payableLineId && <p className="text-xs text-fg-muted [overflow-wrap:anywhere]">Paid towards {describe(line.payableLineId)}</p>}
             </li>
           ))}
           {access === 'ready' && lines.length === 0 && <li className="text-sm text-fg-secondary">No finance history recorded.</li>}

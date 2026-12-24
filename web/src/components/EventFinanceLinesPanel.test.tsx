@@ -10,7 +10,7 @@ const read = 'GET /api/events/event-a/finance-lines';
 const save = 'POST /api/events/event-a/finance-lines';
 const line: EventFinanceLineDTO = {
   id: 'line-a', eventId: 'event-a', entryType: 'payable', direction: 'expense', amountCents: 8000, currency: 'usd', label: 'Private venue obligation',
-  reason: 'Private agreement', createdByPersonId: 'owner-a', createdAt: '2026-09-30T00:00:00Z',
+  reason: 'Private agreement', createdByPersonId: 'owner-a', createdByName: 'Rae', createdAt: '2026-09-30T00:00:00Z',
 };
 
 function open(replies: Record<string, unknown>) {
@@ -49,6 +49,18 @@ describe('finance ledger', () => {
     server.routes[read] = [line];
     await userEvent.click(refresh);
     expect(await screen.findByRole('button', { name: 'Record line' })).toBeTruthy();
+  });
+
+  it('says who recorded a line, what it corrects and what it pays', async () => {
+    const corrected: EventFinanceLineDTO = { ...line, id: 'line-b', amountCents: 7500, correctsLineId: 'line-a', createdByName: null };
+    const paid: EventFinanceLineDTO = { ...line, id: 'line-c', entryType: 'actual_payment', label: 'Cash', payableLineId: 'line-a' };
+    open({ [read]: [line, corrected, paid] });
+    await screen.findByRole('button', { name: 'Record line' });
+    expect(pageText()).toContain('Recorded by Rae on ');
+    expect(pageText()).toContain('Recorded by someone without a name on ');
+    expect(pageText()).toContain('Corrects Private venue obligation · USD 80.00');
+    expect(pageText()).toContain('Paid towards Private venue obligation · USD 80.00');
+    for (const raw of ['owner-a', 'line-a', '2026-09-30T00:00:00Z']) expect(pageText()).not.toContain(raw);
   });
 
   it('adds a recorded line to the totals and the history', async () => {

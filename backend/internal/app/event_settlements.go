@@ -28,13 +28,14 @@ type createSettlementAdjustmentRequest struct {
 }
 
 type eventSettlementAdjustmentDTO struct {
-	ID                string `json:"id"`
-	SettlementID      string `json:"settlementId"`
-	AmountCents       int    `json:"amountCents"`
-	Label             string `json:"label"`
-	Reason            string `json:"reason"`
-	CreatedByPersonID string `json:"createdByPersonId"`
-	CreatedAt         string `json:"createdAt"`
+	ID                string  `json:"id"`
+	SettlementID      string  `json:"settlementId"`
+	AmountCents       int     `json:"amountCents"`
+	Label             string  `json:"label"`
+	Reason            string  `json:"reason"`
+	CreatedByPersonID string  `json:"createdByPersonId"`
+	CreatedByName     *string `json:"createdByName"`
+	CreatedAt         string  `json:"createdAt"`
 }
 
 type eventSettlementDTO struct {
@@ -53,6 +54,7 @@ type eventSettlementDTO struct {
 	GeneratedAt           string                         `json:"generatedAt"`
 	FinalizedAt           *string                        `json:"finalizedAt,omitempty"`
 	FinalizedByPersonID   *string                        `json:"finalizedByPersonId,omitempty"`
+	FinalizedByName       *string                        `json:"finalizedByName"`
 	Adjustments           []eventSettlementAdjustmentDTO `json:"adjustments"`
 }
 
@@ -79,6 +81,7 @@ type eventSettlementAdjustmentRow struct {
 	Label             string
 	Reason            string
 	CreatedByPersonID string
+	CreatedByName     *string
 	CreatedAt         time.Time
 }
 
@@ -302,18 +305,19 @@ func (a *App) handleFinalizeSettlement(w http.ResponseWriter, r *http.Request) {
 
 func (a *App) loadSettlementDTO(ctx context.Context, eventID string) (eventSettlementDTO, error) {
 	var row eventSettlementRow
+	var finalizedByName *string
 	if err := a.db.QueryRow(ctx, `
 		select id, event_id, currency, gross_paid_revenue_cents, paid_ticket_count,
 		       pending_ticket_count, cancelled_ticket_count, free_ticket_count, reserved_count,
-		       status, generated_at, finalized_at, finalized_by_person_id
+		       status, generated_at, finalized_at, finalized_by_person_id, `+personNameSQL("finalized_by_person_id")+`
 		from event_settlements
 		where event_id = $1
-	`, eventID).Scan(&row.ID, &row.EventID, &row.Currency, &row.GrossPaidRevenueCents, &row.PaidTicketCount, &row.PendingTicketCount, &row.CancelledTicketCount, &row.FreeTicketCount, &row.ReservedCount, &row.Status, &row.GeneratedAt, &row.FinalizedAt, &row.FinalizedByPersonID); err != nil {
+	`, eventID).Scan(&row.ID, &row.EventID, &row.Currency, &row.GrossPaidRevenueCents, &row.PaidTicketCount, &row.PendingTicketCount, &row.CancelledTicketCount, &row.FreeTicketCount, &row.ReservedCount, &row.Status, &row.GeneratedAt, &row.FinalizedAt, &row.FinalizedByPersonID, &finalizedByName); err != nil {
 		return eventSettlementDTO{}, err
 	}
 
 	rows, err := a.db.Query(ctx, `
-		select id, settlement_id, amount_cents, label, reason, created_by_person_id, created_at
+		select id, settlement_id, amount_cents, label, reason, created_by_person_id, `+personNameSQL("created_by_person_id")+`, created_at
 		from event_settlement_adjustments
 		where settlement_id = $1
 		order by created_at asc, id asc
@@ -326,7 +330,7 @@ func (a *App) loadSettlementDTO(ctx context.Context, eventID string) (eventSettl
 	adjustments := make([]eventSettlementAdjustmentDTO, 0)
 	for rows.Next() {
 		var adjustment eventSettlementAdjustmentRow
-		if err := rows.Scan(&adjustment.ID, &adjustment.SettlementID, &adjustment.AmountCents, &adjustment.Label, &adjustment.Reason, &adjustment.CreatedByPersonID, &adjustment.CreatedAt); err != nil {
+		if err := rows.Scan(&adjustment.ID, &adjustment.SettlementID, &adjustment.AmountCents, &adjustment.Label, &adjustment.Reason, &adjustment.CreatedByPersonID, &adjustment.CreatedByName, &adjustment.CreatedAt); err != nil {
 			return eventSettlementDTO{}, err
 		}
 		adjustments = append(adjustments, eventSettlementAdjustmentDTO{
@@ -336,6 +340,7 @@ func (a *App) loadSettlementDTO(ctx context.Context, eventID string) (eventSettl
 			Label:             adjustment.Label,
 			Reason:            adjustment.Reason,
 			CreatedByPersonID: adjustment.CreatedByPersonID,
+			CreatedByName:     adjustment.CreatedByName,
 			CreatedAt:         adjustment.CreatedAt.UTC().Format(time.RFC3339Nano),
 		})
 	}
@@ -360,6 +365,7 @@ func (a *App) loadSettlementDTO(ctx context.Context, eventID string) (eventSettl
 		GeneratedAt:           row.GeneratedAt.UTC().Format(time.RFC3339Nano),
 		FinalizedAt:           nullableTimeString(row.FinalizedAt),
 		FinalizedByPersonID:   nullableString(row.FinalizedByPersonID),
+		FinalizedByName:       finalizedByName,
 		Adjustments:           adjustments,
 	}, nil
 }

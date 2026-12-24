@@ -2,7 +2,7 @@ import { ApiError, api, postJSON } from '../../api';
 import type { EventFinanceLineDTO } from '../../domain';
 import { nextFinanceLineRetry, type FinanceLineRetry } from './financeLineModel';
 
-export type FinanceLinePayload = Omit<EventFinanceLineDTO, 'id' | 'eventId' | 'createdByPersonId' | 'createdAt'>;
+export type FinanceLinePayload = Omit<EventFinanceLineDTO, 'id' | 'eventId' | 'createdByPersonId' | 'createdByName' | 'createdAt'>;
 
 // One event instance owns one session. State changes precede the first await;
 // React rendering is not the authority for whether another request may begin.

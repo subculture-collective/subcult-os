@@ -45,6 +45,7 @@ var apiTypes = map[string]any{
 	"DevEmailOutboxMessageDTO":      emailOutboxDTO{},
 	"DoorLinkCheckInsDTO":           doorLinkCheckIns{},
 	"DoorLinkDTO":                   doorLinkDTO{},
+	"DoorShowDTO":                   doorShowDTO{},
 	"DoorTicketDTO":                 doorTicketDTO{},
 	"EventAccessHistoryDTO":         eventAccessHistoryDTO{},
 	"EventArchiveDTO":               eventArchiveDTO{},
@@ -200,6 +201,7 @@ var privateFields = map[string][]string{
 	"PaymentProblemDTO":             {"checkoutAttemptId", "providerSessionId", "payload", "email"},
 	"PaymentProblemTicketDTO":       {"code", "email", "ticketUrl", "providerSessionId"},
 	"PublicArchiveItemDTO":          {"reportId", "settlementId", "ticket", "email", "amountCents", "currency", "participants", "staffingItems", "notes", "incident", "contact", "commitment"},
+	"DoorShowDTO":                   {"id", "workspaceId", "reservedCount", "checkedInCount", "ticketAllocation", "hiddenReason"},
 	"DoorTicketDTO":                 {"email", "amountCents", "currency", "paymentStatus", "eventId", "ticketUrl"},
 	"PublicDiscoveryOccurrenceDTO":  {"ticketEmail", "contactEmail", "streetAddress", "accessNotes", "staffAssignment", "settlementDetails", "invitationToken", "oauthToken", "memberRole"},
 }

@@ -28,6 +28,7 @@ type financeLineDTO struct {
 	PayableLineID     *string `json:"payableLineId,omitempty"`
 	CorrectsLineID    *string `json:"correctsLineId,omitempty"`
 	CreatedByPersonID string  `json:"createdByPersonId"`
+	CreatedByName     *string `json:"createdByName"`
 	CreatedAt         string  `json:"createdAt"`
 }
 type financeLineReq struct {
@@ -56,7 +57,7 @@ func scanFinanceLine(row pgx.Row) (financeLineDTO, error) {
 	var due, occurred *time.Time
 	var payable, corrects *string
 	var created time.Time
-	err := row.Scan(&x.ID, &x.EventID, &x.EntryType, &x.Direction, &x.AmountCents, &x.Currency, &x.Label, &x.Reason, &due, &occurred, &payable, &corrects, &x.CreatedByPersonID, &created)
+	err := row.Scan(&x.ID, &x.EventID, &x.EntryType, &x.Direction, &x.AmountCents, &x.Currency, &x.Label, &x.Reason, &due, &occurred, &payable, &corrects, &x.CreatedByPersonID, &x.CreatedByName, &created)
 	x.DueAt = nullableTimePtr(due)
 	x.OccurredAt = nullableTimePtr(occurred)
 	x.PayableLineID = payable
@@ -65,7 +66,13 @@ func scanFinanceLine(row pgx.Row) (financeLineDTO, error) {
 	return x, err
 }
 
-const financeLineColumns = "id,event_id,entry_type,direction,amount_cents,currency,label,reason,due_at,occurred_at,payable_line_id,corrects_line_id,created_by_person_id,created_at"
+var financeLineColumns = "id,event_id,entry_type,direction,amount_cents,currency,label,reason,due_at,occurred_at,payable_line_id,corrects_line_id,created_by_person_id," + personNameSQL("created_by_person_id") + ",created_at"
+
+// personNameSQL gives the name that the person in column chose to show, or null. It never
+// falls back to their email address, which only coordinators may see.
+func personNameSQL(column string) string {
+	return "(select nullif(btrim(p.display_name), '') from people p where p.id = " + column + ")"
+}
 
 func validFinanceUUID(value string) bool {
 	var id pgtype.UUID

@@ -89,6 +89,12 @@ func TestDoorLinksRolesScopeWindowPrivacyAndAttribution(t *testing.T) {
 			t.Fatalf("enumeration or email lookup: %s", rec.Body.String())
 		}
 	}
+	show := assertLinkStatus(t, fx.app, eventID, token, "show", nil, 200)
+	if got := strings.TrimSpace(show.Body.String()); got != `{"title":"Link Night","startsAt":"2026-07-01T20:00:00Z","timeZone":null,"locationDisplay":"Warehouse District"}` {
+		t.Fatalf("show = %s", got)
+	}
+	assertLinkStatus(t, fx.app, draft, token, "show", nil, 403)
+	assertLinkStatus(t, fx.app, eventID, "wrong-token-long-enough-to-pass-length-test", "show", nil, 403)
 	search := assertLinkStatus(t, fx.app, eventID, token, "tickets?query=Guest", nil, 200)
 	if !strings.Contains(search.Body.String(), ticketID) {
 		t.Fatalf("name search found no guest: %s", search.Body.String())
