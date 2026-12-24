@@ -170,6 +170,20 @@ The audit log records `event.moved`.
 An organizer can still edit the start of a published show that has no tickets. That is a
 correction, so it is not recorded as a move.
 
+### Shifts when a draft gets another date
+
+Owners and organizers edit the date of a draft, or [use a date from an availability
+poll](availability-polls.md). `PATCH /api/events/{eventID}` takes `moveShifts` for this
+(#308). When the start changes, open and assigned shifts and tasks move by as much as the
+start, and completed and cancelled ones keep their times. The people on them get
+[the email about a new time](participant-portal.md#emails-about-a-place). The same goes for a
+correction of a published show without tickets. A request that does not change the start
+moves nothing and emails nobody.
+
+The event page and the phone app offer this once the start differs from the saved one,
+switched on. The phone has no field for the end of a show, so the end of a draft moves with
+its start there. The audit entry `event.updated` has the number of shifts that moved.
+
 When there is no new date yet, [postpone the show](#postponing-the-show).
 
 ### Emailing people about the new time
@@ -270,7 +284,7 @@ as described below.
 
 | Requested change | Public listing | Operator plan and admission | Provider tickets and money | Crew/participant notices | Private archive |
 | --- | --- | --- | --- | --- | --- |
-| Correct an unpublished draft | Remains unpublished | Edit allowed fields; no implied launch | Preserve provider/payment state | No automatic notice | No mutation |
+| Correct an unpublished draft | Remains unpublished | Edit allowed fields; no implied launch | Preserve provider/payment state | Only to people on a shift that moves along | No mutation |
 | Reschedule a listing only | Explicit new instant/zone; `rescheduled` | Unchanged; explain this is listing-only | Unchanged | None implied | No mutation |
 | Cancel a listing only | `cancelled`; preserve stable identity and history | Unchanged; other listings unaffected | Unchanged | None implied | No mutation |
 | Coordinated reschedule | Preview each affected listing and target time | New revision; explicitly remap affected shifts/reminders; keep tickets identifiable | Reconfirm applicability per provider; never assume free transfer or refund | Separate operational notices with per-audience outcomes | Append correction provenance; retain earlier snapshot |
@@ -513,6 +527,7 @@ or assume a timeout means failure.
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
+| Shifts of a draft | `TestShiftsMoveWithTheDateOfADraft` | Open shifts follow the new start only when asked; completed and cancelled ones stay; each holder gets one email; a poll date works the same |
 | The show's time zone | `TestEveryoneIsToldWhereAShowHappens`; `TestHelpersAreToldWhereAShiftHappens`; `TestOnlyAnOwnerChangesTheZoneOfAPublishedShow` | Pages, emails and reminders get the zone; the first zone does not move the show; later only a move changes it |
 | Postponing the show | `TestPostponingAShowKeepsItsTicketsForTheNewDate`; `TestOnlyAPublishedShowCanBePostponed`; `TestPostponingAShowEndsOpenCheckouts` | Sales, admission and open checkouts end; tickets and payments stay; the show returns to its date or gets a new one |
 | Emails about a postponement and the date after it | `TestOwnerEmailsPeopleAboutAPostponementAndTheDateAfterIt` | Each person gets one email per postponement and one about the new date, also when that is the old date |

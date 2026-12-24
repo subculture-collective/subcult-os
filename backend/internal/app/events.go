@@ -114,6 +114,8 @@ type updateEventRequest struct {
 	TicketPriceCents  *int    `json:"ticketPriceCents"`
 	TicketCurrency    *string `json:"ticketCurrency"`
 	RefundNote        *string `json:"refundNote"`
+	// MoveShifts moves the open shifts by as much as the start moves.
+	MoveShifts bool `json:"moveShifts"`
 }
 
 func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
@@ -394,6 +396,13 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	before := event.eventRow
+	var moving []staffingState
+	if req.MoveShifts {
+		if moving, err = event.lockMovingStaffing(r.Context()); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load shifts")
+			return
+		}
+	}
 	changed, err := event.edit(r.Context(), func(next *eventRow) error {
 		if err := applyEventUpdate(next, req); err != nil {
 			return err
@@ -432,6 +441,19 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 	}
 
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
+	shiftsMoved := int64(0)
+	if by := event.StartsAt.Sub(before.StartsAt); req.MoveShifts && by != 0 {
+		if shiftsMoved, err = event.moveStaffing(r.Context(), by); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not move shifts")
+			return
+		}
+		for _, item := range moving {
+			if err := a.emailStaffingChange(txCtx, tx, item, actorID); err != nil {
+				writeError(w, http.StatusInternalServerError, "could not enqueue notification")
+				return
+			}
+		}
+	}
 	if err := a.audit(txCtx, actorID, "event.updated", "event", event.ID, map[string]any{
 		"workspaceId":       event.WorkspaceID,
 		"title":             event.Title,
@@ -447,6 +469,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		"ticketPriceCents":  event.TicketPriceCents,
 		"ticketCurrency":    event.TicketCurrency,
 		"refundNote":        event.RefundNote,
+		"shiftsMoved":       shiftsMoved,
 	}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return

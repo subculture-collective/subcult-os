@@ -17,6 +17,8 @@ export type FormState = {
 	startsAtSource?: string;
 	endsAt?: string;
 	endsAtSource?: string;
+	/** Whether the open shifts go along when the start of a saved event moves. */
+	moveShifts: boolean;
 	/** Where the start and end are typed. Empty for an event without a zone, which uses the viewer's. */
 	timeZone: string;
 	publicDescription: string;
@@ -66,6 +68,7 @@ export function emptyForm(): FormState {
 	return {
 		title: '',
 		startsAt: '',
+		moveShifts: true,
 		// A browser can also have a zone that names no place, such as Etc/Unknown.
 		timeZone: timeZones().includes(here) ? here : '',
 		publicDescription: '',
@@ -83,6 +86,7 @@ export function formFromEvent(event: EventDTO): FormState {
 		startsAt: toInputValue(event.startsAt, event.timeZone),
 		startsAtSource: event.startsAt,
 		...(event.endsAt !== undefined ? { endsAt: event.endsAt ? toInputValue(event.endsAt, event.timeZone) : '', endsAtSource: event.endsAt ?? undefined } : {}),
+		moveShifts: true,
 		timeZone: event.timeZone ?? '',
 		publicDescription: event.publicDescription,
 		locationDisplay: event.locationDisplay,
@@ -251,15 +255,30 @@ export function settlementAdjustmentsLockedCopy() {
 	return 'Adjustments are locked after settlement finalization.';
 }
 
+/**
+ * Keeps the exact server instant when the minute control is unchanged. This
+ * also retains which offset was selected during a repeated local hour.
+ */
+function readTime(typed: string, source: string | undefined, timeZone: string) {
+	return source && typed && typed === toInputValue(source, timeZone) ? source : fromInputValue(typed, timeZone);
+}
+
+/** Says whether saving the form gives a saved event another start. */
+export function movesStart(form: FormState) {
+	if (!form.startsAtSource) return false;
+	try {
+		return Date.parse(readTime(form.startsAt, form.startsAtSource, form.timeZone)) !== Date.parse(form.startsAtSource);
+	} catch {
+		return false;
+	}
+}
+
 export function buildPayload(form: FormState) {
-	// Keep the exact server instant when the minute control is unchanged. This
-	// also retains which offset was selected during a repeated local hour.
-	const read = (typed: string, source?: string) =>
-		source && typed && typed === toInputValue(source, form.timeZone) ? source : fromInputValue(typed, form.timeZone);
 	return {
 		title: form.title.trim(),
-		startsAt: read(form.startsAt, form.startsAtSource),
-		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? read(form.endsAt, form.endsAtSource) : '' } : {}),
+		startsAt: readTime(form.startsAt, form.startsAtSource, form.timeZone),
+		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? readTime(form.endsAt, form.endsAtSource, form.timeZone) : '' } : {}),
+		...(movesStart(form) ? { moveShifts: form.moveShifts } : {}),
 		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),
 		locationDisplay: form.locationDisplay.trim(),

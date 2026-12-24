@@ -226,12 +226,15 @@ or "Member" when they have none; their email is never included.
 
 ### Emails about a place
 
-People are emailed when an owner changes a shift or task that they are on:
+People are emailed when a shift or task that they are on changes:
 
 - `staffing.assignment` to a person who gets a place, also when a cancelled
   item that still has them as its single assignee is opened again.
 - `staffing.moved` to everybody who keeps a place while the start or the end
-  changes, with the new time and the old one.
+  changes, with the new time and the old one. That includes shifts that move
+  [with the date of a draft](event-lifecycle-changes.md#shifts-when-a-draft-gets-another-date).
+  When a published show moves, an owner sends its crew
+  [another email](event-lifecycle-changes.md#emailing-people-about-the-new-time).
 - `staffing.unassigned` to a person whom an owner removes, or whose place goes
   to somebody else.
 - `staffing.cancelled` to everybody on an item that is cancelled.

@@ -12,6 +12,7 @@ import {
 	emptyForm,
 	chooseTimeZone,
 	formFromEvent,
+	movesStart,
 	formsMatch,
 	getWorkspaceId,
 	isNewEvent,
@@ -28,6 +29,7 @@ import { canDownloadSettlementExport } from '../modules/eventEditor/settlementEx
 import { ActionNotice } from '../ui/ActionNotice';
 import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPanel';
 import { CloseEventButton } from '../components/CloseEventButton';
+import { MoveShiftsField } from '../components/MoveShiftsField';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { TimeZoneField } from '../components/TimeZoneField';
 import { formatShowTime, showPhase } from '../modules/showTime/showTime';
@@ -264,11 +266,11 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     setMessage('Saved');
   }
 
-  async function handleChoosePollOption(option: PollOption) {
+  async function handleChoosePollOption(option: PollOption, moveShifts: boolean) {
     if (dirty || saving || actioning || !event || !isDraftEvent(event.status)) throw new Error('Save event changes before choosing a poll option. An owner can move a published show to another time.');
     setActioning(true); setError(null); setMessage(null);
     try {
-      const updated = await patchJSON<EventDTO>(`/api/events/${event.id}`, { pollOptionId: option.id });
+      const updated = await patchJSON<EventDTO>(`/api/events/${event.id}`, { pollOptionId: option.id, moveShifts });
       const updatedForm = formFromEvent(updated);
       setEvent(updated); setForm(updatedForm); setInitialForm(updatedForm); setMessage('Poll option applied. Event times saved and poll closed.');
     } finally { setActioning(false); }
@@ -527,6 +529,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     disabled={closed || startLocked}
                   />
                 </label>
+                {movesStart(form) ? <MoveShiftsField checked={form.moveShifts} disabled={closed} onChange={(moveShifts) => setForm((current) => ({ ...current, moveShifts }))} /> : null}
                 {startLocked ? <p className="text-sm leading-6 text-fg-secondary">{postponed ? 'The show is postponed. An owner can set its new date on this page.' : 'Guests have tickets for this time. An owner can move the show to another time on this page.'}</p> : null}
 
                 <label className="block space-y-2 text-sm">

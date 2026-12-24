@@ -3,6 +3,7 @@ import type { FormEvent } from 'react';
 import { api, deleteJSON, postJSON } from '../api';
 import type { AvailabilityPoll, PollOption } from '../modules/availabilityPolls/model';
 import { pollInstantFromInput, pollOptionLabel } from '../modules/availabilityPolls/model';
+import { MoveShiftsField } from './MoveShiftsField';
 
 export function PollOptionTime({ option }: { option: PollOption }) {
   const label = pollOptionLabel(option);
@@ -17,11 +18,12 @@ export function PollResults({ poll, privateNotes = false }: { poll: Availability
   </div>;
 }
 
-export function AvailabilityPollsPanel({ eventId, draft, disabled, onChoose }: { eventId: string; draft: boolean; disabled: boolean; onChoose: (option: PollOption) => Promise<void> }) {
+export function AvailabilityPollsPanel({ eventId, draft, disabled, onChoose }: { eventId: string; draft: boolean; disabled: boolean; onChoose: (option: PollOption, moveShifts: boolean) => Promise<void> }) {
   const [polls, setPolls] = useState<AvailabilityPoll[]>([]);
   const [prompt, setPrompt] = useState('');
   const [options, setOptions] = useState([{ start: '', end: '' }, { start: '', end: '' }]);
   const [showNames, setShowNames] = useState(false);
+  const [moveShifts, setMoveShifts] = useState(true);
   const [closesAt, setClosesAt] = useState('');
   const [shareUrl, setShareUrl] = useState('');
   const [busy, setBusy] = useState(false);
@@ -46,13 +48,14 @@ export function AvailabilityPollsPanel({ eventId, draft, disabled, onChoose }: {
   async function choose(option: PollOption) {
     if (disabled || busy || !draft) return;
     setBusy(true); setError(null);
-    try { await onChoose(option); await refresh(); } catch (err) { setError(err instanceof Error ? err.message : 'Unable to choose option'); } finally { setBusy(false); }
+    try { await onChoose(option, moveShifts); await refresh(); } catch (err) { setError(err instanceof Error ? err.message : 'Unable to choose option'); } finally { setBusy(false); }
   }
   return <section id="availability-polls" className="space-y-4 border border-stroke-subtle bg-surface-panel p-6">
     <h2 className="text-2xl font-bold">Availability polls</h2><p className="text-sm text-fg-secondary">Ask crew and performers which date or call time works. Share the poll privately; the link grants access to its answers.</p>
     {error ? <p role="alert" className="text-status-danger">{error}</p> : null}
     {!draft ? <p>Polls are read-only after publication. An owner can move the show to another time on this page.</p> : null}
     {disabled && draft ? <p className="text-status-warning">Save event changes before choosing a poll option.</p> : null}
+    {draft && polls.length > 0 ? <div className="space-y-2"><p className="text-sm text-fg-secondary">Using an option gives the show its times.</p><MoveShiftsField checked={moveShifts} disabled={disabled || busy} onChange={setMoveShifts} /></div> : null}
     {polls.map((poll) => <article key={poll.id} className="space-y-3 border border-stroke-subtle p-4"><h3 className="text-xl font-bold break-words">{poll.prompt}</h3><p>{poll.status === 'closed' ? 'Closed' : 'Open'} · {poll.showNames ? 'Respondent names shared' : 'Respondent names hidden'}</p>{poll.closesAt ? <p>Closes {new Date(poll.closesAt).toLocaleString()}</p> : null}<PollResults poll={poll} privateNotes />
       {draft ? <div className="flex flex-wrap gap-2">{poll.options.map((option, index) => <button className="btn-secondary px-3 py-2" key={option.id} disabled={disabled || busy} onClick={() => void choose(option)}>Use option {index + 1}</button>)}{poll.status === 'open' ? <button className="btn-secondary px-3 py-2" disabled={busy} onClick={() => void act(poll, false)}>Close poll</button> : null}<button className="btn-danger px-3 py-2" disabled={busy} onClick={() => void act(poll, true)}>Delete poll</button></div> : null}
     </article>)}
