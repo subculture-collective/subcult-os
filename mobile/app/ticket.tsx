@@ -10,10 +10,11 @@ import QRCode from 'react-native-qrcode-svg';
 import { captureRef } from 'react-native-view-shot';
 
 import { formatShowTime } from '@/modules/showTime/showTime';
+import { ApiError } from '@/api/client';
 import { getTicket } from '@/api/tickets';
 import type { TicketDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
-import { saveTicketToWallet } from '@/tickets/walletStore';
+import { findSavedTicket, saveTicketToWallet, type SavedTicket } from '@/tickets/walletStore';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
@@ -22,6 +23,7 @@ import {
   ticketJourneyTicketBadge,
   ticketJourneyTone,
   ticketLookupInput,
+  ticketOfflineNote,
 } from '@/modules/tickets/ticketJourney';
 
 export default function TicketScreen() {
@@ -31,65 +33,51 @@ export default function TicketScreen() {
   const params = useLocalSearchParams<{ code?: string; checkout?: string }>();
   const code = typeof params.code === 'string' ? ticketLookupInput(params.code) : '';
   const checkoutState = typeof params.checkout === 'string' ? params.checkout : '';
-  const [ticket, setTicket] = useState<TicketDTO | null>(null);
+  const [loaded, setLoaded] = useState<TicketDTO | null>(null);
+  const [saved, setSaved] = useState<SavedTicket | null>(null);
+  const [attempt, setAttempt] = useState(0);
   const [loading, setLoading] = useState(Boolean(code));
-  const [error, setError] = useState<string | null>(code ? null : 'Enter a ticket code from the Tickets tab.');
+  const [offline, setOffline] = useState(false);
+  const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
   const [savingImage, setSavingImage] = useState(false);
   const passRef = useRef<View>(null);
-
-  async function loadTicket() {
-    if (!code) {
-      setTicket(null);
-      setError('Enter a ticket code from the Tickets tab.');
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setError(null);
-
-    try {
-      const loaded = await getTicket(code);
-      setTicket(loaded);
-      await saveTicketToWallet(loaded);
-    } catch (caught) {
-      setTicket(null);
-      setError(caught instanceof Error ? caught.message : 'Unable to load ticket');
-    } finally {
-      setLoading(false);
-    }
-  }
+  // The copy on this phone fills in while the server has not answered, or cannot be reached.
+  const ticket = [loaded, saved].find((candidate) => candidate?.code === code) ?? null;
 
   useEffect(() => {
     let cancelled = false;
 
     async function load() {
+      setError(null);
+      setOffline(false);
       if (!code) {
-        setTicket(null);
         setError('Enter a ticket code from the Tickets tab.');
         setLoading(false);
         return;
       }
 
       setLoading(true);
-      setError(null);
+      const copy = await findSavedTicket(code);
+      if (cancelled) return;
+      setSaved(copy);
 
       try {
-        const loaded = await getTicket(code);
-        if (!cancelled) {
-          setTicket(loaded);
-          await saveTicketToWallet(loaded);
-        }
+        const answer = await getTicket(code);
+        if (cancelled) return;
+        setLoaded(answer);
+        await saveTicketToWallet(answer);
       } catch (caught) {
-        if (!cancelled) {
-          setTicket(null);
-          setError(caught instanceof Error ? caught.message : 'Unable to load ticket');
+        if (cancelled) return;
+        if (caught instanceof ApiError && caught.status === 404) {
+          setLoaded(null);
+          setSaved(null);
+          setError('No ticket has this code.');
+        } else {
+          setOffline(true);
         }
       } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
+        if (!cancelled) setLoading(false);
       }
     }
 
@@ -98,7 +86,7 @@ export default function TicketScreen() {
     return () => {
       cancelled = true;
     };
-  }, [code]);
+  }, [code, attempt]);
 
   async function shareTicket() {
     if (!ticket?.ticketUrl) return;
@@ -179,7 +167,8 @@ export default function TicketScreen() {
       </View>
 
       <ScrollView contentContainerStyle={styles.content}>
-        {loading ? <Text style={styles.stateText}>Loading ticket…</Text> : null}
+        {loading ? <Text style={styles.stateText}>{ticket ? 'Checking for changes…' : 'Loading ticket…'}</Text> : null}
+        {offline ? <Text accessibilityLiveRegion="polite" style={ticket ? styles.stateText : styles.errorText}>{ticketOfflineNote(ticket !== null, saved?.savedAt)}</Text> : null}
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
         {notice ? <Text style={styles.successText}>{notice}</Text> : null}
         {checkoutState === 'success' ? <Text style={styles.successText}>Checkout complete. If payment still shows pending, refresh in a moment while Stripe confirms.</Text> : null}
@@ -218,10 +207,10 @@ export default function TicketScreen() {
         <View style={styles.notesCard}>
           <Text style={styles.notesTitle}>Arrival notes</Text>
           <Text style={styles.notesText}>{ticket ? ticketJourneyArrivalNotes(ticket) : 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.'}</Text>
-          {ticket?.refundPolicy ? <Text style={styles.notesText}>Refunds: {ticket.refundPolicy}</Text> : null}
-          {ticket ? (
+          {loaded?.code === code && loaded.refundPolicy ? <Text style={styles.notesText}>Refunds: {loaded.refundPolicy}</Text> : null}
+          {code ? (
             <View style={styles.ticketActions}>
-              <PrimaryButton onPress={() => void loadTicket()} style={styles.refreshButton} label="Refresh ticket" />
+              <PrimaryButton busy={loading} onPress={() => setAttempt(attempt + 1)} style={styles.refreshButton} label={ticket ? 'Refresh ticket' : 'Try again'} />
             </View>
           ) : null}
         </View>

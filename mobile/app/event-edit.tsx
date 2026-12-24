@@ -58,7 +58,8 @@ export default function EventEditScreen() {
 	useEffect(() => {
 		let cancelled = false;
 		async function load() {
-			if (!eventID) return;
+			// A draft that was just saved here is already on the screen.
+			if (!eventID || event?.id === eventID) return;
 			setLoading(true);
 			setError(null);
 			try {
@@ -91,16 +92,22 @@ export default function EventEditScreen() {
 		try {
 			const payload = requireEventEditPayload(form);
 			let saved = editing ? await updateEvent(eventID, payload) : await createEvent(targetWorkspaceID, payload);
+			let pictureProblem: string | null = null;
 			if (selectedImage) {
-				saved = await uploadEventImage(saved.id, selectedImage);
-				setSelectedImage(null);
+				try {
+					saved = await uploadEventImage(saved.id, selectedImage);
+					setSelectedImage(null);
+				} catch (caught) {
+					pictureProblem = caught instanceof Error ? caught.message : 'unknown error';
+				}
 			}
 			setEvent(saved);
-			setForm(createEventEditFormFromEvent(saved));
+			setForm({ ...createEventEditFormFromEvent(saved), ...(pictureProblem ? { imageUrl: form.imageUrl } : {}) });
 			await storeSelectedEventID(saved.id);
-			setNotice(editing ? 'Event updated.' : 'Draft event created.');
+			if (pictureProblem) setError(`The event is saved, but its picture is not: ${pictureProblem}. Save again to try once more, or remove the picture.`);
+			else setNotice(editing ? 'Event updated.' : 'Draft event created.');
 			if (!editing) router.replace({ pathname: '/event-edit', params: { eventId: saved.id, workspaceId: saved.workspaceId } });
-			return saved;
+			return pictureProblem ? null : saved;
 		} catch (caught) {
 			setError(caught instanceof Error ? caught.message : 'Unable to save event');
 			return null;
@@ -187,7 +194,7 @@ export default function EventEditScreen() {
 					<Field label="Location" value={form.locationDisplay} onChangeText={(value) => updateField('locationDisplay', value)} placeholder="Pilsen, Chicago" />
 					<View style={styles.imagePickerBlock}>
 						{form.imageUrl ? <Image source={{ uri: form.imageUrl }} style={styles.imagePreview} resizeMode="cover" /> : <View style={styles.imagePlaceholder}><Text style={styles.imagePlaceholderText}>No hero image</Text></View>}
-						<PrimaryButton onPress={() => void chooseImage()} style={styles.imageButton} label={form.imageUrl ? 'Choose different image' : 'Choose image'} />
+						{!event || event.canUploadImage ? <PrimaryButton onPress={() => void chooseImage()} style={styles.imageButton} label={form.imageUrl ? 'Choose different image' : 'Choose image'} /> : null}
 						{form.imageUrl ? <PrimaryButton variant="secondary" onPress={() => { setSelectedImage(null); updateField('imageUrl', ''); }} style={styles.imageButton} label="Remove image" /> : null}
 					</View>
 					<Field label="Description" value={form.publicDescription} onChangeText={(value) => updateField('publicDescription', value)} placeholder="What should attendees know?" multiline />
