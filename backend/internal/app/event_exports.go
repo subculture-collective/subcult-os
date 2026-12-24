@@ -34,6 +34,7 @@ type eventSettlementExportSnapshot struct {
 	FinanceSnapshotAt     time.Time
 	FinalizedAt           sql.NullTime
 	FinalizedByPersonID   sql.NullString
+	FinalizedByName       *string
 	Adjustments           []eventSettlementAdjustmentRow
 	FinanceLines          []eventFinanceExportRow
 }
@@ -126,7 +127,7 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 		select r.id, s.id, e.id, e.title, e.starts_at, s.currency,
 		       s.gross_paid_revenue_cents, s.paid_ticket_count, s.pending_ticket_count,
 		       s.cancelled_ticket_count, s.free_ticket_count, s.reserved_count,
-		       s.status, s.generated_at, s.finalized_at, s.finalized_by_person_id
+		       s.status, s.generated_at, s.finalized_at, s.finalized_by_person_id, `+personNameSQL("s.finalized_by_person_id")+`
 		from events e
 		join event_reports r on r.event_id = e.id
 		join event_settlements s on s.event_id = e.id
@@ -136,14 +137,14 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 		&snapshot.StartsAt, &snapshot.Currency, &snapshot.GrossPaidRevenueCents,
 		&snapshot.PaidTicketCount, &snapshot.PendingTicketCount, &snapshot.CancelledTicketCount,
 		&snapshot.FreeTicketCount, &snapshot.ReservedCount, &snapshot.Status, &snapshot.GeneratedAt,
-		&snapshot.FinalizedAt, &snapshot.FinalizedByPersonID,
+		&snapshot.FinalizedAt, &snapshot.FinalizedByPersonID, &snapshot.FinalizedByName,
 	)
 	if err != nil {
 		return eventSettlementExportSnapshot{}, err
 	}
 
 	rows, err := tx.Query(ctx, `
-		select id, settlement_id, amount_cents, label, reason, created_by_person_id, created_at
+		select id, settlement_id, amount_cents, label, reason, created_by_person_id, `+personNameSQL("created_by_person_id")+`, created_at
 		from event_settlement_adjustments
 		where settlement_id = $1
 		order by created_at asc, id asc
@@ -154,7 +155,7 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 	for rows.Next() {
 		var adjustment eventSettlementAdjustmentRow
 		if err := rows.Scan(&adjustment.ID, &adjustment.SettlementID, &adjustment.AmountCents,
-			&adjustment.Label, &adjustment.Reason, &adjustment.CreatedByPersonID, &adjustment.CreatedAt); err != nil {
+			&adjustment.Label, &adjustment.Reason, &adjustment.CreatedByPersonID, &adjustment.CreatedByName, &adjustment.CreatedAt); err != nil {
 			return eventSettlementExportSnapshot{}, err
 		}
 		snapshot.Adjustments = append(snapshot.Adjustments, adjustment)
@@ -179,7 +180,7 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 		var due, occurred *time.Time
 		var payable, corrects *string
 		var created time.Time
-		if err := financeRows.Scan(&line.ID, &line.EventID, &line.EntryType, &line.Direction, &line.AmountCents, &line.Currency, &line.Label, &line.Reason, &due, &occurred, &payable, &corrects, &line.CreatedByPersonID, &created, &line.IsCurrent); err != nil {
+		if err := financeRows.Scan(&line.ID, &line.EventID, &line.EntryType, &line.Direction, &line.AmountCents, &line.Currency, &line.Label, &line.Reason, &due, &occurred, &payable, &corrects, &line.CreatedByPersonID, &line.CreatedByName, &created, &line.IsCurrent); err != nil {
 			financeRows.Close()
 			return eventSettlementExportSnapshot{}, err
 		}

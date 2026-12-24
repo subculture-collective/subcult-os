@@ -37,6 +37,10 @@ func TestIdentityVerificationAndProtectedLookup(t *testing.T) {
 		"email": email, "password": "secret1234",
 	}, nil, http.StatusForbidden)
 
+	var body string
+	if err := app.db.QueryRow(t.Context(), `select body from email_outbox where related_type = 'identity_verification'`).Scan(&body); err != nil || !strings.Contains(body, "works once, within 30 minutes") {
+		t.Fatalf("verification email = %q, %v", body, err)
+	}
 	token := latestIdentityToken(t, app, "identity_verification")
 	verified := authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token}, nil, http.StatusOK)
 	if verified.AccessToken == "" || verified.RefreshToken == "" || verified.AccessCookie == nil {
@@ -398,11 +402,9 @@ func latestIdentityTokenForRecipient(t *testing.T, app *App, relatedType, email 
 	`, relatedType, normalizeEmail(email)).Scan(&body); err != nil {
 		t.Fatal(err)
 	}
-	fields := strings.Fields(body)
-	if len(fields) == 0 {
-		t.Fatal("identity email body has no URL")
-	}
-	parsed, err := url.Parse(fields[len(fields)-1])
+	_, link, _ := strings.Cut(body, "\n\n")
+	link, _, _ = strings.Cut(link, "\n")
+	parsed, err := url.Parse(link)
 	if err != nil {
 		t.Fatal(err)
 	}

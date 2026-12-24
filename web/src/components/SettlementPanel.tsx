@@ -10,6 +10,7 @@ import {
   settlementAdjustmentPayload,
   settlementAdjustmentsEmptyCopy,
   settlementAdjustmentsLockedCopy,
+  formatDateTime,
   settlementLockedCopy,
   settlementStatusLabel,
 } from '../modules/eventEditor/eventEditorModel';
@@ -113,7 +114,7 @@ export function SettlementPanel({ eventId, canManage, cancelled, notices, onDeni
         {settlement.status === 'finalized' ? (
           <div className="mt-4 rounded-2xl border border-status-success/20 bg-status-surface-success p-4 text-sm text-status-success">
             <p className="font-medium">Settlement locked</p>
-            <p className="mt-2 leading-6">{settlementLockedCopy(settlement.finalizedAt, settlement.finalizedByPersonId)}</p>
+            <p className="mt-2 leading-6">{settlementLockedCopy(settlement.finalizedAt, settlement.finalizedByName)}</p>
           </div>
         ) : null}
 
@@ -142,6 +143,7 @@ export function SettlementPanel({ eventId, canManage, cancelled, notices, onDeni
                     <div>
                       <p className="text-sm font-semibold text-fg-primary">{adjustment.label}</p>
                       <p className="mt-1 text-sm leading-6 text-fg-secondary">{adjustment.reason}</p>
+                      <p className="mt-1 text-xs text-fg-muted">Added by {adjustment.createdByName ?? 'someone without a name'} on {formatDateTime(adjustment.createdAt)}</p>
                     </div>
                     <p className="text-sm font-semibold text-fg-primary">{formatSignedMoney(adjustment.amountCents, settlement.currency)}</p>
                   </div>

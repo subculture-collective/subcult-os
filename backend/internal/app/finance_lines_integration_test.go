@@ -18,6 +18,21 @@ func TestEventFinanceLinesAppendOnlyCorrectionsAndStablePayableRoot(t *testing.T
 	}
 	first := postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/finance-lines", base("00000000-0000-4000-8000-000000000001"), http.StatusOK)
 	firstID := mustString(t, first.JSON, "id")
+	// Finance members do not see email addresses, so a person without a name has none here.
+	recordedBy := func() any {
+		t.Helper()
+		lines := getJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/finance-lines", http.StatusOK).JSON.([]any)
+		return mustObject(t, lines[0])["createdByName"]
+	}
+	if name := recordedBy(); name != "Owner" || mustObject(t, first.JSON)["createdByName"] != "Owner" {
+		t.Fatalf("recorded by %v", name)
+	}
+	if _, err := fx.app.db.Exec(t.Context(), `update people set display_name = ' ' where display_name = 'Owner'`); err != nil {
+		t.Fatal(err)
+	}
+	if name := recordedBy(); name != nil {
+		t.Fatalf("recorded by %v without a name", name)
+	}
 
 	zeroOriginal := base("00000000-0000-4000-8000-000000000002")
 	zeroOriginal["amountCents"] = 0

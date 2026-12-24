@@ -318,6 +318,13 @@ export interface DoorLinkDTO {
   checkedInCount: number;
 }
 
+export interface DoorShowDTO {
+  title: string;
+  startsAt: string;
+  timeZone: string | null;
+  locationDisplay: string;
+}
+
 export interface DoorTicketDTO {
   id: string;
   code: string;
@@ -437,6 +444,7 @@ export interface EventFinanceLineDTO {
   payableLineId?: string;
   correctsLineId?: string;
   createdByPersonId: string;
+  createdByName: string | null;
   createdAt: string;
 }
 
@@ -531,6 +539,7 @@ export interface EventSettlementAdjustmentDTO {
   label: string;
   reason: string;
   createdByPersonId: string;
+  createdByName: string | null;
   createdAt: string;
 }
 
@@ -550,6 +559,7 @@ export interface EventSettlementDTO {
   generatedAt: string;
   finalizedAt?: string;
   finalizedByPersonId?: string;
+  finalizedByName: string | null;
   adjustments: EventSettlementAdjustmentDTO[];
 }
 

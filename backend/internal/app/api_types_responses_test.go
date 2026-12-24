@@ -20,6 +20,7 @@ var responseTypes = map[string]string{
 	"GET /api/debug/mobile-auth":                                                                           "MobileAuthDebugDTO",
 	"GET /api/dev/email-outbox":                                                                            "DevEmailOutboxMessageDTO[]",
 	"POST /api/door-links/{eventID}/check-ins":                                                             "DoorTicketDTO",
+	"GET /api/door-links/{eventID}/show":                                                                   "DoorShowDTO",
 	"GET /api/door-links/{eventID}/tickets":                                                                "DoorTicketDTO[]",
 	"GET /api/events/{eventID}":                                                                            "EventDTO",
 	"PATCH /api/events/{eventID}":                                                                          "EventDTO",

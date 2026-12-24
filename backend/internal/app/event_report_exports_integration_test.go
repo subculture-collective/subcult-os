@@ -39,7 +39,10 @@ func TestSettlementReportExportsProvenanceAndUnavailableSettlement(t *testing.T)
 	postJSON(t, fx.fixture.app, fx.fixture.ownerCookie, "/api/events/"+fx.eventID+"/settlement/adjustments", map[string]any{
 		"amountCents": -75, "label": "Cash correction", "reason": "Drawer reconciliation",
 	}, http.StatusOK)
-	postJSON(t, fx.fixture.app, fx.fixture.ownerCookie, "/api/events/"+fx.eventID+"/settlement/finalize", map[string]any{}, http.StatusOK)
+	finalized := mustObject(t, postJSON(t, fx.fixture.app, fx.fixture.ownerCookie, "/api/events/"+fx.eventID+"/settlement/finalize", map[string]any{}, http.StatusOK).JSON)
+	if adjustment := mustObject(t, finalized["adjustments"].([]any)[0]); finalized["finalizedByName"] != "Owner" || adjustment["createdByName"] != "Owner" {
+		t.Fatalf("finalized by %v, adjusted by %v", finalized["finalizedByName"], adjustment["createdByName"])
+	}
 
 	var adjustmentID, actorID string
 	if err := fx.fixture.app.db.QueryRow(t.Context(), `
@@ -52,7 +55,7 @@ func TestSettlementReportExportsProvenanceAndUnavailableSettlement(t *testing.T)
 	}
 
 	markdown := getReportExport(t, fx.fixture.app, fx.fixture.ownerCookie, "/api/events/"+fx.eventID+"/exports/settlement.md", http.StatusOK)
-	for _, want := range []string{"Status: finalized", "Finalized at (UTC):", "Finalized by person ID:", "Correction ID: " + strings.ReplaceAll(adjustmentID, "-", "\\-"), "Created by person ID: " + strings.ReplaceAll(actorID, "-", "\\-"), "Created at (UTC):", "-USD 0.75"} {
+	for _, want := range []string{"Status: finalized", "Finalized at (UTC):", "Finalized by: Owner  \n", "Finalized by person ID:", "  Created by: Owner  \n", "Correction ID: " + strings.ReplaceAll(adjustmentID, "-", "\\-"), "Created by person ID: " + strings.ReplaceAll(actorID, "-", "\\-"), "Created at (UTC):", "-USD 0.75"} {
 		if !strings.Contains(markdown.Body.String(), want) {
 			t.Fatalf("markdown report missing %q: %s", want, markdown.Body.String())
 		}
@@ -62,7 +65,7 @@ func TestSettlementReportExportsProvenanceAndUnavailableSettlement(t *testing.T)
 	}
 
 	printable := getReportExport(t, fx.fixture.app, fx.fixture.ownerCookie, "/api/events/"+fx.eventID+"/exports/settlement-print.html", http.StatusOK)
-	for _, want := range []string{"<main>", "<table>", "<ol>", "Correction ID", "Finalized by person ID"} {
+	for _, want := range []string{"<main>", "<table>", "<ol>", "Correction ID", "<dt>Finalized by</dt><dd>Owner</dd>", "<dt>Created by</dt><dd>Owner</dd>", "Finalized by person ID"} {
 		if !strings.Contains(printable.Body.String(), want) {
 			t.Fatalf("printable report missing %q: %s", want, printable.Body.String())
 		}

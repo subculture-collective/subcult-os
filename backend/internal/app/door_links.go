@@ -44,7 +44,7 @@ func (a *App) withDoorLink(next http.HandlerFunc) http.HandlerFunc {
 		var id string
 		var count int
 		// Rate accounting is shared by all API processes, and invalid/expired links
-		// cannot update it. Search and check-in share a sixty-request minute budget.
+		// cannot update it. Every request with a link counts towards sixty a minute.
 		err := a.db.QueryRow(r.Context(), `update event_door_links l set
     rate_count = case when rate_window <= clock_timestamp() - interval '1 minute' then 1 else least(rate_count + 1, 61) end,
     rate_window = case when rate_window <= clock_timestamp() - interval '1 minute' then clock_timestamp() else rate_window end
@@ -63,6 +63,26 @@ func (a *App) withDoorLink(next http.HandlerFunc) http.HandlerFunc {
 		}
 		next(w, r.WithContext(context.WithValue(r.Context(), doorLinkKey{}, id)))
 	}
+}
+
+// doorShowDTO tells a volunteer which show their link is for.
+type doorShowDTO struct {
+	Title           string  `json:"title"`
+	StartsAt        string  `json:"startsAt"`
+	TimeZone        *string `json:"timeZone"`
+	LocationDisplay string  `json:"locationDisplay"`
+}
+
+func (a *App) handleDoorLinkShow(w http.ResponseWriter, r *http.Request) {
+	event, err := a.loadEventDetails(r.Context(), r.PathValue("eventID"))
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load event")
+		return
+	}
+	writeJSON(w, http.StatusOK, doorShowDTO{
+		Title: event.Title, StartsAt: event.StartsAt.UTC().Format(time.RFC3339Nano),
+		TimeZone: nullableString(event.TimeZone), LocationDisplay: event.LocationDisplay,
+	})
 }
 
 // Recheck after the ticket lock; a queued check-in cannot use an authority

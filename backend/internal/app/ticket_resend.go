@@ -89,6 +89,8 @@ func (a *App) resendTickets(ctx context.Context, event eventRow, email string) e
 			body += "\n\nThis show is cancelled, so nobody gets in with a ticket. The page shows what happened to any money you paid."
 		case event.Status == eventStatusPostponed:
 			body += "\n\nThis show is postponed and has no new date yet. The page shows the new date once there is one."
+		default:
+			body += "\n\n" + strings.TrimSpace(whenAndWhere(event.StartsAt, event.TimeZone, event.LocationDisplay))
 		}
 		_, err = a.enqueueEmailTx(ctx, tx, consentPurposeTransactional, outgoingEmail{
 			Recipient: email, Subject: "Your " + what + " for " + title, RelatedType: "ticket_resend", RelatedID: event.ID,

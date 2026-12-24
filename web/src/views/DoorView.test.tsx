@@ -2,7 +2,7 @@
 import { screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
-import type { DoorTicketDTO } from '../domain';
+import type { DoorShowDTO, DoorTicketDTO } from '../domain';
 import { fakeApi, pageText, renderAt } from '../test/dom';
 import { publishedEvent } from '../test/eventEditorApi';
 import { DoorView } from './DoorView';
@@ -22,6 +22,15 @@ describe('door', () => {
     expect(pageText()).toContain('The Hall');
     expect(pageText()).not.toContain('event-1');
     expect(document.title).toBe('Door: Night Market | Subcult OS');
+  });
+
+  it('names the show to a volunteer with a link', async () => {
+    const show: DoorShowDTO = { title: 'Link Night', startsAt: '2026-06-14T01:00:00Z', timeZone: 'America/Chicago', locationDisplay: 'The Barn' };
+    const server = fakeApi({ 'GET /api/door-links/event-1/show': show });
+    renderAt('/door-link/event-1', <DoorView eventId="event-1" doorToken="token" />);
+    expect(await screen.findByText('Link Night')).toBeTruthy();
+    expect(pageText()).toMatch(/Jun 13, 2026, 8:00.PM CDT · The Barn/);
+    expect(server.sent('GET /api/events/event-1')).toHaveLength(0);
   });
 
   it('finds a guest and checks them in, without contact or payment details', async () => {

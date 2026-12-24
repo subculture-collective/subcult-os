@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, postJSON } from '../api';
 import { doorLinkRequest } from '../modules/tickets/doorLink';
-import type { DoorTicketDTO, EventDTO } from '../domain';
+import type { DoorShowDTO, DoorTicketDTO } from '../domain';
 import { formatShowTime } from '../modules/showTime/showTime';
 import { usePageTitle } from '../pageTitle';
 import {
@@ -54,7 +54,7 @@ const doorCardClasses = {
 };
 
 export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: string }) {
-  const [show, setShow] = useState<EventDTO | null>(null);
+  const [show, setShow] = useState<DoorShowDTO | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<DoorTicketDTO[]>([]);
   const [loading, setLoading] = useState(false);
@@ -65,10 +65,10 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
   usePageTitle(show && `Door: ${show.title}`);
 
   useEffect(() => {
-    // A volunteer's link opens the guest list and nothing else. Without the name the page still works.
-    if (doorToken || !eventId) return;
+    if (!eventId) return;
     let cancelled = false;
-    void api<EventDTO>(`/api/events/${eventId}`).then((loaded) => { if (!cancelled) setShow(loaded); }, () => undefined);
+    // Without the name of the show the page still works.
+    void (doorToken ? doorLinkRequest<DoorShowDTO>(eventId, doorToken, 'show') : api<DoorShowDTO>(`/api/events/${eventId}`)).then((loaded) => { if (!cancelled) setShow(loaded); }, () => undefined);
     return () => { cancelled = true; };
   }, [doorToken, eventId]);
 

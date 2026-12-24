@@ -100,6 +100,7 @@ func TestAuthorityRevokedMemberDeniedEverywhere(t *testing.T) {
 	getJSON(t, fx.app, fx.memberCookie, "/api/workspaces/"+fx.workspaceID, http.StatusForbidden)
 	getJSON(t, fx.app, fx.memberCookie, "/api/events/"+eventID+"/roles", http.StatusForbidden)
 	getJSON(t, fx.app, fx.memberCookie, "/api/workspaces/"+fx.workspaceID+"/contacts", http.StatusForbidden)
+	assertNoWorkspaces(t, fx)
 
 	memberPersonID, _ := memberIdentity(t, fx)
 	if err := fx.app.authorize(t.Context(), memberPersonID, fx.workspaceID, permOperate); !errors.Is(err, ErrMembershipDenied) {
@@ -116,6 +117,15 @@ func TestAuthorityRevokedMemberDeniedEverywhere(t *testing.T) {
 	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/members/"+memberRowID+"/revoke", map[string]any{}, http.StatusConflict)
 }
 
+// The account page must not offer a workspace that then refuses the person.
+func assertNoWorkspaces(t *testing.T, fx lifecycleFixture) {
+	t.Helper()
+	me := mustObject(t, getJSON(t, fx.app, fx.memberCookie, "/api/me", http.StatusOK).JSON)
+	if workspaces, ok := me["workspaces"].([]any); !ok || len(workspaces) != 0 {
+		t.Fatalf("workspaces = %#v", me["workspaces"])
+	}
+}
+
 func TestAuthorityExpiredMembershipDeniedEverywhere(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	memberPersonID, memberRowID := memberIdentity(t, fx)
@@ -124,6 +134,7 @@ func TestAuthorityExpiredMembershipDeniedEverywhere(t *testing.T) {
 	patchJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/members/"+memberRowID, map[string]any{"expiresAt": past}, http.StatusOK)
 
 	getJSON(t, fx.app, fx.memberCookie, "/api/workspaces/"+fx.workspaceID, http.StatusForbidden)
+	assertNoWorkspaces(t, fx)
 
 	if err := fx.app.authorize(t.Context(), memberPersonID, fx.workspaceID, permOperate); !errors.Is(err, ErrMembershipDenied) {
 		t.Fatalf("authorize for expired member = %v, want ErrMembershipDenied", err)

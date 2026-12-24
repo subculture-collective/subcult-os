@@ -67,7 +67,8 @@ it('keeps the form after a failed save, and saves on a second try', async () => 
 });
 
 it('locks the panel once the settlement is finalized', async () => {
-  const { server, panel } = await openPanel({ [finalize]: { ...settlement, status: 'finalized', finalizedAt: '2026-06-14T03:30:00Z', finalizedByPersonId: 'person-1' } });
+  const { server, panel } = await openPanel({ [finalize]: { ...settlement, status: 'finalized', finalizedAt: '2026-06-14T03:30:00Z', finalizedByPersonId: 'person-1', finalizedByName: 'Rae' } });
+  expect(panel.textContent).toContain('Added by Mina on ');
   await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement…' }));
   expect(panel.textContent).toContain('Finalize the settlement with a net total of $27.50 USD? Nobody can add an adjustment after that, and you cannot undo this.');
   await userEvent.click(within(panel).getByRole('button', { name: 'Not yet' }));
@@ -76,6 +77,7 @@ it('locks the panel once the settlement is finalized', async () => {
 
   await confirmFinalize(panel);
   expect(await screen.findByText('Settlement finalized')).toBeTruthy();
+  expect(panel.textContent).toMatch(/Finalized on .+ by Rae\./);
   expect(within(panel).getByText('Settlement locked')).toBeTruthy();
   expect(within(panel).queryByRole('button', { name: 'Add adjustment' })).toBeNull();
 });

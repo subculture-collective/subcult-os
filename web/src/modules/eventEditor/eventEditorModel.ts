@@ -237,8 +237,8 @@ export function settlementStatusLabel(status: 'open' | 'finalized') {
 	return status === 'finalized' ? 'finalized (locked)' : 'open';
 }
 
-export function settlementLockedCopy(finalizedAt: string | null | undefined, finalizedByPersonId: string | null | undefined) {
-	return `Finalized${finalizedAt ? ` on ${formatDateTime(finalizedAt)}` : ''}${finalizedByPersonId ? ` by ${finalizedByPersonId}` : ''}.`;
+export function settlementLockedCopy(finalizedAt: string | null | undefined, finalizedByName: string | null) {
+	return finalizedAt ? `Finalized on ${formatDateTime(finalizedAt)} by ${finalizedByName ?? 'someone without a name'}.` : 'Finalized.';
 }
 
 export function settlementAdjustmentsEmptyCopy() {

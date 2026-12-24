@@ -189,7 +189,8 @@ describe('event editor model helpers', () => {
 	it('keeps settlement and report display copy stable', () => {
 		expect(settlementStatusLabel('open')).toBe('open');
 		expect(settlementStatusLabel('finalized')).toBe('finalized (locked)');
-		expect(settlementLockedCopy('2026-06-18T12:00:00.000Z', 'person-1')).toBe(`Finalized on ${formatDateTime('2026-06-18T12:00:00.000Z')} by person-1.`);
+		expect(settlementLockedCopy('2026-06-18T12:00:00.000Z', 'Rae')).toBe(`Finalized on ${formatDateTime('2026-06-18T12:00:00.000Z')} by Rae.`);
+		expect(settlementLockedCopy('2026-06-18T12:00:00.000Z', null)).toContain('by someone without a name.');
 		expect(settlementLockedCopy(null, null)).toBe('Finalized.');
 		expect(settlementAdjustmentsEmptyCopy()).toBe('No adjustments yet.');
 		expect(settlementAdjustmentsLockedCopy()).toBe('Adjustments are locked after settlement finalization.');

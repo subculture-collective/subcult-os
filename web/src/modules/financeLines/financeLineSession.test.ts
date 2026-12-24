@@ -2,7 +2,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createFinanceLineSession, type FinanceLinePayload } from './financeLineSession';
 
 const payload: FinanceLinePayload = { entryType: 'budget', direction: 'expense', amountCents: 1250, currency: 'usd', label: 'Budget', reason: 'Plan' };
-const receipt = { ...payload, id: 'line-a', eventId: 'event/a', createdByPersonId: 'owner-a', createdAt: '2026-09-30T00:00:00Z' };
+const receipt = { ...payload, id: 'line-a', eventId: 'event/a', createdByPersonId: 'owner-a', createdByName: 'Rae', createdAt: '2026-09-30T00:00:00Z' };
 const response = (value: unknown, status = 200) => new Response(JSON.stringify(value), { status });
 afterEach(() => vi.unstubAllGlobals());
 

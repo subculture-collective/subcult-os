@@ -601,12 +601,15 @@ func (a *App) createIdentityChallenge(ctx context.Context, tx pgx.Tx, personID, 
 	path := "/verify-email?token=" + token
 	subject := "Verify your Subcult account"
 	relatedType := "identity_verification"
+	again := "If it has stopped working, the page it opens can send you a new one."
 	if purpose == identityRecoverPurpose {
 		path = "/recover-password?token=" + token
 		subject = "Recover your Subcult account"
 		relatedType = "identity_recovery"
+		again = "If it has stopped working, ask for a new one on the sign-in page."
 	}
-	body := subject + "\n\n" + strings.TrimRight(a.config.PublicWebURL, "/") + path
+	body := fmt.Sprintf("%s\n\n%s%s\n\nThe link works once, within %d minutes. %s\n\nIf you did not ask for this, you can ignore this email.",
+		subject, strings.TrimRight(a.config.PublicWebURL, "/"), path, int(lifetime.Minutes()), again)
 	txCtx := context.WithValue(ctx, txContextKey{}, tx)
 	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: email, Subject: subject, Body: body, RelatedType: relatedType, RelatedID: challengeID}); err != nil {
 		return fmt.Errorf("enqueue identity email: %w", err)
@@ -842,7 +845,8 @@ func (a *App) loadCurrentUser(ctx context.Context, personID string) (CurrentUser
 		select w.id, w.name, wm.role
 		from workspace_members wm
 		join workspaces w on w.id = wm.workspace_id
-		where wm.person_id = $1 and wm.removed_at is null
+		where wm.person_id = $1 and wm.removed_at is null and wm.revoked_at is null
+		  and (wm.expires_at is null or wm.expires_at > clock_timestamp())
 		order by w.created_at, w.name
 	`, personID)
 	if err != nil {

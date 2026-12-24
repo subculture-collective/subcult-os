@@ -88,7 +88,8 @@ export const settlement: EventSettlementDTO = {
   id: 'settlement-1', eventId: 'event-1', currency: 'usd', grossPaidRevenueCents: 3000, paidTicketCount: 12, pendingTicketCount: 3,
   cancelledTicketCount: 4, freeTicketCount: 5, reservedCount: 24, adjustmentTotalCents: -250, netTotalCents: 2750, status: 'open',
   generatedAt: '2026-06-14T03:00:00Z',
-  adjustments: [{ id: 'adjustment-1', settlementId: 'settlement-1', amountCents: -250, label: 'Cash drawer', reason: 'Counted short at closeout', createdByPersonId: 'person-2', createdAt: '2026-06-14T03:15:00Z' }],
+  finalizedByName: null,
+  adjustments: [{ id: 'adjustment-1', settlementId: 'settlement-1', amountCents: -250, label: 'Cash drawer', reason: 'Counted short at closeout', createdByPersonId: 'person-2', createdByName: 'Mina', createdAt: '2026-06-14T03:15:00Z' }],
 };
 export const archive: EventArchiveDTO = {
   id: 'archive-1', eventId: 'event-1', reportId: 'report-1', settlementId: 'settlement-1', status: 'private', noteCount: 1,

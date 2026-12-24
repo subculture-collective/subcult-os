@@ -2,6 +2,7 @@ package app
 
 import (
 	"context"
+	"database/sql"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -72,6 +73,9 @@ type webhookTicketRow struct {
 	AmountCents             int
 	Currency                string
 	EventTitle              string
+	StartsAt                time.Time
+	TimeZone                sql.NullString
+	Location                string
 	PaymentStatus           string
 	StripeCheckoutSessionID string
 	EventStatus             string
@@ -321,12 +325,12 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	}
 
 	err := tx.QueryRow(ctx, `
-		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status, t.refund_policy
+		select t.id, t.event_id, t.email, t.code, t.amount_cents, t.currency, e.title, e.starts_at, e.time_zone, e.location_display, t.payment_status, coalesce(t.stripe_checkout_session_id, ''), e.status, t.refund_policy
 		from tickets t
 		join events e on e.id = t.event_id
 		where t.id = $1
 		for update
-	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus, &ticket.RefundPolicy)
+	`, ticketID).Scan(&ticket.ID, &ticket.EventID, &ticket.Email, &ticket.Code, &ticket.AmountCents, &ticket.Currency, &ticket.EventTitle, &ticket.StartsAt, &ticket.TimeZone, &ticket.Location, &ticket.PaymentStatus, &ticket.StripeCheckoutSessionID, &ticket.EventStatus, &ticket.RefundPolicy)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return problem("unknown_ticket", "")
@@ -418,7 +422,7 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 	}
 
 	ticketURL := a.publicTicketURL(ticket.Code)
-	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	body := fmt.Sprintf("Your ticket for %s\n\n%sView your ticket: %s", ticket.EventTitle, whenAndWhere(ticket.StartsAt, ticket.TimeZone, ticket.Location), ticketURL)
 	switch ticket.EventStatus {
 	case eventStatusCancelled:
 		body = fmt.Sprintf("%s was cancelled while you were paying. The organizer can see your payment and refund it.\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
