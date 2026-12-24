@@ -87,7 +87,16 @@ func New(config Config, db *pgxpool.Pool) *App {
 }
 
 func (a *App) Handler() http.Handler {
-	return a.requestLogger(a.cors(a.limitBody(a.originGuard(a.operatorSession(a.mux)))))
+	return a.requestLogger(noSniff(a.cors(a.limitBody(a.originGuard(a.operatorSession(a.mux))))))
+}
+
+// noSniff tells browsers to trust the content type of an answer. A server in front of the API
+// can send requests to it directly, past the web server that adds the other headers.
+func noSniff(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }
 
 type operatorPersonKey struct{}

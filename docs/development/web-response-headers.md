@@ -1,8 +1,9 @@
 # Response headers and visitor statistics
 
-The web image sends these headers with every page, file and API answer. They are in
-[`web/nginx.conf`](../../web/nginx.conf), and `scripts/check-web-image.sh` checks them on the built
-image.
+The web image sends these headers with every page and file, and with an API answer that goes through
+it. They are in [`web/nginx.conf`](../../web/nginx.conf), and `scripts/check-web-image.sh` checks them
+on the built image. The API sends `X-Content-Type-Options` itself, because a server in front of both can
+ask it directly. `os.subcult.tv` does that.
 
 | Header | What it does |
 | --- | --- |

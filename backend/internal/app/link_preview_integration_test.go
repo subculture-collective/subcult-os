@@ -23,6 +23,9 @@ func TestSharedLinkSaysWhichShowItIs(t *testing.T) {
 		if kind := rec.Header().Get("Content-Type"); want == http.StatusOK && kind != "text/html; charset=utf-8" {
 			t.Fatalf("content type = %q", kind)
 		}
+		if got := rec.Header().Values("X-Content-Type-Options"); len(got) != 1 || got[0] != "nosniff" {
+			t.Fatalf("X-Content-Type-Options = %q", got)
+		}
 		return rec.Body.String()
 	}
 	has := func(tags string, want ...string) {
