@@ -602,7 +602,8 @@ func TestRefundWaitsWhileTheEventCloses(t *testing.T) {
 		t.Fatal(err)
 	}
 	defer func() { _ = closing.Rollback(context.Background()) }()
-	if _, err := closing.Exec(t.Context(), `update events set status = 'end_of_night' where id = $1`, r.eventID); err != nil {
+	var closingPID int
+	if err := closing.QueryRow(t.Context(), `update events set status = 'end_of_night' where id = $1 returning pg_backend_pid()`, r.eventID).Scan(&closingPID); err != nil {
 		t.Fatal(err)
 	}
 	r.inStripe(1500)
@@ -614,7 +615,8 @@ func TestRefundWaitsWhileTheEventCloses(t *testing.T) {
 			t.Fatalf("the refund did not wait: %v", err)
 		case <-time.After(10 * time.Millisecond):
 		}
-		if err := closing.QueryRow(t.Context(), `select exists (select 1 from pg_stat_activity where datname = current_database() and pg_backend_pid() = any(pg_blocking_pids(pid)))`).Scan(&waiting); err != nil {
+		// Not in the closing transaction, which would keep the first list of connections it got.
+		if err := r.app.db.QueryRow(t.Context(), `select exists (select 1 from pg_stat_activity where datname = current_database() and $1 = any(pg_blocking_pids(pid)))`, closingPID).Scan(&waiting); err != nil {
 			t.Fatal(err)
 		}
 	}
