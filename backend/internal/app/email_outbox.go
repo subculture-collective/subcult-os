@@ -25,6 +25,14 @@ type outgoingEmail struct {
 	WorkspaceID              string
 }
 
+// isMailingSQL is true for an email_outbox row that is one of many alike, which nobody
+// is waiting for. All other mail goes first: a sign-up link, for example, stops working.
+const isMailingSQL = `(purpose = 'announcement' or related_type in ('event_cancellation', 'event_postponement', 'event_move'))`
+
+// waitsForBlockSQL is true for an email_outbox row of an announcement whose workspace is
+// blocked. It waits until the block is lifted, or until it expires.
+var waitsForBlockSQL = `(purpose = 'announcement' and ` + inBlockedWorkspaceSQL("workspace_id") + `)`
+
 // enqueueEmail queues one message and returns its outbox ID. It is the only
 // insert into email_outbox, so it is the one place that decides delivery status,
 // sender, reply-to, provider and expiry. The purpose decides whether the sender

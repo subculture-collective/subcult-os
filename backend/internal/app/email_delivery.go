@@ -114,7 +114,7 @@ func (a *App) processEmailDeliveries(ctx context.Context, send func(context.Cont
 		var attempts int
 		var workspaceID sql.NullString
 		err := a.db.QueryRow(ctx, `with candidate as (
-		 select id from email_outbox where provider=$2 and expires_at>now() and attempts<8 and
+		 select id from email_outbox where provider=$2 and expires_at>now() and attempts<8 and not `+waitsForBlockSQL+` and
 		 not exists(select 1 from email_suppressions s where s.recipient_email=lower(trim(email_outbox.recipient_email))) and
 		 not exists(select 1 from email_provider_events p join email_outbox prior on prior.provider_message_id=p.provider_message_id
 		 where p.processed_at is null and p.event_type in ('email.bounced','email.complained','email.suppressed')
@@ -122,7 +122,7 @@ func (a *App) processEmailDeliveries(ctx context.Context, send func(context.Cont
 		 not exists(select 1 from identity_challenges c where c.id=email_outbox.related_id and c.consumed_at is not null) and
 		 (first_attempt_at is null or first_attempt_at>now()-$1*interval '1 second') and
 		 ((delivery_status='pending' and next_attempt_at<=now()) or (delivery_status='leased' and lease_until<=now()))
-		 order by next_attempt_at,id limit 1 for update skip locked)
+		 order by `+isMailingSQL+`,next_attempt_at,id limit 1 for update skip locked)
 		 update email_outbox e set delivery_status='leased',attempts=e.attempts+1,
 		 first_attempt_at=coalesce(e.first_attempt_at,now()),lease_token=gen_random_uuid(),lease_until=now()+interval '2 minutes'
 		 from candidate where e.id=candidate.id

@@ -1,10 +1,13 @@
 package app
 
 import (
+	"context"
 	"net/http"
 	"slices"
 	"strings"
 	"testing"
+
+	mailprovider "git.subcult.tv/PatrickFanella/subcult-os/internal/mail"
 )
 
 func TestBlockedWorkspaceIsGoneForNewPeopleAndItsGuestsKeepTheirTickets(t *testing.T) {
@@ -129,6 +132,49 @@ func TestBlockedWorkspaceIsGoneForNewPeopleAndItsGuestsKeepTheirTickets(t *testi
 	if want := []string{"workspace.blocked:Sells tickets for shows that do not exist.:true", "workspace.unblocked::true"}; !slices.Equal(entries, want) {
 		t.Fatalf("audit entries = %q", entries)
 	}
+}
+
+// An announcement to many people takes a while. A block stops the part that is not out yet.
+func TestBlockStopsAnAnnouncementThatIsOnItsWay(t *testing.T) {
+	// deliver counts what goes out. The one message has already waited for an hour.
+	check := func(t *testing.T, fx lifecycleFixture, table string, deliver func() int) {
+		exec, expectStuck := statusFixture(t, fx.app)
+		exec(`update ` + table + ` set next_attempt_at = now() - interval '1 hour'`)
+		if _, err := RunWorkspaceBlock(t.Context(), fx.app.db, fx.workspaceID, "", "Sends unwanted messages."); err != nil {
+			t.Fatal(err)
+		}
+		if sent := deliver(); sent != 0 {
+			t.Fatalf("a blocked workspace wrote to %d people", sent)
+		}
+		expectStuck("while blocked", nil)
+		if _, err := RunWorkspaceBlock(t.Context(), fx.app.db, fx.workspaceID, "", ""); err != nil {
+			t.Fatal(err)
+		}
+		if sent := deliver(); sent != 1 {
+			t.Fatalf("after the block was lifted, %d people got the announcement", sent)
+		}
+	}
+	t.Run("email", func(t *testing.T) {
+		fx := consentDeliveryFixture(t)
+		insertVerifiedAnnouncementGrant(t, fx, fx.email("reader"))
+		draftDueAnnouncement(t, fx)
+		if report, err := RunAnnouncementDispatch(t.Context(), fx.app.config, fx.app.db, 1); err != nil || report.RecipientsEnqueued != 1 {
+			t.Fatalf("dispatch = %+v, %v", report, err)
+		}
+		check(t, fx, "email_outbox", func() int {
+			report, err := fx.app.processEmailDeliveries(t.Context(), func(_ context.Context, m mailprovider.Message) (string, error) { return m.ID, nil }, 10)
+			if err != nil {
+				t.Fatal(err)
+			}
+			return report.Accepted
+		})
+	})
+	t.Run("listmonk", func(t *testing.T) {
+		fx := newListmonkFixture(t)
+		fx.grant(t, fx.email("reader"), syntheticDisclosure)
+		fx.dispatch(t)
+		check(t, fx.lifecycleFixture, "announcement_listmonk_deliveries", func() int { return fx.relay(t).Accepted })
+	})
 }
 
 func TestBlockIsNoneOfAStrangersBusiness(t *testing.T) {

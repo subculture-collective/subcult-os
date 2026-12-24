@@ -428,6 +428,7 @@ func deliverOneListmonk(ctx context.Context, db *pgxpool.Pool, client listmonkCl
 		with candidate as (
 			select id from announcement_listmonk_deliveries
 			where status = 'pending' and next_attempt_at <= now() and expires_at > now()
+			  and not `+inBlockedWorkspaceSQL("workspace_id")+`
 			order by next_attempt_at
 			limit 1
 			for update skip locked

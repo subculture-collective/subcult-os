@@ -64,6 +64,8 @@ probably waiting too.
 2. If the worker is not running, start it. It needs `MAIL_DELIVERY_ENABLED=true`.
 3. If only old mail waits, it may belong to a provider that is no longer selected. The worker
    never sends that.
+4. An announcement to more than about a thousand people takes longer than 15 minutes. That is
+   normal, and the other emails do not wait for it.
 
 Verification and recovery links expire, so people may have to ask for another one. See
 [transactional email](transactional-email.md).

@@ -106,7 +106,8 @@ While a workspace is blocked:
 
 - all its public pages are hidden, as above, also those it publishes from now on;
 - it cannot invite anyone, ask anyone to subscribe, or schedule or send an announcement.
-  Announcements that were due stay where they are;
+  Announcements that were due stay where they are, and one that is on its way by email or
+  through listmonk stops. What has waited for 23 hours by then is not sent any more;
 - its owners cannot create another workspace;
 - tickets still give entry, and check-in, refunds, cancelling a show and the emails about
   that still work, so that guests can get their money back.
