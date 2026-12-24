@@ -209,7 +209,7 @@ export default function TicketScreen() {
 
           <View style={styles.qrBlock}>
             <View style={styles.qrBox}>
-              {ticket && ticketJourneyShowsCode(ticket) ? <QRCode value={ticket.code} size={168} color={tokens.color.text.primary} backgroundColor="#ffffff" /> : <Text style={styles.qrPlaceholder}>{ticket ? 'No entry code' : 'QR'}</Text>}
+              {ticket && ticketJourneyShowsCode(ticket) ? <QRCode value={ticket.code} size={196} quietZone={14} color="#000000" backgroundColor="#ffffff" /> : <Text style={styles.qrPlaceholder}>{ticket ? 'No entry code' : 'QR'}</Text>}
             </View>
             <Text style={styles.ticketCode}>{ticket ? ticket.code : 'NO-CODE'}</Text>
           </View>
@@ -251,7 +251,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   qrBlock: { alignItems: 'center', justifyContent: 'center', paddingVertical: 10 },
   qrBox: { width: 208, height: 208, borderRadius: 20, backgroundColor: tokens.color.surface.panel, borderWidth: 1, borderColor: tokens.color.border.subtle, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
   qrPlaceholder: { color: tokens.color.text.muted, fontWeight: '700', letterSpacing: 4 },
-  ticketCode: { fontFamily: 'monospace', color: tokens.color.text.muted, letterSpacing: 3, fontSize: 14 },
+  ticketCode: { fontFamily: 'monospace', color: tokens.color.text.muted, letterSpacing: 3, fontSize: 14, maxWidth: '100%', textAlign: 'center' },
   notesCard: { backgroundColor: tokens.color.surface.panel, borderRadius: 22, padding: 20 },
   notesTitle: { color: tokens.color.text.primary, fontSize: 20, fontWeight: '700', marginBottom: 8 },
   notesText: { color: tokens.color.text.secondary, lineHeight: 22 },

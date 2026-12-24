@@ -8,6 +8,7 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 import { checkInTicket, searchDoorTickets } from '@/api/door';
 import type { DoorTicketDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
+import { scanFailure, scanResult } from '@/modules/door/scanResult';
 import { safeBack } from '@/navigation/safeBack';
 import { Field } from '@/ui/Field';
 import { Pill } from '@/ui/Pill';
@@ -31,11 +32,14 @@ export default function DoorScreen() {
   const [loading, setLoading] = useState(false);
   const [checkingIn, setCheckingIn] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  // Whether the notice says that somebody was let in. Only that gets the green check mark.
+  const [admitted, setAdmitted] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
   async function search() {
     const trimmed = query.trim();
     setNotice(null);
+    setAdmitted(false);
     setError(null);
     if (!trimmed) {
       setNotice('Type an email, name, or exact ticket code.');
@@ -63,14 +67,19 @@ export default function DoorScreen() {
     if (!eventID) return;
     setCheckingIn(ticket.code);
     setNotice(null);
+    setAdmitted(false);
     setError(null);
     try {
       const updated = await checkInTicket(eventID, ticket.code);
       setResults((current) => current.map((item) => (item.code === updated.code ? updated : item)));
-      setNotice(`${ticketJourneyDoorBadge(updated)} — ${updated.displayName ?? 'Guest'}`);
+      const result = scanResult(updated);
+      setNotice(`${result.title} — ${result.detail}`);
+      setAdmitted(result.kind === 'admitted');
     } catch (caught) {
-      setResults([]);
-      setError(caught instanceof Error ? caught.message : 'Unable to check in ticket');
+      const failure = scanFailure(caught);
+      // The list stays when nothing was checked, so the same button can try again.
+      if (failure.kind === 'refused') setResults([]);
+      setError(`${failure.title}: ${failure.detail}`);
     } finally {
       setCheckingIn(null);
     }
@@ -115,7 +124,7 @@ export default function DoorScreen() {
         <PrimaryButton busy={loading} onPress={search} style={styles.doorButton} icon={<Search size={20} color={tokens.color.text.inverse} />} label={loading ? 'Searching…' : 'Search'} />
 
         {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {notice ? <View style={styles.notice}><CheckCircle2 size={20} color={tokens.color.status.success} /><Text style={styles.noticeText}>{notice}</Text></View> : null}
+        {notice ? <View style={styles.notice}>{admitted ? <CheckCircle2 size={20} color={tokens.color.status.success} /> : null}<Text style={styles.noticeText}>{notice}</Text></View> : null}
 
         {results.map((ticket) => (
           <View key={ticket.id} style={styles.resultCard}>

@@ -56,7 +56,7 @@ export default function TicketsScreen() {
             value={code}
             onChangeText={setCode}
             placeholder="Ticket code"
-            autoCapitalize="characters"
+            autoCapitalize="none"
             autoCorrect={false}
             onSubmitEditing={openTicket}
           />
