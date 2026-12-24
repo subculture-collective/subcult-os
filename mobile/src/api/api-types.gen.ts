@@ -1140,6 +1140,7 @@ export interface TicketShowDTO {
   timeZone: string | null;
   movedFrom: string | null;
   locationDisplay: string;
+  publicUrl: string | null;
 }
 
 export interface VenueAccessPlaceDTO {

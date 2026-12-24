@@ -80,3 +80,8 @@ export function fromInputValue(value: string, timeZone: TimeZone) {
   }
   throw new Error('This local time does not exist because the clock changes. Choose another time.');
 }
+
+/** The calendar file of a show. A phone offers to add it when somebody opens this address. */
+export function showCalendarPath(eventId: string) {
+  return `/api/public/events/${encodeURIComponent(eventId)}/calendar.ics`;
+}

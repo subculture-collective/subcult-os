@@ -81,6 +81,8 @@ type ticketShowDTO struct {
 	// MovedFrom is the start when the guest got the ticket, if the show has another one now.
 	MovedFrom       *string `json:"movedFrom"`
 	LocationDisplay string  `json:"locationDisplay"`
+	// PublicURL is the page of the show, while guests can open it.
+	PublicURL *string `json:"publicUrl"`
 }
 
 // doorTicketDTO contains only the fields needed to identify an attendee and
@@ -812,6 +814,9 @@ var eventShownSQL = `(e.hidden_reason is null and not ` + inBlockedWorkspaceSQL(
 // publicEventMatch is publicEventAddress for guests, who cannot open a page taken down.
 var publicEventMatch = publicEventAddress + ` and ` + eventShownSQL
 
+// eventOffSQL finds the shows that do not happen as planned. Their page stays for the guests.
+const eventOffSQL = `(e.status = 'postponed' or e.cancelled_at is not null)`
+
 // loadPublicEvent finds a published event by its public address. With orOff it also finds
 // one that is over, postponed or cancelled, even after its owner closed it: guests may still
 // look for it.
@@ -825,11 +830,11 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orOff bool) (eve
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
-		       `+movedFromSQL("'-infinity'")+`
+		       `+movedFromSQL("'-infinity'")+`, e.updated_at
 		from events e
 		where `+publicEventMatch+`
-		  and (e.status = 'published' or ($2 and (e.status = 'postponed' or e.cancelled_at is not null)))
-	`, slug, orOff).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.MovedFrom); err != nil {
+		  and (e.status = 'published' or ($2 and `+eventOffSQL+`))
+	`, slug, orOff).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.MovedFrom, &row.UpdatedAt); err != nil {
 		return eventRow{}, err
 	}
 	if !orOff && row.isOver(a.currentTime()) {
@@ -845,6 +850,7 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 	row := ticketRow{Show: &ticketShowDTO{}}
 	var startsAt time.Time
 	var movedFrom sql.NullTime
+	var slug sql.NullString
 	if code == "" {
 		return row, pgx.ErrNoRows
 	}
@@ -853,7 +859,8 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 		       case when t.payment_status = 'paid' and r.settled >= t.amount_cents then 'refunded' else t.payment_status end,
 		       t.amount_cents, t.currency, t.checked_in_at, e.cancelled_at is not null, e.status = 'postponed',
 		       coalesce(t.payment_status = 'refunded' and r.settled < t.amount_cents and not r.paid_back, false),
-		       coalesce(r.paid_back, false), t.refund_policy, e.title, e.starts_at, e.time_zone, `+movedFromSQL("t.created_at")+`, e.location_display
+		       coalesce(r.paid_back, false), t.refund_policy, e.title, e.starts_at, e.time_zone, `+movedFromSQL("t.created_at")+`, e.location_display,
+		       case when `+eventShownSQL+` and (e.status = 'published' or `+eventOffSQL+`) then e.public_slug end
 		from tickets t
 		join events e on e.id = t.event_id
 		cross join lateral (
@@ -862,10 +869,14 @@ func (a *App) loadTicketByCode(ctx context.Context, code string) (ticketRow, err
 			from ticket_refunds where ticket_id = t.id
 		) r
 		where t.code = $1
-	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.EventPostponed, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy, &row.Show.Title, &startsAt, &row.Show.TimeZone, &movedFrom, &row.Show.LocationDisplay); err != nil {
+	`, code).Scan(&row.ID, &row.EventID, &row.Email, &row.DisplayName, &row.Code, &row.Status, &row.PaymentStatus, &row.AmountCents, &row.Currency, &row.CheckedInAt, &row.EventCancelled, &row.EventPostponed, &row.RefundFailed, &row.PaidBackOutside, &row.RefundPolicy, &row.Show.Title, &startsAt, &row.Show.TimeZone, &movedFrom, &row.Show.LocationDisplay, &slug); err != nil {
 		return ticketRow{}, err
 	}
 	row.Show.StartsAt, row.Show.MovedFrom = startsAt.UTC().Format(time.RFC3339Nano), nullableTimeString(movedFrom)
+	if slug.Valid {
+		page := a.publicEventURL(slug.String)
+		row.Show.PublicURL = &page
+	}
 	return row, nil
 }
 

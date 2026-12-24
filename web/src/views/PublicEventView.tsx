@@ -22,7 +22,7 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
-import { formatShowEnd, formatShowTime } from '../modules/showTime/showTime';
+import { formatShowEnd, formatShowTime, showCalendarPath } from '../modules/showTime/showTime';
 import { ClosedShowView } from './ClosedShowView';
 import { LostTicketForm } from './LostTicketForm';
 
@@ -365,6 +365,7 @@ function PublicEventPage({ slug }: { slug: string }) {
                   {event?.endsAt && !offShow ? <p className="mt-1 text-sm text-fg-secondary">Ends {formatShowEnd({ ...event, endsAt: event.endsAt })}</p> : null}
                   {event && postponedShow ? <p className="mt-1 text-sm text-status-warning">It was planned for {formatShowTime(event.startsAt, event.timeZone)}.</p> : null}
                   {event?.movedFrom && !offShow ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatShowTime(event.movedFrom, event.timeZone)}.</p> : null}
+                  {event && !offShow ? <a className="mt-2 inline-block text-sm font-bold text-fg-primary underline underline-offset-4" href={showCalendarPath(event.id)}>Add to calendar</a> : null}
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Location</p>

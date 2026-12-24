@@ -63,6 +63,7 @@ describe('public event', () => {
   it('says that the date is new, what it was and when the show ends', async () => {
     await open({ ...paid, movedFrom: '2026-05-30T23:00:00Z', endsAt: '2026-06-14T03:30:00Z' });
     for (const said of ['Jun 14, 2026, 11:00 AM GMT+12', 'Ends 3:30 PM GMT+12', 'New date. It was planned for May 31, 2026, 11:00 AM GMT+12.']) expect(pageText()).toContain(said);
+    expect(screen.getByRole('link', { name: 'Add to calendar' }).getAttribute('href')).toBe('/api/public/events/event-1/calendar.ics');
   });
 
   it('names the zone of the viewer for a show without one', async () => {
@@ -75,7 +76,7 @@ describe('public event', () => {
     const server = await open({ ...paid, status: 'cancelled', remainingTickets: 0, isFull: true });
     expect(screen.getByRole('heading', { name: 'This show is cancelled' })).toBeTruthy();
     expect(pageText()).toContain('the organizer handles your refund');
-    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate']) expect(pageText()).not.toContain(shown);
+    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'Add to calendar']) expect(pageText()).not.toContain(shown);
     expect(screen.queryByLabelText(/^Display name/)).toBeNull();
     expect(screen.getByText('Lost your ticket?')).toBeTruthy();
     expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
@@ -86,7 +87,7 @@ describe('public event', () => {
     const server = await open({ ...paid, status: 'postponed', movedFrom: '2026-05-30T23:00:00Z', endsAt: '2026-06-14T03:30:00Z', remainingTickets: 0, isFull: true });
     expect(screen.getByRole('heading', { name: 'This show is postponed' })).toBeTruthy();
     for (const shown of ['No new date yet', 'It was planned for Jun 14, 2026, 11:00 AM GMT+12.', 'Tickets stay valid for the new date.', 'ask the organizer for a full refund', 'Not on sale']) expect(pageText()).toContain(shown);
-    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'New date.', 'cancelled', 'Ends ']) expect(pageText()).not.toContain(shown);
+    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'Add to calendar', 'New date.', 'cancelled', 'Ends ']) expect(pageText()).not.toContain(shown);
     expect(screen.getByText('Lost your ticket?')).toBeTruthy();
     expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
     expect(document.title).toBe('Postponed: Night Market | Subcult OS');
@@ -96,7 +97,7 @@ describe('public event', () => {
     const server = await open({ ...paid, status: 'over', movedFrom: '2026-05-30T23:00:00Z', endsAt: '2026-06-14T03:30:00Z', remainingTickets: 0, isFull: true });
     expect(screen.getByRole('heading', { name: 'This show is over' })).toBeTruthy();
     for (const shown of ['Past show', 'Jun 14, 2026, 11:00 AM GMT+12', 'Tickets are no longer on sale.', 'Not on sale']) expect(pageText()).toContain(shown);
-    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'New date.', 'Ends ']) expect(pageText()).not.toContain(shown);
+    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'Add to calendar', 'New date.', 'Ends ']) expect(pageText()).not.toContain(shown);
     expect(screen.getByText('Lost your ticket?')).toBeTruthy();
     expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
     expect(document.title).toBe('Past show: Night Market | Subcult OS');

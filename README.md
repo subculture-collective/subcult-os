@@ -42,7 +42,7 @@ Public event discovery: <https://os.subcult.tv/>. Product page:
 
 **Door and close-out**
 
-- Free ticket reservations with a ticket link and confirmation.
+- Free ticket reservations with a ticket link, a confirmation and a calendar file.
 - Door check-in by name lookup or ticket code, and time-limited volunteer door
   links that admit guests without an account.
 - End of Night close-out with a private event report and a settlement export
