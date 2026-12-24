@@ -5,7 +5,7 @@ import { OpenShiftsPanel } from './OpenShiftsPanel';
 
 const base: ParticipantOpenShiftDTO = {
 	staffingItemId: 'shift-1', eventId: 'event-1', eventTitle: 'Night Market', title: 'Door rotation',
-	startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T20:00:00Z', participantRequirements: 'Wear closed shoes.',
+	startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T20:00:00Z', timeZone: 'Asia/Tokyo', participantRequirements: 'Wear closed shoes.',
 	remainingPlaces: 2, claimed: false, canRelease: false, organizerManaged: false, releaseDeadline: '2026-06-30T18:00:00Z',
 };
 
@@ -20,7 +20,8 @@ describe('open shifts panel', () => {
 		expect(html).toContain('2 places left');
 		expect(html).toContain('Claim a place');
 		expect(html).toContain('Wear closed shoes.');
-		expect(html).toContain('You can release a claimed place until');
+		expect(html).toContain('Jul 2, 2026, 3:00 AM GMT+9 – Jul 2, 2026, 5:00 AM GMT+9');
+		expect(html).toContain('You can release a claimed place until Jul 1, 2026, 3:00 AM GMT+9.');
 		expect(html).not.toContain('Release my place');
 	});
 

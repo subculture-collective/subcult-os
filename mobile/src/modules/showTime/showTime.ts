@@ -33,6 +33,11 @@ export function formatShowHour(value: string, timeZone: TimeZone) {
 	return Number.isNaN(Date.parse(value)) ? '' : format(value, timeZone, { hour: 'numeric', minute: '2-digit', timeZoneName: 'short' });
 }
 
+/** The time of day in the zone of the show, for a list under a text that names the zone. */
+export function formatShowClock(value: string, timeZone: TimeZone) {
+	return format(value, timeZone, { hour: 'numeric', minute: '2-digit' });
+}
+
 /**
  * What the clocks in the zone say, to the minute, as the time in UTC that reads the same.
  * It reads the text, because formatToParts is not in the JavaScript engine of every phone.

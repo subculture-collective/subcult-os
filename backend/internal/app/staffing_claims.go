@@ -39,16 +39,17 @@ type staffingClaimDTO struct {
 // It carries a remaining-place count, never the names, contacts or notes of
 // anyone else holding a place.
 type participantOpenShiftDTO struct {
-	StaffingItemID          string `json:"staffingItemId"`
-	EventID                 string `json:"eventId"`
-	EventTitle              string `json:"eventTitle"`
-	Title                   string `json:"title"`
-	StartsAt                string `json:"startsAt"`
-	EndsAt                  string `json:"endsAt"`
-	ParticipantRequirements string `json:"participantRequirements"`
-	RemainingPlaces         int    `json:"remainingPlaces"`
-	Claimed                 bool   `json:"claimed"`
-	CanRelease              bool   `json:"canRelease"`
+	StaffingItemID          string  `json:"staffingItemId"`
+	EventID                 string  `json:"eventId"`
+	EventTitle              string  `json:"eventTitle"`
+	Title                   string  `json:"title"`
+	StartsAt                string  `json:"startsAt"`
+	EndsAt                  string  `json:"endsAt"`
+	TimeZone                *string `json:"timeZone"`
+	ParticipantRequirements string  `json:"participantRequirements"`
+	RemainingPlaces         int     `json:"remainingPlaces"`
+	Claimed                 bool    `json:"claimed"`
+	CanRelease              bool    `json:"canRelease"`
 	// OrganizerManaged marks a place held through the organizer's single
 	// assignment. Only the organizer can change it, so the portal offers no
 	// release or release request for it.
@@ -65,6 +66,7 @@ type staffingPlace struct {
 	WorkspaceID             string
 	EventTitle              string
 	EventStatus             string
+	TimeZone                sql.NullString
 	ItemID                  string
 	Title                   string
 	Kind                    string
@@ -144,11 +146,11 @@ func lockStaffingPlace(ctx context.Context, tx pgx.Tx, eventID, itemID string) (
 		}
 	}
 	if err := tx.QueryRow(ctx, `
-		select id, workspace_id, title, status
+		select id, workspace_id, title, status, time_zone
 		from events
 		where id = $1
 		for update
-	`, eventID).Scan(&place.EventID, &place.WorkspaceID, &place.EventTitle, &place.EventStatus); err != nil {
+	`, eventID).Scan(&place.EventID, &place.WorkspaceID, &place.EventTitle, &place.EventStatus, &place.TimeZone); err != nil {
 		return place, err
 	}
 	if err := tx.QueryRow(ctx, `
@@ -302,6 +304,7 @@ func openShiftDTOFromPlace(place staffingPlace, claimed, ownClaim bool, now time
 		EventID:                 place.EventID,
 		EventTitle:              place.EventTitle,
 		Title:                   place.Title,
+		TimeZone:                nullableString(place.TimeZone),
 		ParticipantRequirements: place.ParticipantRequirements,
 		RemainingPlaces:         place.remaining(),
 		Claimed:                 claimed,
@@ -334,7 +337,7 @@ func (a *App) handleListOpenShifts(w http.ResponseWriter, r *http.Request) {
 	}
 	now := a.currentTime()
 	rows, err := a.db.Query(r.Context(), `
-		select e.workspace_id, e.id, e.title, e.status, esi.id, esi.title, esi.kind, esi.status, esi.participant_requirements,
+		select e.workspace_id, e.id, e.title, e.status, e.time_zone, esi.id, esi.title, esi.kind, esi.status, esi.participant_requirements,
 		       esi.starts_at, esi.ends_at, esi.capacity, esi.release_cutoff_hours, esi.claims_open,
 		       esi.assigned_person_id, esi.assigned_application_id, `+staffingLegacyHolderSQL("esi")+`,
 		       (select count(*) from event_staffing_claims c where c.staffing_item_id = esi.id and c.status = 'active') as claim_count,
@@ -376,7 +379,7 @@ func (a *App) handleListOpenShifts(w http.ResponseWriter, r *http.Request) {
 		var place staffingPlace
 		var claimCount int
 		var ownClaim bool
-		if err := rows.Scan(&place.WorkspaceID, &place.EventID, &place.EventTitle, &place.EventStatus, &place.ItemID, &place.Title,
+		if err := rows.Scan(&place.WorkspaceID, &place.EventID, &place.EventTitle, &place.EventStatus, &place.TimeZone, &place.ItemID, &place.Title,
 			&place.Kind, &place.Status, &place.ParticipantRequirements, &place.StartsAt, &place.EndsAt, &place.Capacity,
 			&place.ReleaseCutoffHours, &place.ClaimsOpen, &place.LegacyPersonID, &place.LegacyApplicationID, &place.LegacyHolderPersonID,
 			&claimCount, &ownClaim); err != nil {

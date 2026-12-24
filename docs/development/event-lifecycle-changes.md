@@ -34,9 +34,10 @@ with the zone of the organizer's browser or phone. Only the website can change i
 
 - The website and the app show a show's times in its zone and name the zone, for example
   "Jun 13, 2026, 8:00 PM EDT". That covers the public page, Discover, tickets, the money
-  summary, the workspace's list of events and the event page. Emails about a show use its
-  zone too, and so do shift reminders and reminders of commitments that belong to an event.
-- The start and end on the event page are typed in the show's zone. A time that the clocks
+  summary, the workspace's list of events and the event page. It also covers shifts, the run
+  of show, commitments that belong to an event, and the hours of a door link. Emails about a
+  show use its zone too, and so do shift reminders and reminders of those commitments.
+- All these times are typed in the show's zone, and the form names it. A time that the clocks
   skip is refused. One that they pass twice is the first of the two.
 - Events from before migration 52 have no zone. The website and the app show them in the
   reader's zone, and reminders use UTC. Someone who can edit the event can choose its first
@@ -47,7 +48,9 @@ with the zone of the organizer's browser or phone. Only the website can change i
   the zone of that option. Reusing an event copies its zone, and the copy starts a week later
   at the same time on the clock.
 
-Shift times and the run of show do not use the zone yet (#256).
+Commitments of the workspace itself, and the dates of finance lines and payments, stay in the
+reader's zone. The calendar file with someone's shifts gives instants in UTC, which the
+calendar shows in its own zone.
 
 ## Cancelling the show
 
@@ -447,7 +450,7 @@ or assume a timeout means failure.
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
-| The show's time zone | `TestEveryoneIsToldWhereAShowHappens`; `TestOnlyAnOwnerChangesTheZoneOfAPublishedShow` | Pages, emails and reminders get the zone; the first zone does not move the show; later only a move changes it |
+| The show's time zone | `TestEveryoneIsToldWhereAShowHappens`; `TestHelpersAreToldWhereAShiftHappens`; `TestOnlyAnOwnerChangesTheZoneOfAPublishedShow` | Pages, emails and reminders get the zone; the first zone does not move the show; later only a move changes it |
 | Postponing the show | `TestPostponingAShowKeepsItsTicketsForTheNewDate`; `TestOnlyAPublishedShowCanBePostponed`; `TestPostponingAShowEndsOpenCheckouts` | Sales, admission and open checkouts end; tickets and payments stay; the show returns to its date or gets a new one |
 | Emails about a postponement and the date after it | `TestOwnerEmailsPeopleAboutAPostponementAndTheDateAfterIt` | Each person gets one email per postponement and one about the new date, also when that is the old date |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |

@@ -3,7 +3,7 @@ import { api, patchJSON, postJSON } from '../api';
 import type { EventRoleDTO, EventStaffingItemDTO } from '../domain';
 import { loadEventEditorStaffing } from '../modules/eventEditor/eventEditorLoaders';
 import { buildStaffingCounts, buildStaffingGroups } from '../modules/eventEditor/eventEditorModel';
-import { fromInputValue } from '../modules/showTime/showTime';
+import { fromInputValue, typedTimesNote } from '../modules/showTime/showTime';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import {
   buildCreateRunOfShowPayload,
@@ -19,6 +19,7 @@ type Option = { value: string; label: string };
 
 type StaffingBoardPanelProps = {
   eventId: string;
+  timeZone: string | null;
   canManage: boolean;
   roles: EventRoleDTO[];
   assignees: { members: Option[]; participants: Option[] };
@@ -28,7 +29,7 @@ type StaffingBoardPanelProps = {
 };
 
 /** An event's tasks and shifts. Render it with a key that names the event. */
-export function StaffingBoardPanel({ eventId, canManage, roles, assignees, notices, onChanged }: StaffingBoardPanelProps) {
+export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assignees, notices, onChanged }: StaffingBoardPanelProps) {
   const { data: board, setData: setBoard, loading, busy, change } = usePanel<EventStaffingItemDTO[]>({
     load: () => loadEventEditorStaffing(api, eventId),
     loadError: 'Unable to load staffing board',
@@ -52,8 +53,8 @@ export function StaffingBoardPanel({ eventId, canManage, roles, assignees, notic
     void change('new', {
       request: async () => postJSON<EventStaffingItemDTO>(`/api/events/${eventId}/staffing`, buildCreateRunOfShowPayload(
         form,
-        form.startsAt ? fromInputValue(form.startsAt, null) : null,
-        form.endsAt ? fromInputValue(form.endsAt, null) : null,
+        form.startsAt ? fromInputValue(form.startsAt, timeZone) : null,
+        form.endsAt ? fromInputValue(form.endsAt, timeZone) : null,
       )),
       done: (created) => {
         setBoard((current) => sortRunOfShowItems([...(current ?? []), created]));
@@ -174,6 +175,7 @@ export function StaffingBoardPanel({ eventId, canManage, roles, assignees, notic
               />
             </label>
           </div>
+          <p className="text-sm leading-6 text-fg-secondary">{typedTimesNote(timeZone)}</p>
 
           <button className="btn-primary px-4" type="submit" disabled={busy !== null}>
             {busy === 'new' ? 'Saving…' : 'Add staffing item'}
@@ -205,7 +207,7 @@ export function StaffingBoardPanel({ eventId, canManage, roles, assignees, notic
 
                       <div className="mt-3 flex flex-wrap gap-2 text-[0.7rem] uppercase tracking-[0.2em] text-fg-muted">
                         <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{staffingKindLabel(item.kind)}</span>
-                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{staffingWindowLabel(item)}</span>
+                        <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{staffingWindowLabel(item, timeZone)}</span>
                         <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{item.assigneeName ?? 'Unassigned'}</span>
                         {item.kind === 'shift' ? <span className="border border-stroke-subtle bg-surface-inset px-3 py-1">{item.filledCount ?? 0}/{item.capacity ?? 1} places</span> : null}
                       </div>

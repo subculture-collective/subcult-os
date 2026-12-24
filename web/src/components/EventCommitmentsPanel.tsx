@@ -7,14 +7,13 @@ import {
   commitmentStatusLabel,
   commitmentStatusTone,
   emptyCommitmentForm,
-  formatDateTime,
   sortCommitments,
-  toRfc3339DateTime,
 } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { formatShowTime, fromInputValue, typedTimesNote } from '../modules/showTime/showTime';
 
 type EventCommitmentsPanelProps = {
-  event: Pick<EventDTO, 'id' | 'workspaceId' | 'title'>;
+  event: Pick<EventDTO, 'id' | 'workspaceId' | 'title' | 'timeZone'>;
   canManage: boolean;
   notices: PageNotices;
 };
@@ -53,7 +52,7 @@ export function EventCommitmentsPanel({ event, canManage, notices }: EventCommit
       request: async () => postJSON<CommitmentDTO>(commitmentsUrl, {
         title,
         description: form.description.trim(),
-        dueAt: toRfc3339DateTime(form.dueAt),
+        dueAt: form.dueAt ? fromInputValue(form.dueAt, event.timeZone) : undefined,
         eventId: event.id,
       }),
       done: (created) => {
@@ -106,7 +105,7 @@ export function EventCommitmentsPanel({ event, canManage, notices }: EventCommit
                 <div>
                   <p className="text-lg font-bold text-fg-primary">{commitment.title}</p>
                   <p className="mt-1 text-sm text-fg-secondary">
-                    {commitment.dueAt ? `Due ${formatDateTime(commitment.dueAt)}` : 'No due date'}
+                    {commitment.dueAt ? `Due ${formatShowTime(commitment.dueAt, event.timeZone)}` : 'No due date'}
                     {commitment.ownerPersonId ? ' · Owner assigned' : ''}
                   </p>
                 </div>
@@ -179,6 +178,7 @@ export function EventCommitmentsPanel({ event, canManage, notices }: EventCommit
               onChange={(change) => setForm((current) => ({ ...current, dueAt: change.target.value }))}
             />
           </label>
+          <p className="text-sm leading-6 text-fg-secondary">{typedTimesNote(event.timeZone)}</p>
           <button className="btn-primary px-4" type="submit" disabled={busy !== null}>
             {busy === 'new' ? 'Saving…' : 'Add commitment'}
           </button>

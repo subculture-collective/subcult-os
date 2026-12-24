@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react';
 import { api } from '../api';
 import type { ParticipantPortalDTO } from '../domain';
 import { OpenShiftsSection } from '../components/OpenShiftsPanel';
+import { formatShiftTime } from '../modules/openShifts/openShiftsModel';
 import { downloadShiftCalendar } from '../modules/participantPortal/shiftCalendarExport';
 import {
   publicCardClass,
@@ -12,12 +13,6 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
-
-function formatDateTime(value: string | null | undefined) {
-  if (!value) return 'Time to be confirmed';
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
 
 function statusTone(status: string) {
   if (status === 'completed' || status === 'done') return 'success';
@@ -100,7 +95,7 @@ export function ParticipantPortalView() {
             {portal.assignments.length === 0 ? <p className={`mt-4 ${publicMutedTextClass}`}>No assignments are available.</p> : <ul className="mt-4 space-y-3">
               {portal.assignments.map((assignment) => <li key={assignment.staffingItemId} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
                 <div className="flex items-start justify-between gap-3"><div><p className="font-bold text-fg-primary">{assignment.title}</p><p className={publicMutedTextClass}>{assignment.eventTitle} · {assignment.kind}</p></div><span className={publicStatusPillClass(statusTone(assignment.status))}>{assignment.status}</span></div>
-                <p className={`mt-3 ${publicMutedTextClass}`}>{formatDateTime(assignment.startsAt)}{assignment.endsAt ? ` – ${formatDateTime(assignment.endsAt)}` : ''}</p>
+                <p className={`mt-3 ${publicMutedTextClass}`}>{formatShiftTime(assignment.startsAt, assignment.timeZone)}{assignment.endsAt ? ` – ${formatShiftTime(assignment.endsAt, assignment.timeZone)}` : ''}</p>
 				{assignment.participantRequirements ? <div className="mt-3 rounded-xl border border-status-info/20 bg-status-surface-info p-3 text-sm leading-6 text-status-info"><p className="font-bold">Requirements</p><p className="mt-1 whitespace-pre-wrap">{assignment.participantRequirements}</p></div> : null}
               </li>)}
             </ul>}
@@ -111,7 +106,7 @@ export function ParticipantPortalView() {
             {portal.commitments.length === 0 ? <p className={`mt-4 ${publicMutedTextClass}`}>No commitments are available.</p> : <ul className="mt-4 space-y-3">
               {portal.commitments.map((commitment) => <li key={commitment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
                 <div className="flex items-start justify-between gap-3"><div><p className="font-bold text-fg-primary">{commitment.title}</p><p className={publicMutedTextClass}>{commitment.eventTitle}</p></div><span className={publicStatusPillClass(statusTone(commitment.status))}>{commitment.status}</span></div>
-                <p className={`mt-3 ${publicMutedTextClass}`}>Due {formatDateTime(commitment.dueAt)}</p>
+                <p className={`mt-3 ${publicMutedTextClass}`}>Due {formatShiftTime(commitment.dueAt, commitment.timeZone)}</p>
               </li>)}
             </ul>}
           </section>

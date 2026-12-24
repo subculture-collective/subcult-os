@@ -7,8 +7,8 @@ import { fakeApi, pageText, refuse, renderAt } from '../test/dom';
 import { ParticipantPortalView } from './ParticipantPortalView';
 
 const portal: ParticipantPortalDTO = {
-  assignments: [{ eventId: 'event-1', eventTitle: 'Night Market', staffingItemId: 'staffing-1', title: 'Soundcheck', kind: 'shift', startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T19:00:00Z', status: 'assigned', participantRequirements: 'Bring a DI and arrive early.' }],
-  commitments: [{ id: 'commitment-1', eventId: 'event-1', eventTitle: 'Night Market', title: 'Bring cables', dueAt: '2026-07-01T17:00:00Z', status: 'open' }],
+  assignments: [{ eventId: 'event-1', eventTitle: 'Night Market', staffingItemId: 'staffing-1', title: 'Soundcheck', kind: 'shift', startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T19:00:00Z', timeZone: 'Asia/Tokyo', status: 'assigned', participantRequirements: 'Bring a DI and arrive early.' }],
+  commitments: [{ id: 'commitment-1', eventId: 'event-1', eventTitle: 'Night Market', title: 'Bring cables', dueAt: '2026-07-01T17:00:00Z', timeZone: 'Asia/Tokyo', status: 'open' }],
 };
 
 describe('participant portal', () => {
@@ -16,7 +16,7 @@ describe('participant portal', () => {
     fakeApi({ 'GET /api/me/participant-portal': portal });
     renderAt('/participant', <ParticipantPortalView />);
     await screen.findByText('Soundcheck');
-    for (const shown of ['Your event work', 'Bring a DI and arrive early.', 'Bring cables', 'Download shifts (.ics)', 'cannot be revoked remotely', 'Shifts you can claim']) expect(pageText()).toContain(shown);
+    for (const shown of ['Your event work', 'Bring a DI and arrive early.', 'Bring cables', 'Jul 2, 2026, 3:00 AM GMT+9 – Jul 2, 2026, 4:00 AM GMT+9', 'Due Jul 2, 2026, 2:00 AM GMT+9', 'Download shifts (.ics)', 'cannot be revoked remotely', 'Shifts you can claim']) expect(pageText()).toContain(shown);
   });
 
   it('drops the assignments when a refresh is refused', async () => {

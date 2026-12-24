@@ -1,10 +1,11 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import type { WorkspaceRole } from '../domain';
 import { heldReply, refuse, renderAt } from '../test/dom';
-import { commitment } from '../test/eventEditorApi';
+import { formatShowTime, viewerTimeZone } from '../modules/showTime/showTime';
+import { closedEvent, commitment } from '../test/eventEditorApi';
 import { workspaceApi } from '../test/workspaceApi';
 import { WorkspaceView } from '../views/WorkspaceView';
 
@@ -42,6 +43,21 @@ it('adds a commitment to an event and clears the form', async () => {
   expect(await list.findByText('Hire a van')).toBeTruthy();
   expect(list.getByLabelText('Title')).toHaveProperty('value', '');
   expect(server.sent(create)).toEqual([expect.objectContaining({ title: 'Hire a van', eventId: 'event-1' })]);
+});
+
+it("reads and shows a due date in the event's time zone, or in the reader's without an event", async () => {
+  const event = { ...closedEvent, timeZone: 'Asia/Tokyo' };
+  const loose = { ...commitment, id: 'commitment-2', title: 'Pay the rent', eventId: undefined };
+  const { server, list } = await openList({ 'GET /api/workspaces/workspace-1/events': [event], [read]: [commitment, loose], [create]: { ...commitment, id: 'commitment-3', title: 'Hire a van' } });
+  expect(await list.findByText(/Due Jun 15, 2026, 3:00 AM GMT\+9 · Night Market/)).toBeTruthy();
+  expect(list.getByText('Pay the rent').closest('article')!.textContent).toContain(`Due ${formatShowTime(loose.dueAt!, viewerTimeZone())} · Workspace level`);
+  expect(list.getByText(/^Times are in this browser's time zone, /)).toBeTruthy();
+  await userEvent.type(list.getByLabelText('Title'), 'Hire a van');
+  fireEvent.change(list.getByLabelText('Due at'), { target: { value: '2026-06-13T18:00' } });
+  await userEvent.selectOptions(list.getByLabelText('Event'), 'Night Market');
+  expect(list.getByText("Times are in the show's time zone, Asia/Tokyo.")).toBeTruthy();
+  await userEvent.click(list.getByRole('button', { name: 'Add commitment' }));
+  await waitFor(() => expect(server.sent(create)).toEqual([expect.objectContaining({ dueAt: '2026-06-13T09:00:00.000Z', eventId: 'event-1' })]));
 });
 
 it('changes a status, and leaves it alone when that fails', async () => {

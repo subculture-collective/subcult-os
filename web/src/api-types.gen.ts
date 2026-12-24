@@ -843,6 +843,7 @@ export interface ParticipantAssignmentDTO {
   kind: 'task' | 'shift';
   startsAt?: string;
   endsAt?: string;
+  timeZone: string | null;
   status: 'open' | 'assigned' | 'completed';
   participantRequirements: string;
 }
@@ -853,6 +854,7 @@ export interface ParticipantCommitmentDTO {
   eventTitle: string;
   title: string;
   dueAt?: string;
+  timeZone: string | null;
   status: 'open' | 'done' | 'cancelled';
 }
 
@@ -863,6 +865,7 @@ export interface ParticipantOpenShiftDTO {
   title: string;
   startsAt: string;
   endsAt: string;
+  timeZone: string | null;
   participantRequirements: string;
   remainingPlaces: number;
   claimed: boolean;

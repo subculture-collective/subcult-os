@@ -13,6 +13,11 @@ export function timeZones() {
   return [...(Intl.supportedValuesOf?.('timeZone') ?? []), 'UTC'];
 }
 
+/** Goes with the date and time fields of a form that reads them in the zone. */
+export function typedTimesNote(timeZone: TimeZone) {
+  return `Times are in ${timeZone ? "the show's time zone" : "this browser's time zone"}, ${(timeZone || viewerTimeZone()).replaceAll('_', ' ')}.`;
+}
+
 function format(value: string, timeZone: TimeZone, options: Intl.DateTimeFormatOptions) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return value;

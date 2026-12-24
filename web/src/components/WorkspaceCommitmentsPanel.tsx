@@ -1,16 +1,17 @@
 import { useState, type FormEvent } from 'react';
 import { patchJSON, postJSON } from '../api';
 import type { CommitmentDTO, EventDTO } from '../domain';
-import { buildCommitmentCounts, formatDateTime, toRfc3339DateTime } from '../modules/eventEditor/eventEditorModel';
+import { buildCommitmentCounts } from '../modules/eventEditor/eventEditorModel';
 import { PanelLoading } from './PanelLoading';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { formatShowTime, fromInputValue, typedTimesNote } from '../modules/showTime/showTime';
 import { loadWorkspaceCommitments } from '../modules/workspace/workspaceLoaders';
 import { commitmentStatusLabel, commitmentStatusTone, emptyCommitmentForm, sortCommitments } from '../modules/workspace/workspaceModel';
 
 type WorkspaceCommitmentsPanelProps = {
   workspaceId: string;
   /** Names the event of a commitment, and lists the events a new one can belong to. */
-  events: Pick<EventDTO, 'id' | 'title'>[];
+  events: Pick<EventDTO, 'id' | 'title' | 'timeZone'>[];
   canManage: boolean;
   notices: PageNotices;
 };
@@ -27,7 +28,8 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
 
   if (!commitments) return loading ? <PanelLoading title="Commitments" /> : null;
   const counts = buildCommitmentCounts(commitments);
-  const eventTitleById = new Map(events.map((event) => [event.id, event.title] as const));
+  const eventById = new Map(events.map((event) => [event.id, event] as const));
+  const formZone = eventById.get(form.eventId)?.timeZone;
 
   function create(submitEvent: FormEvent<HTMLFormElement>) {
     submitEvent.preventDefault();
@@ -37,10 +39,10 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
       return;
     }
     void change('new', {
-      request: () => postJSON<CommitmentDTO>(commitmentsUrl, {
+      request: async () => postJSON<CommitmentDTO>(commitmentsUrl, {
         title,
         description: form.description.trim(),
-        dueAt: toRfc3339DateTime(form.dueAt),
+        dueAt: form.dueAt ? fromInputValue(form.dueAt, formZone) : undefined,
         eventId: form.eventId || undefined,
       }),
       done: (created) => {
@@ -87,14 +89,15 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
         </div>
       ) : (
         <div className="space-y-3">
-          {commitments.map((commitment) => (
-            <article key={commitment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+          {commitments.map((commitment) => {
+            const event = eventById.get(commitment.eventId ?? '');
+            return <article key={commitment.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="text-lg font-bold text-fg-primary">{commitment.title}</p>
                   <p className="mt-1 text-sm text-fg-secondary">
-                    {commitment.dueAt ? `Due ${formatDateTime(commitment.dueAt)}` : 'No due date'}
-                    {commitment.eventId ? ` · ${eventTitleById.get(commitment.eventId) ?? 'Workspace event'}` : ' · Workspace level'}
+                    {commitment.dueAt ? `Due ${formatShowTime(commitment.dueAt, event?.timeZone)}` : 'No due date'}
+                    {commitment.eventId ? ` · ${event?.title ?? 'Workspace event'}` : ' · Workspace level'}
                   </p>
                 </div>
                 <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${commitmentStatusTone(commitment.status)}`}>
@@ -131,8 +134,8 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
                   </button>
                 </div>
               ) : null}
-            </article>
-          ))}
+            </article>;
+          })}
         </div>
       )}
 
@@ -180,6 +183,7 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
               ))}
             </select>
           </label>
+          <p className="text-sm leading-6 text-fg-secondary">{typedTimesNote(formZone)}</p>
           <button className="btn-primary px-4" type="submit" disabled={busy !== null}>
             Add commitment
           </button>

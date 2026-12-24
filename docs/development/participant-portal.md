@@ -31,9 +31,10 @@ followed by Refresh shows an unauthorized error without those records.
 ## Returned fields
 
 For each person-backed staffing assignment, the API returns only event ID and
-title, staffing item ID, title, kind, start/end times, status, and participant
-requirements. For a
-commitment, it returns only ID, event ID/title, title, due time, and status.
+title, staffing item ID, title, kind, start/end times, the event's time zone, status, and
+participant requirements. For a
+commitment, it returns only ID, event ID/title, title, due time, the event's time zone, and
+status. The page shows these times in that zone and names it.
 Commitments appear only when their owner is the current person and their event
 also has a current person-backed assignment.
 
@@ -222,7 +223,7 @@ or "Member" when they have none; their email is never included.
   releases nothing. Repeat requests write no further notification or audit
   row. The participant never receives an owner's address.
 
-An open shift returns only its ID, event ID and title, title, start and end,
+An open shift returns only its ID, event ID and title, title, start and end, the event's time zone,
 participant requirements, `remainingPlaces`, whether the viewer holds a place,
 whether they can still release it, `organizerManaged`, and the release
 deadline. `organizerManaged` is true when the viewer's place is the single

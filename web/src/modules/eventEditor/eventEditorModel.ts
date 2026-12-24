@@ -61,15 +61,6 @@ export function getWorkspaceId() {
 	return new URLSearchParams(window.location.search).get('workspaceId') ?? '';
 }
 
-export function toRfc3339DateTime(value: string) {
-	if (!value) {
-		return undefined;
-	}
-
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? undefined : date.toISOString();
-}
-
 export function emptyForm(): FormState {
 	const here = viewerTimeZone();
 	return {

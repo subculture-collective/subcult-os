@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { heldReply, refuse, renderAt } from '../test/dom';
@@ -12,8 +12,8 @@ const create = 'POST /api/events/event-1/staffing';
 const update = 'PATCH /api/events/event-1/staffing/staffing-1';
 const notifications = 'GET /api/events/event-1/notifications';
 
-async function openBoard(replies: Record<string, unknown> = {}) {
-  const server = eventEditorApi(publishedEvent, 'owner', replies);
+async function openBoard(replies: Record<string, unknown> = {}, event = publishedEvent) {
+  const server = eventEditorApi(event, 'owner', replies);
   renderAt('/events/event-1', <EventEditorView eventId="event-1" />);
   const board = (await screen.findByText('Staffing board')).closest('section')!;
   return { server, board };
@@ -61,6 +61,18 @@ it.each([
   const { server, board } = await openBoard({ [update]: staffingItem });
   await userEvent.click(await within(board).findByRole('button', { name: button }));
   await waitFor(() => expect(server.sent(update)).toEqual([sent]));
+});
+
+it('reads and shows times in the zone of the show', async () => {
+  const doors = { ...staffingItem, id: 'staffing-2', title: 'Doors', startsAt: '2026-06-13T09:00:00Z', endsAt: undefined };
+  const { server, board } = await openBoard({ [create]: doors }, { ...publishedEvent, timeZone: 'Asia/Tokyo' });
+  expect(await within(board).findByText('Jun 14, 2026, 6:00 AM GMT+9 → Jun 14, 2026, 6:30 AM GMT+9')).toBeTruthy();
+  expect(within(board).getByText("Times are in the show's time zone, Asia/Tokyo.")).toBeTruthy();
+  await userEvent.type(within(board).getByLabelText('Title'), 'Doors');
+  fireEvent.change(within(board).getByLabelText('Starts at'), { target: { value: '2026-06-13T18:00' } });
+  await userEvent.click(within(board).getByRole('button', { name: 'Add staffing item' }));
+  expect(await within(board).findByText('Starts Jun 13, 2026, 6:00 PM GMT+9')).toBeTruthy();
+  expect(server.sent(create)).toEqual([expect.objectContaining({ startsAt: '2026-06-13T09:00:00.000Z', endsAt: null })]);
 });
 
 it('keeps the form after a failed save', async () => {

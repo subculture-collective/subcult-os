@@ -132,3 +132,33 @@ func TestOnlyAnOwnerChangesTheZoneOfAPublishedShow(t *testing.T) {
 		t.Fatalf("Discover = %s", found.Body)
 	}
 }
+
+func TestHelpersAreToldWhereAShiftHappens(t *testing.T) {
+	fx := newClaimFixture(t)
+	helper := addClaimParticipant(t, fx, "helper", fx.roleID, "accepted")
+	starts := claimClock.Add(48 * time.Hour)
+	shiftID := createClaimShift(t, fx, "Doors", starts, starts.Add(2*time.Hour), 1, 1)
+	if _, err := fx.app.db.Exec(t.Context(), `
+		insert into commitments (workspace_id, event_id, title, due_at, owner_person_id, created_by_person_id)
+		values ($1, $2, 'Bring cables', $3, $4, $4)
+	`, fx.workspaceID, fx.eventID, starts, helper.personID); err != nil {
+		t.Fatal(err)
+	}
+	for _, zone := range []any{nil, "America/New_York"} {
+		if _, err := fx.app.db.Exec(t.Context(), `update events set time_zone = $2 where id = $1`, fx.eventID, zone); err != nil {
+			t.Fatal(err)
+		}
+		claimed := postJSON(t, fx.app, helper.cookie, claimPath(shiftID, "claim"), nil, http.StatusOK).JSON
+		listed := getJSON(t, fx.app, helper.cookie, "/api/me/open-shifts", http.StatusOK).JSON.([]any)
+		portal := mustObject(t, getJSON(t, fx.app, helper.cookie, "/api/me/participant-portal", http.StatusOK).JSON)
+		assignments, commitments := portal["assignments"].([]any), portal["commitments"].([]any)
+		if len(listed) != 1 || len(assignments) != 1 || len(commitments) != 1 {
+			t.Fatalf("open shifts = %v, portal = %v", listed, portal)
+		}
+		for _, item := range []any{claimed, listed[0], assignments[0], commitments[0]} {
+			if got, ok := mustObject(t, item)["timeZone"]; !ok || got != zone {
+				t.Fatalf("timeZone = %v, want %v in %v", got, zone, item)
+			}
+		}
+	}
+}
