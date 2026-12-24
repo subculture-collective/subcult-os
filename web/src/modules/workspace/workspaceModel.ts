@@ -198,19 +198,18 @@ export function eventStatusSurface(status: EventStatus) {
 	}
 }
 
+const publishedSummaries = {
+	before: 'Published. Guests can get tickets.',
+	on: 'On now. Run End of Night when the room clears.',
+	over: 'The show is over. Run End of Night to close it.',
+};
+
 export function eventStatusSummary(event: Pick<EventDTO, 'status' | 'startsAt' | 'endsAt'>, now = Date.now()) {
 	switch (event.status) {
 		case 'draft':
 			return 'Draft. Not public until you publish.';
 		case 'published':
-			switch (showPhase(event, now)) {
-				case 'before':
-					return 'Published. Guests can get tickets.';
-				case 'on':
-					return 'On now. Run End of Night when the room clears.';
-				case 'over':
-					return 'The show is over. Run End of Night to close it.';
-			}
+			return publishedSummaries[showPhase(event, now)];
 		case 'postponed':
 			return 'Postponed. Set its new date, or cancel it.';
 		case 'cancelled':
