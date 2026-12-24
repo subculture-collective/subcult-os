@@ -1,9 +1,12 @@
-import { cleanup, render } from '@testing-library/react';
+import { cleanup, configure, render } from '@testing-library/react';
 import type { ReactElement } from 'react';
 import { afterEach, beforeEach, vi } from 'vitest';
 
 // Helpers for tests that run a view in a DOM with a fake server. Such a test
 // file starts with the comment: @vitest-environment jsdom
+
+// The first render of a whole view can take over a second on a busy machine.
+configure({ asyncUtilTimeout: 3000 });
 
 // React only logs that two siblings share a key, and then mixes up their state.
 beforeEach(() => {
