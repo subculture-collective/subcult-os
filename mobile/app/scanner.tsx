@@ -2,11 +2,17 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { CameraView, useCameraPermissions, type BarcodeScanningResult } from 'expo-camera';
 import { router, useLocalSearchParams } from 'expo-router';
-import { ChevronDown, ShieldCheck, Zap } from 'lucide-react-native';
-import { useState } from 'react';
+import { ChevronDown, CircleHelp, ShieldCheck, ShieldX, TriangleAlert, Zap } from 'lucide-react-native';
+import { useRef, useState } from 'react';
 import { ImageBackground, Pressable, StyleSheet, Text, TextInput, View } from 'react-native';
 
 import { checkInTicket } from '@/api/door';
+import { scanFailure, scanResult, stillInView, type ScanResult } from '@/modules/door/scanResult';
+import { PrimaryButton } from '@/ui/PrimaryButton';
+
+const icons = { admitted: ShieldCheck, used: TriangleAlert, refused: ShieldX, unchecked: CircleHelp };
+// Dark enough for white text, and the same in both themes, like the rest of the scanner.
+const colors = { admitted: '#006b2c', used: '#854a00', refused: '#b42332', unchecked: '#3d3846' };
 
 export default function ScannerScreen() {
   const tokens = useThemeTokens();
@@ -15,43 +21,49 @@ export default function ScannerScreen() {
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
   const [code, setCode] = useState('');
-  const [scanState, setScanState] = useState<'idle' | 'success' | 'error'>('idle');
-  const [message, setMessage] = useState('Point the camera at a QR code or enter a code manually.');
+  const [result, setResult] = useState<ScanResult | null>(null);
   const [loading, setLoading] = useState(false);
+  const [torch, setTorch] = useState(false);
   const [permission, requestPermission] = useCameraPermissions();
+  // The camera reports a code many times a second, sooner than the screen can change. So this
+  // is closed at once, and stays closed until the next guest.
+  const busy = useRef(false);
+  const checked = useRef({ code: '', seenAt: 0 });
 
-  async function checkIn(nextCode = code) {
-    const trimmed = nextCode.trim();
-    if (!eventID) {
-      setScanState('error');
-      setMessage('Missing event ID. Open Scanner from Staff mode.');
-      return;
-    }
-    if (!trimmed) {
-      setScanState('error');
-      setMessage('Enter a ticket code first.');
-      return;
-    }
+  function handleBarcodeScanned({ data }: BarcodeScanningResult) {
+    if (stillInView(checked.current, data, Date.now())) checked.current.seenAt = Date.now();
+    else void checkIn(data);
+  }
 
+  async function checkIn(entered: string) {
+    const trimmed = entered.trim();
+    if (busy.current || !eventID || !trimmed) return;
+    busy.current = true;
+    checked.current = { code: entered, seenAt: Date.now() };
     setLoading(true);
-    setScanState('idle');
     setCode(trimmed);
     try {
-      const ticket = await checkInTicket(eventID, trimmed);
-      setScanState('success');
-      setMessage(`${ticket.displayName ?? 'Guest'} • ${ticket.code}`);
+      setResult(scanResult(await checkInTicket(eventID, trimmed)));
     } catch (caught) {
-      setScanState('error');
-      setMessage(caught instanceof Error ? caught.message : 'Unable to check in ticket');
+      setResult(scanFailure(caught));
     } finally {
       setLoading(false);
     }
   }
 
-  function handleBarcodeScanned(result: BarcodeScanningResult) {
-    if (loading || scanState === 'success') return;
-    void checkIn(result.data);
+  function nextGuest() {
+    busy.current = false;
+    setResult(null);
+    setCode('');
   }
+
+  function tryAgain() {
+    busy.current = false;
+    setResult(null);
+    void checkIn(code);
+  }
+
+  const ResultIcon = result ? icons[result.kind] : null;
 
   return (
     <View style={styles.screen}>
@@ -61,21 +73,22 @@ export default function ScannerScreen() {
         imageStyle={styles.backgroundImage}
       />
       <View style={styles.topBar}>
-        <Pressable onPress={() => router.replace('/staff')} style={styles.roundButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back to staff" onPress={() => router.replace('/staff')} style={styles.roundButton}>
           <ChevronDown size={24} color={tokens.color.text.onImmersive} />
         </Pressable>
         <Text style={styles.scannerPill}>SCANNER</Text>
-        <Pressable style={styles.roundButton}>
-          <Zap size={20} color={tokens.color.text.onImmersive} />
+        <Pressable accessibilityRole="switch" accessibilityLabel="Light" accessibilityState={{ checked: torch }} onPress={() => setTorch(!torch)} style={[styles.roundButton, torch && styles.roundButtonOn]}>
+          <Zap size={20} color={torch ? '#000000' : tokens.color.text.onImmersive} />
         </Pressable>
       </View>
 
       <View style={styles.center}>
-        <Pressable onPress={() => void checkIn()} style={styles.viewfinder}>
+        <View style={styles.viewfinder}>
           {permission?.granted ? (
             <CameraView
               style={styles.camera}
               facing="back"
+              enableTorch={torch}
               barcodeScannerSettings={{ barcodeTypes: ['qr'] }}
               onBarcodeScanned={handleBarcodeScanned}
             />
@@ -83,7 +96,7 @@ export default function ScannerScreen() {
             <View style={styles.permissionPanel}>
               <Text style={styles.permissionTitle}>Camera access</Text>
               <Text style={styles.permissionText}>Allow camera access to scan ticket QR codes.</Text>
-              <Pressable onPress={requestPermission} style={styles.permissionButton}>
+              <Pressable accessibilityRole="button" onPress={requestPermission} style={styles.permissionButton}>
                 <Text style={styles.permissionButtonText}>Enable camera</Text>
               </Pressable>
             </View>
@@ -92,35 +105,40 @@ export default function ScannerScreen() {
           <View style={[styles.corner, styles.topRight]} />
           <View style={[styles.corner, styles.bottomLeft]} />
           <View style={[styles.corner, styles.bottomRight]} />
-          {scanState === 'idle' ? <View style={styles.scanLine} /> : null}
-          {scanState === 'success' ? (
-            <View style={styles.successOverlay}>
-              <View style={styles.successIcon}><ShieldCheck size={40} color={tokens.color.status.success} /></View>
-              <Text style={styles.approved}>Approved</Text>
-              <Text style={styles.approvedSub}>{message}</Text>
+          {result && ResultIcon ? (
+            <View accessibilityRole="alert" accessibilityLiveRegion="assertive" style={[styles.resultOverlay, { backgroundColor: colors[result.kind] }]}>
+              <ResultIcon size={64} color={tokens.color.text.onImmersive} />
+              <Text style={styles.resultTitle}>{result.title}</Text>
+              <Text style={styles.resultDetail}>{result.detail}</Text>
             </View>
-          ) : null}
-          {scanState === 'error' ? (
-            <View style={styles.errorOverlay}>
-              <Text style={styles.approved}>Denied</Text>
-              <Text style={styles.approvedSub}>{message}</Text>
-            </View>
-          ) : null}
-        </Pressable>
+          ) : <View style={styles.scanLine} />}
+        </View>
       </View>
 
       <View style={styles.footer}>
-        <TextInput
-          value={code}
-          onChangeText={setCode}
-          placeholder="Ticket code"
-          placeholderTextColor="rgba(255,255,255,0.55)"
-          autoCapitalize="characters"
-          autoCorrect={false}
-          style={styles.input}
-          onSubmitEditing={() => void checkIn()}
-        />
-        <Text style={styles.footerText}>{loading ? 'Checking in…' : message}</Text>
+        {result ? (
+          <>
+            {result.kind === 'unchecked' ? <PrimaryButton variant="secondary" onPress={tryAgain} label="Try again" /> : null}
+            <PrimaryButton onPress={nextGuest} label="Next guest" />
+          </>
+        ) : (
+          <>
+            <TextInput
+              value={code}
+              onChangeText={setCode}
+              accessibilityLabel="Ticket code"
+              placeholder="Ticket code"
+              placeholderTextColor="rgba(255,255,255,0.7)"
+              autoCapitalize="none"
+              autoCorrect={false}
+              editable={!loading}
+              style={styles.input}
+              onSubmitEditing={() => void checkIn(code)}
+            />
+            <PrimaryButton disabled={!eventID || !code.trim()} busy={loading} onPress={() => void checkIn(code)} label={loading ? 'Checking in…' : 'Check in'} />
+            <Text style={styles.footerText}>{eventID ? 'Point the camera at a QR code, or type the ticket code.' : 'Choose an event under Staff first, then open the scanner from there.'}</Text>
+          </>
+        )}
       </View>
     </View>
   );
@@ -132,6 +150,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   backgroundImage: { resizeMode: 'cover' },
   topBar: { position: 'absolute', top: 48, left: 0, right: 0, paddingHorizontal: 16, zIndex: 20, flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
   roundButton: { width: 40, height: 40, borderRadius: 20, backgroundColor: 'rgba(255,255,255,0.20)', alignItems: 'center', justifyContent: 'center' },
+  roundButtonOn: { backgroundColor: tokens.color.text.onImmersive },
   scannerPill: { color: tokens.color.text.onImmersive, backgroundColor: 'rgba(255,255,255,0.20)', paddingHorizontal: 16, paddingVertical: 7, borderRadius: tokens.radius.pill, overflow: 'hidden', fontSize: 14, fontWeight: '700', letterSpacing: 1.4 },
   center: { flex: 1, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 32, zIndex: 10 },
   viewfinder: { width: '100%', aspectRatio: 1, borderWidth: 2, borderColor: 'rgba(255,255,255,0.30)', borderRadius: 40, position: 'relative' },
@@ -147,11 +166,9 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   bottomLeft: { bottom: -4, left: -4, borderBottomWidth: 4, borderLeftWidth: 4, borderBottomLeftRadius: 40 },
   bottomRight: { bottom: -4, right: -4, borderBottomWidth: 4, borderRightWidth: 4, borderBottomRightRadius: 40 },
   scanLine: { position: 'absolute', left: '5%', right: '5%', top: '50%', height: 2, backgroundColor: tokens.color.status.success, borderRadius: tokens.radius.pill },
-  successOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 38, backgroundColor: 'rgba(34,197,94,0.90)', alignItems: 'center', justifyContent: 'center', padding: 22 },
-  errorOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 38, backgroundColor: 'rgba(239,68,68,0.90)', alignItems: 'center', justifyContent: 'center', padding: 22 },
-  successIcon: { width: 80, height: 80, borderRadius: 40, backgroundColor: tokens.color.surface.panel, alignItems: 'center', justifyContent: 'center', marginBottom: 16 },
-  approved: { color: tokens.color.text.onImmersive, fontSize: 24, fontWeight: '700', textAlign: 'center' },
-  approvedSub: { color: 'rgba(255,255,255,0.82)', fontWeight: '600', textAlign: 'center' },
+  resultOverlay: { position: 'absolute', top: 0, right: 0, bottom: 0, left: 0, borderRadius: 38, alignItems: 'center', justifyContent: 'center', gap: 10, padding: 22 },
+  resultTitle: { color: tokens.color.text.onImmersive, fontSize: 28, fontWeight: '700', textAlign: 'center' },
+  resultDetail: { color: tokens.color.text.onImmersive, fontSize: 16, lineHeight: 22, fontWeight: '600', textAlign: 'center' },
   footer: { gap: 12, padding: 32, paddingBottom: 48, zIndex: 10 },
   input: { minHeight: 54, borderRadius: 18, backgroundColor: 'rgba(255,255,255,0.18)', color: tokens.color.text.onImmersive, paddingHorizontal: 16, fontWeight: '700', letterSpacing: 1.5 },
   footerText: { textAlign: 'center', color: 'rgba(255,255,255,0.70)', fontSize: 14, fontWeight: '600' },
