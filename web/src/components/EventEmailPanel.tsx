@@ -36,11 +36,11 @@ function Message({ to, email: { toSend, subject, body } }: { to: string; email: 
   );
 }
 
-const NEWS = { cancellation: 'the cancellation', move: 'the new time' };
+const NEWS = { cancellation: 'the cancellation', postponement: 'the postponement', move: 'the new time' };
 
 /**
- * Emails the guests and crew that a show is cancelled or has moved, once its owner has read
- * the messages and confirmed. The messages give times in the owner's time zone and name it.
+ * Emails the guests and crew that a show is cancelled, postponed or has moved, once its owner
+ * has read the messages and confirmed. The messages give times in the owner's time zone and name it.
  */
 export function EventEmailPanel({ eventId, about, notices }: { eventId: string; about: keyof typeof NEWS; notices: PageNotices }) {
   const path = `/api/events/${eventId}/${about}-email?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;

@@ -717,7 +717,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   <p className="text-xs uppercase tracking-[0.2em] text-status-warning">Next steps</p>
                   <h2 className="mt-2 text-2xl font-bold text-fg-primary">This show is postponed</h2>
                   <p className="mt-2">
-                    {canReviewApplications ? 'Nobody was emailed, so tell your guests and crew yourself. Set the new date here once you have it, or cancel the show.' : 'An owner can set the new date or cancel the show.'}
+                    {canReviewApplications ? 'Email your guests and crew from this page. Set the new date here once you have it, or cancel the show.' : 'An owner can set the new date or cancel the show.'}
                     {event.pricingMode !== 'free' && canManageFinance ? ' If a guest does not want to wait, refund them under Paid tickets.' : ''}
                   </p>
                 </section>
@@ -725,7 +725,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canReviewApplications && (postponed || isPublishedEvent(event.status)) ? (
                 <>
-                  {postponed ? null : <EventEmailPanel key={`move-email:${event.id}:${event.startsAt}`} eventId={event.id} about="move" notices={notices} />}
+                  <EventEmailPanel key={`${event.status}-email:${event.id}:${event.startsAt}`} eventId={event.id} about={postponed ? 'postponement' : 'move'} notices={notices} />
                   <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}:${event.status}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
                   {postponed ? null : <PostponeShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onPostpone={() => void takeShowOff('postpone')} />}
                   <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void takeShowOff('cancel')} />

@@ -21,10 +21,15 @@ export const cancellationEmail: EventEmailsDTO = {
   guests: { ...cancellationMessage, body: 'Night Market is cancelled.\n\nView your ticket: [link to their ticket]', toSend: 26 },
   crew: { ...cancellationMessage, body: 'Night Market is cancelled. You are no longer needed for it.', toSend: 1 },
 };
+const postponementMessage = { ...unsent, subject: 'Postponed: Night Market' };
+export const postponementEmail: EventEmailsDTO = {
+  guests: { ...postponementMessage, body: 'Night Market is postponed. Your ticket stays valid for the new date.', toSend: 26 },
+  crew: { ...postponementMessage, body: 'Night Market is postponed. You are not needed on that date.', toSend: 1 },
+};
 const moveMessage = { ...unsent, subject: 'New date and time: Night Market' };
 /** The emails about a move that nobody needs to hear of. */
 export const moveEmail: EventEmailsDTO = { guests: { ...moveMessage, body: 'Night Market has moved. Your ticket is still valid.' }, crew: { ...moveMessage, body: 'Night Market has moved. Check the times of your shifts.' } };
-export function eventEmailPath(about: 'cancellation' | 'move') {
+export function eventEmailPath(about: 'cancellation' | 'postponement' | 'move') {
   return `/api/events/event-1/${about}-email?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
 }
 
@@ -117,6 +122,7 @@ export function eventEditorApi(shown: EventDTO, viewer: WorkspaceRole, replies: 
     'GET /api/workspaces/workspace-1/profiles': [],
     'GET /api/workspaces/workspace-1/events': [shown],
     [`GET ${eventEmailPath('cancellation')}`]: cancellationEmail,
+    [`GET ${eventEmailPath('postponement')}`]: postponementEmail,
     [`GET ${eventEmailPath('move')}`]: moveEmail,
     ...(closed ? {
       'GET /api/events/event-1/report': report,

@@ -119,7 +119,7 @@ func (a *App) handleListEventNotifications(w http.ResponseWriter, r *http.Reques
 	rows, err := a.db.Query(r.Context(), `
 		select id, event_id, recipient_email, notification_type, related_type, related_id, subject, preview, status, created_at
 		from notification_events
-		where event_id = $1 and related_type not in ('event_cancellation', 'event_move')
+		where event_id = $1 and related_type not in ('event_cancellation', 'event_postponement', 'event_move')
 		order by created_at desc
 		limit 50
 	`, event.ID)

@@ -240,3 +240,115 @@ func TestOwnerEmailsPeopleWhoKnowAnotherDate(t *testing.T) {
 	r.cancel(r.ownerCookie, http.StatusOK)
 	getJSON(t, r.app, r.ownerCookie, path, http.StatusConflict)
 }
+
+func TestOwnerEmailsPeopleAboutAPostponementAndTheDateAfterIt(t *testing.T) {
+	r := newRefundFixture(t)
+	r.app.config.MailDeliveryEnabled, r.app.config.MailFrom = true, "tickets@example.test"
+	planned := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC) // createEvent's start.
+	r.app.now = func() time.Time { return planned.AddDate(0, 0, -3) }
+	next := time.Date(2026, 11, 7, 1, 0, 0, 0, time.UTC)
+	const plannedText, nextText = "Wednesday 1 July 2026 at 15:00 CDT", "Friday 6 November 2026 at 19:00 CST"
+	guest, late, crew := r.email("buyer"), r.email("late"), r.email("performer")
+	if _, err := r.app.db.Exec(t.Context(), `
+		with role as (
+			insert into event_roles (event_id, name, capacity, created_by_person_id) select id, 'Performer', 2, created_by_person_id from events where id = $1 returning id, event_id
+		)
+		insert into event_role_applications (event_id, role_id, applicant_name, applicant_email, status) select event_id, id, 'Alex', $2, 'accepted' from role
+	`, r.eventID, crew); err != nil {
+		t.Fatal(err)
+	}
+	path := func(about string) string {
+		return "/api/events/" + r.eventID + "/" + about + "-email?timeZone=America/Chicago"
+	}
+	expect := func(about string, guests, crew float64) (toGuests, toCrew string) {
+		t.Helper()
+		got := mustObject(t, getJSON(t, r.app, r.ownerCookie, path(about), http.StatusOK).JSON)
+		g, c := mustObject(t, got["guests"]), mustObject(t, got["crew"])
+		if g["toSend"] != guests || c["toSend"] != crew {
+			t.Fatalf("to send about the %s = %v, want %v guests and %v crew", about, got, guests, crew)
+		}
+		return g["body"].(string), c["body"].(string)
+	}
+	send := func(about string) {
+		t.Helper()
+		for range 2 {
+			postJSON(t, r.app, r.ownerCookie, path(about), map[string]any{}, http.StatusOK)
+		}
+		expect(about, 0, 0)
+	}
+	mail := func(to string) (bodies []string) {
+		t.Helper()
+		if err := r.app.db.QueryRow(t.Context(), `
+			select coalesce(array_agg(body order by created_at), '{}') from email_outbox where related_type in ('event_postponement', 'event_move') and recipient_email = $1
+		`, to).Scan(&bodies); err != nil {
+			t.Fatal(err)
+		}
+		return bodies
+	}
+
+	getJSON(t, r.app, r.ownerCookie, path("postponement"), http.StatusConflict)
+	r.postpone(r.ownerCookie, http.StatusOK)
+	for cookie, status := range map[*http.Cookie]int{r.memberCookie: http.StatusForbidden, nil: http.StatusUnauthorized} {
+		getJSON(t, r.app, cookie, path("postponement"), status)
+		postJSON(t, r.app, cookie, path("postponement"), map[string]any{}, status)
+	}
+	getJSON(t, r.app, r.ownerCookie, path("move"), http.StatusConflict)
+	toGuests, toCrew := expect("postponement", 1, 1)
+	postponed := "Night Market is postponed. It was planned for " + plannedText + ", and there is no new date yet."
+	if !strings.HasPrefix(toGuests, postponed+" Your ticket stays valid for the new date.") || !strings.Contains(toGuests, "full refund") || !strings.HasPrefix(toCrew, postponed) || strings.Contains(toCrew, "ticket") {
+		t.Fatalf("guests read %q, crew read %q", toGuests, toCrew)
+	}
+	send("postponement")
+	if got := mail(guest); len(got) != 1 || got[0] != strings.Replace(toGuests, "[link to their ticket]", r.app.publicTicketURL(r.code), 1) {
+		t.Fatalf("guest was sent %q", got)
+	}
+	if list := getJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/notifications", http.StatusOK); strings.Contains(list.Body, guest) {
+		t.Fatalf("the notification list names a guest: %s", list.Body)
+	}
+
+	// They were told that there is no date, so they are told of one, also when it is the old one.
+	r.move(r.ownerCookie, planned, false, http.StatusOK)
+	toGuests, toCrew = expect("move", 1, 1)
+	backOn := "Night Market was postponed, and is now on " + plannedText + "."
+	if !strings.HasPrefix(toGuests, backOn+" Your ticket is still valid.") || !strings.HasPrefix(toCrew, backOn) {
+		t.Fatalf("guests read %q, crew read %q", toGuests, toCrew)
+	}
+	send("move")
+	// Changing only the end is no news, and does not hide what became of those emails.
+	end := planned.Add(5 * time.Hour).Format(time.RFC3339)
+	postJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID+"/move", map[string]any{"startsAt": planned.Format(time.RFC3339), "endsAt": end}, http.StatusOK)
+	expect("move", 0, 0)
+	if got := mustObject(t, mustObject(t, getJSON(t, r.app, r.ownerCookie, path("move"), http.StatusOK).JSON)["guests"]); got["waiting"] != float64(1) {
+		t.Fatalf("after changing the end, guests = %v", got)
+	}
+
+	// Another postponement is news again. Here nobody is emailed about it.
+	r.postpone(r.ownerCookie, http.StatusOK)
+	expect("postponement", 1, 1)
+	r.move(r.ownerCookie, next, false, http.StatusOK)
+	patchJSON(t, r.app, r.ownerCookie, "/api/events/"+r.eventID, map[string]any{"ticketAllocation": 2}, http.StatusOK)
+	id, _ := insertPendingStripeTicket(t, r.lifecycleFixture, r.eventID, late, "Late Guest", testStripeSessionID(t, "cs_late"))
+	if _, err := r.app.db.Exec(t.Context(), `update tickets set payment_status = 'paid', paid_at = now() where id = $1`, id); err != nil {
+		t.Fatal(err)
+	}
+	if toGuests, _ = expect("move", 1, 1); !strings.HasPrefix(toGuests, "Night Market was postponed, and is now on "+nextText+".") {
+		t.Fatalf("guests read %q", toGuests)
+	}
+
+	// The show moves before they are told, so the preview covers both kinds of guest.
+	r.move(r.ownerCookie, planned, false, http.StatusOK)
+	if toGuests, _ = expect("move", 2, 1); !strings.HasPrefix(toGuests, "Night Market [was postponed, or was planned for the date they know], and is now on "+plannedText+".") {
+		t.Fatalf("guests read %q", toGuests)
+	}
+	send("move")
+	if got := mail(guest); len(got) != 3 || !strings.HasPrefix(got[2], backOn) {
+		t.Fatalf("guest was sent %q", got)
+	}
+	if got := mail(late); len(got) != 1 || !strings.HasPrefix(got[0], "Night Market has moved. It was planned for "+nextText+", and is now on "+plannedText+".") {
+		t.Fatalf("late guest was sent %q", got)
+	}
+	var queued int
+	if err := r.app.db.QueryRow(t.Context(), `select sum((metadata->>'queued')::int) from audit_entries where action = 'event.postponement_emailed'`).Scan(&queued); err != nil || queued != 2 {
+		t.Fatalf("audited %d emails about the postponement, %v", queued, err)
+	}
+}
