@@ -3,7 +3,7 @@ import type { ParticipantOpenShiftDTO } from '../../domain';
 import { openShiftAction, remainingPlacesLabel, replaceOpenShift } from './openShiftsModel';
 
 const shift: ParticipantOpenShiftDTO = {
-	staffingItemId: 'shift-1', eventId: 'event-1', eventTitle: 'Night Market', title: 'Door', startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T20:00:00Z',
+	staffingItemId: 'shift-1', eventId: 'event-1', eventTitle: 'Night Market', title: 'Door', startsAt: '2026-07-01T18:00:00Z', endsAt: '2026-07-01T20:00:00Z', timeZone: null,
 	participantRequirements: '', remainingPlaces: 2, claimed: false, canRelease: false, organizerManaged: false, releaseDeadline: '2026-06-30T18:00:00Z',
 };
 

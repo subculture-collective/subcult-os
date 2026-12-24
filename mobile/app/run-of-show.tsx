@@ -5,9 +5,8 @@ import { CheckCircle2, ChevronLeft, Circle, Clock, Plus, X } from 'lucide-react-
 import { useEffect, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatTime } from '@/api/format';
-import { createEventStaffing, listEventStaffing, updateEventStaffing, updateEventStaffingStatus } from '@/api/staff';
-import type { EventStaffingItemDTO } from '@/api/types';
+import { createEventStaffing, getEvent, listEventStaffing, updateEventStaffing, updateEventStaffingStatus } from '@/api/staff';
+import type { EventDTO, EventStaffingItemDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
@@ -20,8 +19,8 @@ import {
 	parseOptionalDateTime,
 	sortRunOfShowItems,
 	staffingHolderLabel,
-	toRunOfShowInputValue,
 } from '@/modules/runOfShow/runOfShowModel';
+import { formatShowClock, toInputValue } from '@/modules/showTime/showTime';
 
 export default function RunOfShowScreen() {
   const tokens = useThemeTokens();
@@ -31,6 +30,7 @@ export default function RunOfShowScreen() {
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
   const [items, setItems] = useState<EventStaffingItemDTO[]>([]);
+  const [event, setEvent] = useState<EventDTO | null>(null);
   const [loading, setLoading] = useState(Boolean(eventID));
   const [error, setError] = useState<string | null>(eventID ? null : 'Missing event ID. Open Run of Show from Staff mode.');
   const [updatingID, setUpdatingID] = useState<string | null>(null);
@@ -45,8 +45,9 @@ export default function RunOfShowScreen() {
       setLoading(true);
       setError(null);
       try {
-        const loaded = await listEventStaffing(eventID);
+        const [show, loaded] = await Promise.all([getEvent(eventID), listEventStaffing(eventID)]);
         if (!cancelled) {
+          setEvent(show);
           setItems(sortRunOfShowItems(loaded));
         }
       } catch (caught) {
@@ -76,14 +77,14 @@ export default function RunOfShowScreen() {
   }
 
   async function saveForm() {
-    if (!eventID || creating) return;
+    if (!event || creating) return;
     const title = form.title.trim();
     if (!title) {
       setError('Title is required for a run-of-show item.');
       return;
     }
-    const startsAt = parseOptionalDateTime(form.startsAt);
-    const endsAt = parseOptionalDateTime(form.endsAt);
+    const startsAt = parseOptionalDateTime(form.startsAt, event.timeZone);
+    const endsAt = parseOptionalDateTime(form.endsAt, event.timeZone);
     if (startsAt === false || endsAt === false) {
       setError('Use date/time like 2026-06-19 21:00, or leave it blank.');
       return;
@@ -118,8 +119,8 @@ export default function RunOfShowScreen() {
       kind: item.kind,
       notes: item.notes,
 		participantRequirements: item.participantRequirements,
-      startsAt: toRunOfShowInputValue(item.startsAt),
-      endsAt: toRunOfShowInputValue(item.endsAt),
+      startsAt: toInputValue(item.startsAt ?? '', event?.timeZone),
+      endsAt: toInputValue(item.endsAt ?? '', event?.timeZone),
     });
     setError(null);
   }
@@ -185,15 +186,15 @@ export default function RunOfShowScreen() {
             multiline
             style={styles.notesInput}
           />
-          <PrimaryButton busy={creating} onPress={() => void saveForm()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingID ? 'Save changes' : 'Add item'} />
-          <Text style={styles.helpText}>{editingID ? 'Kind cannot be changed after creation yet. Times are optional.' : 'Times are optional. Use local format like 2026-06-19 21:00.'}</Text>
+          <PrimaryButton busy={creating} disabled={!event} onPress={() => void saveForm()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingID ? 'Save changes' : 'Add item'} />
+          <Text style={styles.helpText}>{editingID ? 'Kind cannot be changed after creation yet. ' : ''}Times are optional. Write them like 2026-06-19 21:00, in {event?.timeZone ? `the show's time zone, ${event.timeZone.replaceAll('_', ' ')}` : 'the time zone of this phone'}.</Text>
         </View>
         {loading ? <Text style={styles.message}>Loading run of show…</Text> : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {!loading && !error && items.length === 0 ? <Text style={styles.message}>No staffing items yet.</Text> : null}
         {items.map((task) => (
           <View key={task.id} style={styles.taskRow}>
-            <Text style={styles.time}>{task.startsAt ? formatTime(task.startsAt) : '—'}</Text>
+            <Text style={styles.time}>{task.startsAt ? formatShowClock(task.startsAt, event?.timeZone) : '—'}</Text>
             <View style={styles.iconWrap}>{statusIcon(task.status, tokens)}</View>
             <View style={[styles.taskBody, task.status === 'completed' && styles.completed]}>
               <Text style={styles.taskTitle}>{task.title}</Text>

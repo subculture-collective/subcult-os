@@ -6,12 +6,10 @@ import {
 	buildUpdateRunOfShowPayload,
 	emptyRunOfShowForm,
 	isRunOfShowTimeRangeValid,
-	parseOptionalDateTime,
 	staffingKindLabel,
 	staffingStatusLabel,
 	staffingWindowLabel,
 	sortRunOfShowItems,
-	toDateTimeLocalInputValue,
 } from './runOfShowModel';
 
 function staffingItem(overrides: Partial<EventStaffingItemDTO>): EventStaffingItemDTO {
@@ -40,17 +38,15 @@ describe('run of show helpers', () => {
 		expect(emptyRunOfShowForm().kind).toBe('task');
 		expect(staffingStatusLabel('assigned')).toBe('Assigned');
 		expect(staffingKindLabel('shift')).toBe('Shift');
-		expect(
-			staffingWindowLabel(staffingItem({ id: '1', startsAt: '2026-06-18T10:00:00Z' })),
-		).toContain('Starts');
 	});
 
-	it('parses and converts local time values', () => {
-		const localValue = toDateTimeLocalInputValue('2026-06-18T10:15:00.000Z');
-		expect(localValue).toMatch(/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/);
-		expect(parseOptionalDateTime(localValue)).toBe('2026-06-18T10:15:00.000Z');
-		expect(parseOptionalDateTime('')).toBeNull();
-		expect(parseOptionalDateTime('not a time')).toBe(false);
+	it('says when an item is in the zone of the show', () => {
+		const label = (times: Partial<EventStaffingItemDTO>) => staffingWindowLabel(staffingItem(times), 'America/New_York');
+		const startsAt = '2026-06-19T00:00:00Z', endsAt = '2026-06-19T05:30:00Z';
+		expect(label({ startsAt, endsAt })).toBe('Jun 18, 2026, 8:00 PM EDT → Jun 19, 2026, 1:30 AM EDT');
+		expect(label({ startsAt })).toBe('Starts Jun 18, 2026, 8:00 PM EDT');
+		expect(label({ endsAt })).toBe('Ends Jun 19, 2026, 1:30 AM EDT');
+		expect(label({})).toBe('No time window set');
 	});
 
 	it('sorts by status, start time, created time, then id', () => {

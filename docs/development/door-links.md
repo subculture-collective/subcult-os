@@ -6,7 +6,8 @@ admits guests without an account. Organizers, finance, door, crew and
 participants cannot create, list or revoke links. Normal signed-in Door access
 keeps its existing permission rules.
 
-The owner chooses a local start and end time, at most seven days apart. The API
+The owner chooses a start and end time in [the show's time
+zone](event-lifecycle-changes.md#the-shows-time-zone), at most seven days apart. The API
 stores UTC instants, a label, the creator and a token hash. The complete URL is
 shown once. Share it privately: possession is admission authority; v1 does not
 add a PIN or permission to sell, refund, edit the event or read other operator

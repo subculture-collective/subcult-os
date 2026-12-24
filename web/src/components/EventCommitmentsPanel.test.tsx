@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor, within } from '@testing-library/react';
+import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import { heldReply, refuse, renderAt } from '../test/dom';
@@ -12,7 +12,7 @@ const create = 'POST /api/workspaces/workspace-1/commitments';
 const update = 'PATCH /api/workspaces/workspace-1/commitments/commitment-1';
 
 function open(replies: Record<string, unknown> = {}) {
-  const server = eventEditorApi(publishedEvent, 'owner', replies);
+  const server = eventEditorApi({ ...publishedEvent, timeZone: 'Asia/Tokyo' }, 'owner', replies);
   renderAt('/events/event-1', <EventEditorView eventId="event-1" />);
   return server;
 }
@@ -33,11 +33,13 @@ it('says it is loading, then shows the commitments', async () => {
 
 it('adds a commitment and clears the form', async () => {
   const { server, list } = await openList({ [create]: { ...commitment, id: 'commitment-2', title: 'Hire a van' } });
+  expect(within(list).getByText(/Due Jun 15, 2026, 3:00 AM GMT\+9/)).toBeTruthy();
   await userEvent.type(within(list).getByLabelText('Title'), 'Hire a van');
+  fireEvent.change(within(list).getByLabelText('Due at'), { target: { value: '2026-06-13T18:00' } });
   await userEvent.click(within(list).getByRole('button', { name: 'Add commitment' }));
   expect(await within(list).findByText('Hire a van')).toBeTruthy();
   expect(within(list).getByLabelText('Title')).toHaveProperty('value', '');
-  expect(server.sent(create)).toEqual([expect.objectContaining({ title: 'Hire a van', eventId: 'event-1' })]);
+  expect(server.sent(create)).toEqual([expect.objectContaining({ title: 'Hire a van', eventId: 'event-1', dueAt: '2026-06-13T09:00:00.000Z' })]);
 });
 
 it('changes a status, and leaves it alone when that fails', async () => {

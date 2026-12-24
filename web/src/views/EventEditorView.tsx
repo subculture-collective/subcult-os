@@ -842,7 +842,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               ) : null}
 
               {event ? (
-                <StaffingBoardPanel key={`staffing:${event.id}:${event.startsAt}`} eventId={event.id} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
+                <StaffingBoardPanel key={`staffing:${event.id}:${event.startsAt}`} eventId={event.id} timeZone={event.timeZone} canManage={canManageStaffing} roles={roles ?? []} assignees={staffingAssigneeOptions}
                   notices={notices} onChanged={() => setNotificationsVersion((current) => current + 1)} />
               ) : null}
 

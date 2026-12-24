@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
-import { formatShowDay, formatShowHour, formatShowTime, fromInputValue, phoneTimeZone, toInputValue } from './showTime';
+import { formatShowClock, formatShowDay, formatShowHour, formatShowTime, fromInputValue, phoneTimeZone, toInputValue } from './showTime';
 
 describe('show times', () => {
 	it('says when a show is where it happens, and names the zone', () => {
 		expect(formatShowTime('2026-06-14T00:00:00Z', 'America/New_York')).toBe('Jun 13, 2026, 8:00 PM EDT');
 		expect(formatShowDay('2026-06-14T00:00:00Z', 'America/New_York')).toBe('Jun 13');
 		expect(formatShowHour('2026-12-14T01:00:00Z', 'America/New_York')).toBe('8:00 PM EST');
+		expect(formatShowClock('2026-12-14T01:00:00Z', 'America/New_York')).toBe('8:00 PM');
 	});
 
 	it('uses the zone of the phone for an event without one, or with one the phone does not know', () => {

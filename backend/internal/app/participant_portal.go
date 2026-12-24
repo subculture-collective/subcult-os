@@ -25,6 +25,7 @@ type participantAssignmentDTO struct {
 	Kind                    string  `json:"kind" enum:"task,shift"`
 	StartsAt                *string `json:"startsAt,omitempty"`
 	EndsAt                  *string `json:"endsAt,omitempty"`
+	TimeZone                *string `json:"timeZone"`
 	Status                  string  `json:"status" enum:"open,assigned,completed"`
 	ParticipantRequirements string  `json:"participantRequirements"`
 
@@ -41,6 +42,7 @@ type participantCommitmentDTO struct {
 	EventTitle string  `json:"eventTitle"`
 	Title      string  `json:"title"`
 	DueAt      *string `json:"dueAt,omitempty"`
+	TimeZone   *string `json:"timeZone"`
 	Status     string  `json:"status" enum:"open,done,cancelled"`
 }
 
@@ -121,7 +123,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 	assignments, err := a.db.Query(ctx, `
 		select e.workspace_id, e.id, e.title || case when e.cancelled_at is not null then ' (cancelled)' when e.status = 'postponed' then ' (postponed)' else '' end,
 		       esi.id, esi.title, esi.kind,
-		       esi.starts_at, esi.ends_at,
+		       esi.starts_at, esi.ends_at, e.time_zone,
 		       case when esi.status = 'open' then 'assigned' else esi.status end,
 		       esi.participant_requirements, e.location_display,
 		       -- A claimed place also revises when it is (re)claimed, so a
@@ -153,7 +155,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 		var assignment participantAssignmentDTO
 		var startsAt, endsAt sql.NullTime
 		if err := assignments.Scan(&workspaceID, &assignment.EventID, &assignment.EventTitle, &assignment.StaffingItemID,
-			&assignment.Title, &assignment.Kind, &startsAt, &endsAt, &assignment.Status, &assignment.ParticipantRequirements,
+			&assignment.Title, &assignment.Kind, &startsAt, &endsAt, &assignment.TimeZone, &assignment.Status, &assignment.ParticipantRequirements,
 			&assignment.locationDisplay, &assignment.revisedAt); err != nil {
 			return participantPortalLoad{}, err
 		}
@@ -169,7 +171,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 	}
 
 	commitments, err := a.db.Query(ctx, `
-		select e.workspace_id, c.id, e.id, e.title || case when e.cancelled_at is not null then ' (cancelled)' when e.status = 'postponed' then ' (postponed)' else '' end, c.title, c.due_at, c.status
+		select e.workspace_id, c.id, e.id, e.title || case when e.cancelled_at is not null then ' (cancelled)' when e.status = 'postponed' then ' (postponed)' else '' end, c.title, c.due_at, e.time_zone, c.status
 		from commitments c
 		join events e on e.id = c.event_id and e.workspace_id = c.workspace_id
 		join workspace_members wm on wm.workspace_id = e.workspace_id
@@ -199,7 +201,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 		var commitment participantCommitmentDTO
 		var dueAt sql.NullTime
 		if err := commitments.Scan(&workspaceID, &commitment.ID, &commitment.EventID, &commitment.EventTitle,
-			&commitment.Title, &dueAt, &commitment.Status); err != nil {
+			&commitment.Title, &dueAt, &commitment.TimeZone, &commitment.Status); err != nil {
 			return participantPortalLoad{}, err
 		}
 		commitment.DueAt = participantPortalTime(dueAt)

@@ -1,4 +1,5 @@
 import type { ParticipantOpenShiftDTO } from '../../domain';
+import { formatShowTime } from '../showTime/showTime';
 
 export type OpenShiftAction = 'claim' | 'full' | 'release' | 'contact-organizer' | 'organizer-managed';
 
@@ -19,8 +20,6 @@ export function replaceOpenShift(shifts: ParticipantOpenShiftDTO[] | null, updat
 	return shifts.map((shift) => (shift.staffingItemId === updated.staffingItemId ? updated : shift));
 }
 
-export function formatShiftTime(value: string | null | undefined) {
-	if (!value) return 'Time to be confirmed';
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+export function formatShiftTime(value: string | null | undefined, timeZone: string | null) {
+	return value ? formatShowTime(value, timeZone) : 'Time to be confirmed';
 }

@@ -1,4 +1,5 @@
 import type { EventStaffingItemDTO } from '@/api/types';
+import { fromInputValue } from '@/modules/showTime/showTime';
 
 export type RunOfShowFormState = {
 	title: string;
@@ -32,25 +33,13 @@ export function emptyRunOfShowForm(): RunOfShowFormState {
 	return { title: '', kind: 'task', notes: '', participantRequirements: '', startsAt: '', endsAt: '' };
 }
 
-export function parseOptionalDateTime(value: string): string | null | false {
-	const trimmed = value.trim();
-	if (!trimmed) return null;
-	const date = new Date(trimmed.replace(' ', 'T'));
-	if (Number.isNaN(date.getTime())) return false;
-	return date.toISOString();
+export function parseOptionalDateTime(value: string, timeZone: string | null): string | null | false {
+	return value.trim() ? fromInputValue(value, timeZone) ?? false : null;
 }
 
 export function isRunOfShowTimeRangeValid(startsAt: string | null, endsAt: string | null) {
 	if (!startsAt || !endsAt) return true;
 	return new Date(endsAt).getTime() >= new Date(startsAt).getTime();
-}
-
-export function toRunOfShowInputValue(value: string | undefined) {
-	if (!value) return '';
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
-	const offset = date.getTimezoneOffset();
-	return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16).replace('T', ' ');
 }
 
 export function staffingStatusOrder(status: EventStaffingItemDTO['status']) {
@@ -103,27 +92,6 @@ export function staffingStatusLabel(status: EventStaffingItemDTO['status']) {
 
 export function staffingKindLabel(kind: EventStaffingItemDTO['kind']) {
 	return kind === 'task' ? 'Task' : 'Shift';
-}
-
-function formatDateTime(value: string) {
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
-export function staffingWindowLabel(item: EventStaffingItemDTO) {
-	if (item.startsAt && item.endsAt) {
-		return `${formatDateTime(item.startsAt)} → ${formatDateTime(item.endsAt)}`;
-	}
-
-	if (item.startsAt) {
-		return `Starts ${formatDateTime(item.startsAt)}`;
-	}
-
-	if (item.endsAt) {
-		return `Ends ${formatDateTime(item.endsAt)}`;
-	}
-
-	return 'No time window set';
 }
 
 export function buildCreateRunOfShowPayload(form: RunOfShowFormState, startsAt: string | null, endsAt: string | null): RunOfShowCreatePayload {

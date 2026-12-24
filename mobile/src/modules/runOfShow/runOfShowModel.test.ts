@@ -11,8 +11,6 @@ import {
 	staffingHolderLabel,
 	staffingKindLabel,
 	staffingStatusLabel,
-	staffingWindowLabel,
-	toRunOfShowInputValue,
 } from './runOfShowModel';
 
 // What the server sends for an item with one place and nobody on it.
@@ -20,9 +18,10 @@ const onePlace = { capacity: 1, claimsOpen: false, releaseCutoffHours: 0, claimR
 
 describe('runOfShowModel', () => {
 	it('parses optional datetimes', () => {
-		expect(parseOptionalDateTime('')).toBeNull();
-		expect(parseOptionalDateTime('not a date')).toBe(false);
-		expect(parseOptionalDateTime('2026-06-18 09:30')).toBe(new Date('2026-06-18 09:30').toISOString());
+		expect(parseOptionalDateTime(' ', 'America/New_York')).toBeNull();
+		expect(parseOptionalDateTime('not a date', 'America/New_York')).toBe(false);
+		expect(parseOptionalDateTime('2026-06-18 09:30', 'America/New_York')).toBe('2026-06-18T13:30:00.000Z');
+		expect(parseOptionalDateTime('2026-06-18 09:30', null)).toBe(new Date('2026-06-18T09:30').toISOString());
 	});
 
 	it('sorts staffing items by status then time then id', () => {
@@ -91,8 +90,6 @@ describe('staffingHolderLabel', () => {
 			claims: [{ id: 'claim-1', personId: 'person-1', name: 'Sam', source: 'self', createdAt: '2026-06-18T09:00:00Z' }],
 		};
 		expect(staffingHolderLabel(shift)).toBe('1/2 places');
-		expect(staffingWindowLabel(shift)).toMatch(/^Starts /);
-		expect(toRunOfShowInputValue(shift.endsAt)).toBe('');
 		expect(sortRunOfShowItems([{ ...shift, id: 'untimed', startsAt: undefined }, shift]).map((item) => item.id)).toEqual(['shift-1', 'untimed']);
 	});
 });
