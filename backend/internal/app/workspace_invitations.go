@@ -92,6 +92,9 @@ func isWorkspaceMember(ctx context.Context, tx pgx.Tx, workspaceID, email string
 // sends the link.
 func (a *App) inviteToWorkspace(ctx context.Context, tx pgx.Tx, workspaceID, actorID, email, role string) (invitationCreatedDTO, error) {
 	invitation := invitationCreatedDTO{WorkspaceID: workspaceID, Email: email, Role: role}
+	if err := refuseIfBlocked(ctx, tx, workspaceID); err != nil {
+		return invitation, err
+	}
 	if wait := a.public.take(invitationLimit, actorID); wait > 0 {
 		return invitation, refuse(http.StatusTooManyRequests, fmt.Sprintf("too many invitations; try again in %.0f min", math.Ceil(wait.Minutes())))
 	}

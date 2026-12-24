@@ -465,6 +465,10 @@ func (a *App) handleRetryListmonkDeliveries(w http.ResponseWriter, r *http.Reque
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if err := refuseIfBlocked(r.Context(), a.db, workspaceID); err != nil {
+		writeCommandError(w, err, "could not retry deliveries")
+		return
+	}
 	announcementID := r.PathValue("announcementID")
 	if _, err := uuid.Parse(announcementID); err != nil {
 		writeError(w, http.StatusNotFound, "announcement not found")

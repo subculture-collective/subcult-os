@@ -788,8 +788,11 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 const publicEventAddress = `(e.public_slug = $1::text or e.id = (case
 	when $1::text ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then $1::text::uuid end))`
 
-// publicEventMatch is publicEventAddress for guests, who cannot open a hidden page.
-const publicEventMatch = publicEventAddress + ` and e.hidden_reason is null`
+// eventShownSQL leaves out the pages that the person who runs the site has taken down.
+var eventShownSQL = `(e.hidden_reason is null and not ` + inBlockedWorkspaceSQL("e.workspace_id") + `)`
+
+// publicEventMatch is publicEventAddress for guests, who cannot open a page taken down.
+var publicEventMatch = publicEventAddress + ` and ` + eventShownSQL
 
 // loadPublicEvent finds a published event by its public address. With orOff it also finds
 // one that is postponed or cancelled, even after its owner closed it: guests may still look

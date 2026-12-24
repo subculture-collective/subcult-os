@@ -25,7 +25,7 @@ afterEach(() => {
 
 describe('workspace model helpers', () => {
 	it('treats missing collections as empty', () => {
-		const workspace = normalizeCurrentWorkspace({ id: 'workspace-1', name: 'Signal Collective', role: 'owner', members: null, invitations: null });
+		const workspace = normalizeCurrentWorkspace({ id: 'workspace-1', name: 'Signal Collective', role: 'owner', members: null, invitations: null, blockedReason: null });
 		expect(workspace.members).toEqual([]);
 		expect(workspace.invitations).toEqual([]);
 	});

@@ -43,7 +43,8 @@ type eventDTO struct {
 	PublicSlug  *string `json:"publicSlug"`
 	// PublicURL is where guests can open the page. It has none while it is hidden.
 	PublicURL *string `json:"publicUrl"`
-	// HiddenReason is set while the person who runs the site keeps the public page hidden.
+	// HiddenReason is set while the person who runs the site keeps the public page hidden, or
+	// all pages of the workspace.
 	HiddenReason *string `json:"hiddenReason"`
 }
 
@@ -67,6 +68,7 @@ type eventRow struct {
 	MovedFrom              sql.NullTime // Only loadPublicEvent sets this.
 	PublicSlug             sql.NullString
 	HiddenReason           sql.NullString
+	BlockedReason          sql.NullString // Set while the whole workspace is blocked.
 	ReservedCount          int
 	CheckedInCount         int
 	StaffingOpenCount      int
@@ -125,6 +127,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	rows, err := a.db.Query(r.Context(), `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug, e.hidden_reason,
+		       (select blocked_reason from workspaces where id = e.workspace_id) as blocked_reason,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
 		       coalesce(staffing.staffing_open_count, 0) as staffing_open_count,
@@ -153,7 +156,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	events := make([]eventDTO, 0)
 	for rows.Next() {
 		var row eventRow
-		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.BlockedReason, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load events")
 			return
 		}
@@ -588,11 +591,12 @@ func (a *App) loadEventDetails(ctx context.Context, eventID string) (eventRow, e
 	err := a.db.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug, e.hidden_reason,
+		       (select blocked_reason from workspaces where id = e.workspace_id) as blocked_reason,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.ReservedCount, &row.CheckedInCount)
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.BlockedReason, &row.ReservedCount, &row.CheckedInCount)
 	if err != nil {
 		return eventRow{}, err
 	}
@@ -621,6 +625,7 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 	if err := tx.QueryRow(ctx, `
 		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug, e.hidden_reason,
+		       (select blocked_reason from workspaces where id = e.workspace_id) as blocked_reason,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'open') as staffing_open_count,
@@ -629,13 +634,17 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'cancelled') as staffing_cancelled_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.HiddenReason, &row.BlockedReason, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
 }
 
 func (a *App) eventDTOFromRow(row eventRow) eventDTO {
+	hidden := row.HiddenReason
+	if !hidden.Valid {
+		hidden = row.BlockedReason
+	}
 	dto := eventDTO{
 		EndsAt:                 nullableTimeString(row.EndsAt),
 		ID:                     row.ID,
@@ -660,12 +669,12 @@ func (a *App) eventDTOFromRow(row eventRow) eventDTO {
 		StaffingCancelledCount: row.StaffingCancelledCount,
 		Status:                 row.Status,
 		CancelledAt:            nullableTimeString(row.CancelledAt),
-		HiddenReason:           nullableString(row.HiddenReason),
+		HiddenReason:           nullableString(hidden),
 	}
 	if row.PublicSlug.Valid {
 		slug := row.PublicSlug.String
 		dto.PublicSlug = &slug
-		if !row.HiddenReason.Valid {
+		if !hidden.Valid {
 			url := a.publicEventURL(slug)
 			dto.PublicURL = &url
 		}

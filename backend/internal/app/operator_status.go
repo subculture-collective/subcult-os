@@ -36,6 +36,7 @@ var operatorChecks = []struct{ name, query string }{
 	{"announcement_waiting", `
 		select scheduled_for from announcements
 		where status in ('scheduled', 'dispatching') and scheduled_for < now() - interval '15 minutes'
+		  and not ` + inBlockedWorkspaceSQL("workspace_id") + `
 		union all
 		select next_attempt_at from announcement_channel_handoffs
 		where status in ('pending', 'sending')

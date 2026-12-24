@@ -35,7 +35,7 @@ export function eventEmailPath(about: 'cancellation' | 'postponement' | 'move') 
 
 export function workspace(role: WorkspaceRole): CurrentWorkspaceDTO {
   return {
-    id: 'workspace-1', name: 'Main Room', role, invitations: [],
+    id: 'workspace-1', name: 'Main Room', role, invitations: [], blockedReason: null,
     members: [{ personId: 'person-2', id: 'member-1', email: 'morgan@example.com', displayName: 'Morgan', role: 'member', accessState: 'active' }],
   };
 }

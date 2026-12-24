@@ -11,7 +11,7 @@ const path = (method: string) => `${method} /api/workspaces/workspace-a/members/
 const member: MemberDTO = { id: 'membership-a', personId: 'person-a', email: 'synthetic@example.test', displayName: 'Synthetic member', role: 'crew', accessState: 'active' };
 
 function workspace(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}) {
-  return { id: 'workspace-a', name: 'Synthetic workspace', role, members: [{ ...member, ...overrides }], invitations: [] };
+  return { id: 'workspace-a', name: 'Synthetic workspace', role, members: [{ ...member, ...overrides }], invitations: [], blockedReason: null };
 }
 
 async function open(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}, replies: Record<string, unknown> = {}) {

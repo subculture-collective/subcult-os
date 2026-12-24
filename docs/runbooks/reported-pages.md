@@ -35,7 +35,7 @@ docker exec <api container> /app/event-hide -event https://<site>/e/night-market
 ```
 
 ```json
-{"id":"…","title":"Night Market","status":"published","hiddenReason":"Reported as …","changed":true}
+{"id":"…","title":"Night Market","status":"published","hiddenReason":"Reported as …","workspaceBlocked":false,"changed":true}
 ```
 
 `-event` takes the page's address, the last part of it or the event's ID. The workspace
@@ -73,24 +73,81 @@ paid, say that refunds on the event page still work, and that an owner can cance
 docker exec <api container> /app/event-hide -event <address or id> -show
 ```
 
-This writes `event.shown` to the audit log. The page is back at the same address.
+This writes `event.shown` to the audit log. The page is back at the same address. If the
+command answers `"workspaceBlocked":true`, the page stays hidden until the block of the
+workspace is lifted.
 
-## What hiding does not do
+## Block the whole workspace
 
-- **It does not stop the workspace.** The organizer can make and publish another event. There
-  is no way to block an account yet, so look at the workspace's other events too:
+Hiding one page does not stop the workspace: the organizer can publish another show. Look at
+its other events before you decide:
 
-  ```sql
-  select id, title, status, public_slug, hidden_reason from events
-  where workspace_id = (select workspace_id from events where id = '<event id>') order by created_at;
-  ```
+```sql
+select id, title, status, public_slug, hidden_reason from events
+where workspace_id = (select workspace_id from events where id = '<event id>') order by created_at;
+```
+
+Block the workspace when the problem is who runs it and not one page, for example when it
+sells tickets for shows that do not exist, or when it invites strangers:
+
+```sh
+docker exec <api container> /app/workspace-block -event https://<site>/e/night-market \
+  -reason 'Several guests report that these shows do not exist. Write to <address> to have it checked.'
+```
+
+```json
+{"id":"…","name":"Night Market Crew","blockedReason":"Several guests …","changed":true}
+```
+
+`-event` takes the address or the ID of any of its events. Use `-workspace <id>` for one
+without events. Everybody in the workspace **reads the reason**.
+
+While a workspace is blocked:
+
+- all its public pages are hidden, as above, also those it publishes from now on;
+- it cannot invite anyone, ask anyone to subscribe, or schedule or send an announcement.
+  Announcements that were due stay where they are;
+- its owners cannot create another workspace;
+- tickets still give entry, and check-in, refunds, cancelling a show and the emails about
+  that still work, so that guests can get their money back.
+
+A block does not cancel a show and refunds nobody. If the shows are not real, ask the owner to
+cancel and refund. Payments that went to the site's own Stripe account you can also refund in
+Stripe yourself.
+
+It also does not close anybody's account. Anyone can make a new one with another address, so
+closing it would stop nobody. The owners may already have other workspaces:
+
+```sql
+select w.id, w.name, w.blocked_reason, p.email from workspace_members m
+join workspaces w on w.id = m.workspace_id
+join people p on p.id = m.person_id
+where m.role = 'owner' and m.removed_at is null and m.person_id in (
+  select person_id from workspace_members where workspace_id = '<workspace id>' and role = 'owner')
+order by w.created_at;
+```
+
+To lift the block:
+
+```sh
+docker exec <api container> /app/workspace-block -workspace <id> -lift
+```
+
+The pages are back at the same addresses, except those that `event-hide` hid. **Announcements
+that became due in the meantime are sent at once**, so ask the organizer to cancel the ones
+that no longer make sense first; cancelling works while the workspace is blocked.
+
+The audit log records `workspace.blocked` with the reason, and `workspace.unblocked`.
+
+## What neither of them does
 
 - **It does not delete the picture.** An uploaded picture keeps its own address, which works
   for anyone who has it. `events.image_url` holds that address. To remove the file, delete the
   object with that path from the public media bucket with the storage's own tool. Keep a copy
   if the report may become a legal matter.
 - **It does not take back what left the site**: emails, posts in other places, and records
-  that the workspace published through a linked account.
+  that the workspace published through a linked account. A post that was already approved for
+  a Backline channel is still delivered there.
 
 ## What to keep
 

@@ -232,7 +232,7 @@ func (a *App) resolveDiscoveryHandoff(ctx context.Context, occurrenceURI string)
 
 	var eventStatus string
 	var publicSlug sql.NullString
-	err = a.db.QueryRow(ctx, `select status, public_slug from events where id = $1 and hidden_reason is null`, eventID).Scan(&eventStatus, &publicSlug)
+	err = a.db.QueryRow(ctx, `select e.status, e.public_slug from events e where e.id = $1 and `+eventShownSQL, eventID).Scan(&eventStatus, &publicSlug)
 	if err != nil {
 		return discoveryHandoffDTO{Kind: "none", Reason: "event_not_found"}
 	}
