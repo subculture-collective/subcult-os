@@ -20,7 +20,7 @@ const titles: [RegExp, string | null][] = [
   [/^\/events\/.*\/public-archive$/, 'Public archive'],
   [/\/access-info$/, 'Access information'],
   [/^\/events\//, 'Event'],
-  [/^\/workspace\/.*\/members$/, 'Member roles'],
+  [/^\/workspace\/.*\/members$/, 'Members'],
   [/^\/workspace\/.*\/announcements$/, 'Announcement channels'],
   [/^\/workspace\/.*\/venue-access$/, 'Venue access information'],
   [/^\/workspace\/.*\/cultural-imports$/, 'Import occurrences'],

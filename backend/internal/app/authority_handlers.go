@@ -32,10 +32,13 @@ func formatNullableTime(t sql.NullTime) *string {
 	return &v
 }
 
+const lastOwnerMessage = "This is the only owner. Make someone else an owner first."
+
 // handleUpdateWorkspaceMember changes a member's role and/or expiry. It is
 // restricted to callers holding permManageMembers (owner only, per the
 // permission matrix in docs/development/authority-model.md), and it
-// enforces the last-owner guard: the sole active owner cannot be demoted.
+// enforces the last-owner guard: the sole active owner cannot be demoted,
+// and no owner's access ends on a date.
 func (a *App) handleUpdateWorkspaceMember(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
@@ -119,14 +122,14 @@ func (a *App) handleUpdateWorkspaceMember(w http.ResponseWriter, r *http.Request
 	if req.Role != nil {
 		newRole = *req.Role
 	}
-	if current.Role == roleOwner && newRole != roleOwner {
-		owners, err := activeOwnerCountTx(r.Context(), tx, workspaceID)
+	if newRole != roleOwner {
+		last, err := isLastOwnerTx(r.Context(), tx, workspaceID, memberID)
 		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not count owners")
+			writeError(w, http.StatusInternalServerError, "could not check the owners")
 			return
 		}
-		if owners <= 1 {
-			writeError(w, http.StatusConflict, "cannot demote the last owner")
+		if last {
+			writeError(w, http.StatusConflict, lastOwnerMessage)
 			return
 		}
 	}
@@ -144,15 +147,24 @@ func (a *App) handleUpdateWorkspaceMember(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "could not update member")
 		return
 	}
+	if updated.Role == roleOwner && updatedExpiresAt.Valid {
+		// Otherwise the day comes when nobody owns the workspace.
+		writeError(w, http.StatusConflict, "An owner's access has no end date. Give this person another role, or remove the date first.")
+		return
+	}
 	updated.ExpiresAt = formatNullableTime(updatedExpiresAt)
 	updated.RevokedAt = formatNullableTime(updatedRevokedAt)
 
-	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
-	if err := a.audit(txCtx, actorID, "workspace.member.role_changed", "workspace_member", memberID, map[string]any{
+	change := map[string]any{
 		"workspaceId": workspaceID,
 		"fromRole":    current.Role,
 		"toRole":      newRole,
-	}); err != nil {
+	}
+	if req.ExpiresAt != nil {
+		change["expiresAt"] = updated.ExpiresAt
+	}
+	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
+	if err := a.audit(txCtx, actorID, "workspace.member.role_changed", "workspace_member", memberID, change); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record audit")
 		return
 	}
@@ -228,16 +240,14 @@ func (a *App) handleRevokeWorkspaceMember(w http.ResponseWriter, r *http.Request
 		return
 	}
 
-	if targetRole == roleOwner {
-		owners, err := activeOwnerCountTx(r.Context(), tx, workspaceID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not count owners")
-			return
-		}
-		if owners <= 1 {
-			writeError(w, http.StatusConflict, "cannot revoke the last owner")
-			return
-		}
+	last, err := isLastOwnerTx(r.Context(), tx, workspaceID, memberID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the owners")
+		return
+	}
+	if last {
+		writeError(w, http.StatusConflict, lastOwnerMessage)
+		return
 	}
 
 	if _, err := tx.Exec(r.Context(), `

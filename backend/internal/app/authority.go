@@ -283,28 +283,28 @@ func (a *App) requirePermissionWith(r *http.Request, q queryRower, workspaceID, 
 }
 
 // queryRower is the subset of pgx.Tx and pgxpool.Pool that
-// activeOwnerCountTx needs, so the last-owner guard can run either inside
+// isLastOwnerTx needs, so the last-owner guard can run either inside
 // an in-flight transaction or directly against the pool.
 type queryRower interface {
 	QueryRow(ctx context.Context, sql string, args ...any) pgx.Row
 }
 
-// activeOwnerCountTx counts workspace members with an active (not removed,
-// not revoked, not expired) owner role. Every last-owner guard in this
+// isLastOwnerTx reports whether memberID is the only active (not removed, not
+// revoked, not expired) owner of the workspace. Every last-owner guard in this
 // package — blocking removal, demotion, and revocation of the sole owner —
-// is built on this single count.
-func activeOwnerCountTx(ctx context.Context, q queryRower, workspaceID string) (int, error) {
-	var owners int
+// is built on it. An owner whose own access has ended is never the last one.
+func isLastOwnerTx(ctx context.Context, q queryRower, workspaceID, memberID string) (bool, error) {
+	var last bool
 	err := q.QueryRow(ctx, `
-		select count(*)
+		select coalesce(array_agg(id::text) = array[$2::text], false)
 		from workspace_members
 		where workspace_id = $1
 		  and role = 'owner'
 		  and removed_at is null
 		  and revoked_at is null
 		  and (expires_at is null or expires_at > now())
-	`, workspaceID).Scan(&owners)
-	return owners, err
+	`, workspaceID, memberID).Scan(&last)
+	return last, err
 }
 
 // authorizePublicWrite is the publication authorization hook PUB-AUTH

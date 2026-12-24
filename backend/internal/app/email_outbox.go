@@ -108,6 +108,7 @@ func (a *App) handleDevEmailOutbox(w http.ResponseWriter, r *http.Request) {
 		), memberships as (
 			select workspace_id from workspace_members
 			where person_id = $1 and removed_at is null
+			  and revoked_at is null and (expires_at is null or expires_at > now())
 		)
 		select o.id, o.recipient_email, o.subject, o.body, o.related_type, o.related_id, o.created_at
 		from email_outbox o

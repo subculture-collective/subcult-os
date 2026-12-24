@@ -13,7 +13,7 @@ export function MembershipAccess({ member }: { member: MemberDTO }) {
   return <div className="mt-2 text-xs leading-5 text-fg-muted">
     <p className={state === 'expired' || state === 'revoked' ? 'text-status-warning' : ''}>{label}</p>
     <p>{hint}</p>
-    {member.expiresAt ? <p>Expiry: <time dateTime={member.expiresAt}>{formatInstant(member.expiresAt)}</time></p> : null}
+    {member.expiresAt ? <p>{state === 'expired' ? 'Access ended' : 'Access ends'}: <time dateTime={member.expiresAt}>{formatInstant(member.expiresAt)}</time></p> : null}
     {member.revokedAt ? <p>Revoked: <time dateTime={member.revokedAt}>{formatInstant(member.revokedAt)}</time></p> : null}
   </div>;
 }

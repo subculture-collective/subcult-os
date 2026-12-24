@@ -14,7 +14,7 @@ export function ActionNotice({ error, message, onDismiss }: ActionNoticeProps) {
         {/* Always on the page, so that a screen reader notices when its text changes. */}
         <p role="status" aria-atomic="true">{message}</p>
       </div>
-      {shown ? <button type="button" className="underline underline-offset-4" onClick={onDismiss}>Dismiss</button> : null}
+      {shown ? <button type="button" className="shrink-0 underline underline-offset-4" onClick={onDismiss}>Dismiss</button> : null}
     </div>
   );
 }

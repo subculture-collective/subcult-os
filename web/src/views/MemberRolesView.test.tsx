@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { fireEvent, screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { MemberDTO, WorkspaceRole } from '../domain';
@@ -7,6 +7,7 @@ import { fakeApi, pageText, refuse, renderAt } from '../test/dom';
 import { MemberRolesView } from './MemberRolesView';
 
 const read = 'GET /api/workspaces/workspace-a';
+const path = (method: string) => `${method} /api/workspaces/workspace-a/members/membership-a`;
 const member: MemberDTO = { id: 'membership-a', personId: 'person-a', email: 'synthetic@example.test', displayName: 'Synthetic member', role: 'crew', accessState: 'active' };
 
 function workspace(role: WorkspaceRole, overrides: Partial<MemberDTO> = {}) {
@@ -25,6 +26,7 @@ describe('member role page authority', () => {
     await open(role);
     expect(pageText()).toContain('read-only');
     expect(document.querySelector('form')).toBeNull();
+    expect(screen.queryByRole('button', { name: /Remove/ })).toBeNull();
   });
 
   it('lets an owner review and assign each role but the old member role', async () => {
@@ -48,13 +50,62 @@ describe('member role page authority', () => {
     ['unstated', { accessState: undefined }],
   ])('does not offer a role change as a way to restore %s access', async (_state, overrides) => {
     await open('owner', overrides);
-    expect(document.querySelector('form')).toBeNull();
+    expect(screen.queryByLabelText('Role to assign')).toBeNull();
   });
 
   it('does not offer changes to a role it does not know', async () => {
     await open('owner', { role: 'future-role' as WorkspaceRole });
     expect(pageText()).toContain('Unknown role');
-    expect(document.querySelector('form')).toBeNull();
+    expect(screen.queryByLabelText('Role to assign')).toBeNull();
+  });
+
+  it('lets access last through the last day an owner picks', async () => {
+    const lastDay = '2099-12-31';
+    const expiresAt = new Date(2099, 11, 31, 23, 59, 59).toISOString();
+    const server = await open('owner', {}, { [path('PATCH')]: { id: 'membership-a', role: 'crew', expiresAt } });
+    expect(screen.queryByRole('button', { name: 'Remove the end date' })).toBeNull();
+    fireEvent.change(screen.getByLabelText('Last day of access (optional)'), { target: { value: lastDay } });
+    server.routes[read] = workspace('owner', { expiresAt });
+    await userEvent.click(screen.getByRole('button', { name: 'Save last day' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('Last day saved. Current workspace access is shown below.'));
+    expect(screen.getByLabelText('Last day of access (optional)')).toHaveProperty('value', lastDay);
+    expect(pageText()).toContain('Access ends: Dec 31, 2099');
+
+    server.routes[path('PATCH')] = { id: 'membership-a', role: 'crew' };
+    server.routes[read] = workspace('owner');
+    await userEvent.click(screen.getByRole('button', { name: 'Remove the end date' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toContain('End date removed. Current'));
+    expect(server.sent(path('PATCH'))).toEqual([{ expiresAt }, { expiresAt: '' }]);
+  });
+
+  it('asks before it removes someone', async () => {
+    const server = await open('owner', {}, { [path('DELETE')]: { ok: true } });
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the workspace…' }));
+    expect(pageText()).toContain('Remove Synthetic member? Their access ends now.');
+    await userEvent.click(screen.getByRole('button', { name: 'Keep this person' }));
+    expect(server.sent(path('DELETE'))).toEqual([]);
+
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the workspace…' }));
+    server.routes[read] = { ...workspace('owner'), members: [] };
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the workspace' }));
+    await waitFor(() => expect(screen.getByRole('status').textContent).toBe('Synthetic member removed. Current workspace access is shown below.'));
+    expect(screen.queryByRole('heading', { name: 'Synthetic member' })).toBeNull();
+  });
+
+  it('keeps an owner without an end date, and says why the last one stays', async () => {
+    await open('owner', { role: 'owner' }, { [path('DELETE')]: refuse(409, 'This is the only owner. Make someone else an owner first.') });
+    expect(screen.queryByLabelText('Last day of access (optional)')).toBeNull();
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the workspace…' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Remove from the workspace' }));
+    await waitFor(() => expect(pageText()).toContain('This is the only owner.'));
+    expect(screen.getByRole('heading', { name: 'Synthetic member' })).toBeTruthy();
+  });
+
+  it('says how to let a revoked person back in', async () => {
+    await open('owner', { accessState: 'revoked' });
+    expect(screen.queryByLabelText('Last day of access (optional)')).toBeNull();
+    expect(pageText()).toContain('remove them and invite them again');
+    expect(screen.getByRole('button', { name: 'Remove from the workspace…' })).toHaveProperty('disabled', false);
   });
 
   it('drops the roster when a refresh is refused', async () => {

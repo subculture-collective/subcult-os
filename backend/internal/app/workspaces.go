@@ -421,16 +421,14 @@ func (a *App) handleRemoveMember(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	if targetRole == roleOwner {
-		owners, err := activeOwnerCountTx(r.Context(), tx, workspaceID)
-		if err != nil {
-			writeError(w, http.StatusInternalServerError, "could not count owners")
-			return
-		}
-		if owners <= 1 {
-			writeError(w, http.StatusConflict, "cannot remove last owner")
-			return
-		}
+	last, err := isLastOwnerTx(r.Context(), tx, workspaceID, memberID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check the owners")
+		return
+	}
+	if last {
+		writeError(w, http.StatusConflict, lastOwnerMessage)
+		return
 	}
 
 	if _, err := tx.Exec(r.Context(), `

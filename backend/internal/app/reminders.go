@@ -499,6 +499,8 @@ func (a *App) commitmentReminderRecipients(ctx context.Context, tx pgx.Tx, works
 			where wm.workspace_id = $1
 			  and wm.person_id = $2
 			  and wm.removed_at is null
+			  and wm.revoked_at is null
+			  and (wm.expires_at is null or wm.expires_at > now())
 		`, workspaceID, ownerPersonID.String).Scan(&email)
 		if err == nil {
 			normalized := normalizeEmail(email)
@@ -525,6 +527,8 @@ func (a *App) workspaceOwnerRecipients(ctx context.Context, tx pgx.Tx, workspace
 		where wm.workspace_id = $1
 		  and wm.role = 'owner'
 		  and wm.removed_at is null
+		  and wm.revoked_at is null
+		  and (wm.expires_at is null or wm.expires_at > now())
 		order by p.email
 	`, workspaceID)
 	if err != nil {
@@ -588,6 +592,8 @@ func (a *App) staffingReminderRecipients(ctx context.Context, tx pgx.Tx, row sta
 			where wm.workspace_id = $1
 			  and wm.person_id = $2
 			  and wm.removed_at is null
+			  and wm.revoked_at is null
+			  and (wm.expires_at is null or wm.expires_at > now())
 		`, row.WorkspaceID, row.AssignedPersonID.String).Scan(&email)
 		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
 			return nil, err

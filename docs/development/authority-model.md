@@ -204,9 +204,13 @@ promotion and demotion, and that a participant cannot invite or change roles.
   removes them (the `DELETE` endpoint, which sets `removed_at`) and invites them
   again. The audit log keeps both. A second revoke on an
   already-revoked member is a `409`, not a silent success.
-- **Owner departure — last-owner guard**: `activeOwnerCountTx` counts active
-  (not removed, not revoked, not expired) owners under the same row lock
-  used by the mutating handler. Demoting the sole active owner
+- **Emails**: reminders about shifts and commitments go only to people with
+  active access. A commitment whose owner has lost theirs is about the
+  workspace, so its reminder goes to the owners instead.
+- **Owner departure — last-owner guard**: `isLastOwnerTx` looks for another
+  active (not removed, not revoked, not expired) owner under the same row lock
+  used by the mutating handler. An owner's access has no end date: setting one,
+  or making someone with a date an owner, is a `409`. Demoting the sole active owner
   (`PATCH .../members/{id}` with a non-owner role), revoking them
   (`POST .../revoke`), or removing them (the pre-existing `DELETE`) are all
   rejected with `409` while they are the only active owner. A workspace can
@@ -358,7 +362,7 @@ regression and remaining browser/native evidence.
 
 ## Owner role-assignment page
 
-The private Member roles page uses the existing owner-only membership PATCH.
+The private Members page uses the existing owner-only membership PATCH.
 Owners review Owner, Organizer, Finance, Door or Crew capabilities before saving;
 the historical member alias defaults to Crew. The payload changes only role,
 using the membership row ID, and preserves expiry/revocation. Inactive, unknown
