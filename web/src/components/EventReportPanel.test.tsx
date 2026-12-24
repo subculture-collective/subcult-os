@@ -38,7 +38,8 @@ it('shows the closeout panels when the night ends', async () => {
     ...closed, 'GET /api/events/event-1': publishedEvent, [close]: report,
   });
   renderAt('/events/event-1', <EventEditorView eventId="event-1" />);
-  await userEvent.click(await screen.findByRole('button', { name: 'End of night' }));
+  await userEvent.click(await screen.findByRole('button', { name: 'End of night…' }));
+  await userEvent.click(screen.getByRole('button', { name: 'End of night' }));
   expect(await screen.findByText('End of night complete')).toBeTruthy();
   for (const panel of ['Report summary', 'Settlement closeout', 'Private archive']) expect(await screen.findByText(panel)).toBeTruthy();
   await waitFor(() => expect(server.sent(close)).toHaveLength(1));

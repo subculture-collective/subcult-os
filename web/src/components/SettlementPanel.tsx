@@ -15,6 +15,7 @@ import {
 } from '../modules/eventEditor/eventEditorModel';
 import { downloadSettlementExport, downloadSettlementReport } from '../modules/eventEditor/settlementExport';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { ConfirmAction } from '../ui/ConfirmAction';
 import { MoneyField } from './MoneyField';
 import { MoneySummaryPanel } from './MoneySummaryPanel';
 
@@ -151,18 +152,14 @@ export function SettlementPanel({ eventId, canManage, cancelled, notices, onDeni
           )}
         </div>
 
-        <div className="mt-4 flex flex-wrap gap-3 text-sm">
-          {open && canManage ? (
-            <button
-              className="btn-primary px-4"
-              type="button"
-              onClick={finalize}
-              disabled={busy !== null}
-            >
-              {busy === 'finalize' ? 'Finalizing…' : 'Finalize settlement'}
-            </button>
-          ) : null}
-        </div>
+        {open && canManage ? (
+          <div className="mt-4">
+            <ConfirmAction
+              action="Finalize settlement" keep="Not yet" opening="primary" disabled={busy !== null} onConfirm={finalize}
+              question={<p>Finalize the settlement with a net total of {formatMoney(settlement.netTotalCents, settlement.currency)}? Nobody can add an adjustment after that, and you cannot undo this.</p>}
+            />
+          </div>
+        ) : null}
 
         {open && canManage ? (
           <form className="mt-4 space-y-4 rounded-2xl border border-stroke-subtle bg-surface-inset p-4" onSubmit={addAdjustment}>

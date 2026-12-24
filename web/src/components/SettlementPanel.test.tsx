@@ -19,8 +19,13 @@ async function openPanel(replies: Record<string, unknown>) {
   const server = eventEditorApi(closedEvent, 'owner', replies);
   const page = renderAt('/events/event-1', <EventEditorView eventId="event-1" />);
   const panel = (await screen.findByText('Settlement closeout')).closest('section')!;
-  await within(panel).findByRole('button', { name: 'Finalize settlement' });
+  await within(panel).findByRole('button', { name: 'Finalize settlement…' });
   return { server, page, panel };
+}
+
+async function confirmFinalize(panel: HTMLElement) {
+  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement…' }));
+  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement' }));
 }
 
 async function fill(panel: HTMLElement) {
@@ -37,7 +42,7 @@ it('adds an adjustment once, shows the new totals and clears the form', async ()
   form.requestSubmit();
   form.requestSubmit();
   expect(await within(panel).findByRole('button', { name: 'Saving…' })).toHaveProperty('disabled', true);
-  expect(within(panel).getByRole('button', { name: 'Finalize settlement' })).toHaveProperty('disabled', true);
+  expect(within(panel).getByRole('button', { name: 'Finalize settlement…' })).toHaveProperty('disabled', true);
 
   reply.send(adjusted);
   expect(await within(panel).findByText('Bar')).toBeTruthy();
@@ -61,8 +66,14 @@ it('keeps the form after a failed save, and saves on a second try', async () => 
 });
 
 it('locks the panel once the settlement is finalized', async () => {
-  const { panel } = await openPanel({ [finalize]: { ...settlement, status: 'finalized', finalizedAt: '2026-06-14T03:30:00Z', finalizedByPersonId: 'person-1' } });
-  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement' }));
+  const { server, panel } = await openPanel({ [finalize]: { ...settlement, status: 'finalized', finalizedAt: '2026-06-14T03:30:00Z', finalizedByPersonId: 'person-1' } });
+  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement…' }));
+  expect(panel.textContent).toContain('Finalize the settlement with a net total of $27.50 USD? Nobody can add an adjustment after that, and you cannot undo this.');
+  await userEvent.click(within(panel).getByRole('button', { name: 'Not yet' }));
+  expect(document.activeElement).toBe(within(panel).getByRole('button', { name: 'Finalize settlement…' }));
+  expect(server.sent(finalize)).toHaveLength(0);
+
+  await confirmFinalize(panel);
   expect(await screen.findByText('Settlement finalized')).toBeTruthy();
   expect(within(panel).getByText('Settlement locked')).toBeTruthy();
   expect(within(panel).queryByRole('button', { name: 'Add adjustment' })).toBeNull();
@@ -71,7 +82,7 @@ it('locks the panel once the settlement is finalized', async () => {
 it('drops the settlement when a change shows that access was lost', async () => {
   const { server, panel } = await openPanel({ [finalize]: refuse(403, 'forbidden') });
   server.routes[read] = refuse(403, 'forbidden');
-  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement' }));
+  await confirmFinalize(panel);
   expect(await screen.findByText('Financial closeout details require an owner or finance workspace role.')).toBeTruthy();
   expect(screen.queryByText('Settlement closeout')).toBeNull();
 });
@@ -94,14 +105,14 @@ it.each([
     'GET /api/events/event-2': other,
     'GET /api/events/event-2/settlement': { ...settlement, id: 'settlement-2', eventId: 'event-2', netTotalCents: 9900 },
   });
-  await userEvent.click(within(panel).getByRole('button', { name: 'Finalize settlement' }));
+  await confirmFinalize(panel);
   page.rerender(<EventEditorView eventId="event-2" />);
   await screen.findByText('$99.00 USD');
 
   reply.send(late);
   await new Promise((resolve) => setTimeout(resolve, 20));
   await waitFor(() => expect(screen.getByText('$99.00 USD')).toBeTruthy());
-  expect(screen.getByRole('button', { name: 'Finalize settlement' })).toHaveProperty('disabled', false);
+  expect(screen.getByRole('button', { name: 'Finalize settlement…' })).toHaveProperty('disabled', false);
   expect(screen.queryByText('Settlement finalized')).toBeNull();
   expect(screen.queryByText('could not finalize settlement')).toBeNull();
 });
