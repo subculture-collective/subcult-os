@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
 import { toInputValue } from '../modules/eventEditor/eventEditorModel';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
-import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, postponedEvent, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
 
 async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
@@ -137,6 +137,48 @@ describe('event details', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('postpones a show, then puts it back on for the date it had', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+    try {
+      const [postpone, move] = ['POST /api/events/event-1/postpone', 'POST /api/events/event-1/move'];
+      const shown = { ...publishedEvent, reservedCount: 26 };
+      const server = await open(shown, 'owner', { [postpone]: postponedEvent, [move]: shown });
+      await userEvent.click(await screen.findByRole('button', { name: 'Postpone the show…' }));
+      const question = screen.getByRole('group', { name: 'Postpone the show' });
+      for (const said of ['Postpone Night Market?', 'the door admits nobody until you set a date', 'Nobody is emailed or refunded.']) expect(text(question)).toContain(said);
+      await userEvent.click(within(question).getByRole('button', { name: 'Keep the date' }));
+      expect(server.sent(postpone)).toHaveLength(0);
+
+      await userEvent.click(screen.getByRole('button', { name: 'Postpone the show…' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Postpone the show' }));
+      expect(await screen.findByText('The show is postponed. Tell your guests.')).toBeTruthy();
+      expect(server.sent(postpone)).toHaveLength(1);
+      expect(text(screen.getByRole('heading', { name: 'This show is postponed' }).closest('section')!)).toContain('refund them under Paid tickets');
+      for (const gone of ['Postpone the show…', 'Move the show…', 'End of night']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+      for (const gone of ['Door', 'Open Door']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
+      expect(screen.getByRole('button', { name: 'Cancel the show…' })).toBeTruthy();
+      expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').disabled).toBe(true);
+
+      const section = await panel('Set the new date');
+      await userEvent.click(within(section).getByRole('button', { name: 'Set the new date…' }));
+      for (const said of ['Put Night Market back on for', 'Tickets stay valid and go on sale again.']) expect(text(section)).toContain(said);
+      expect(text(section)).not.toContain('until you ask for it');
+      expect(text(section)).not.toContain('what the date was before');
+      await userEvent.click(within(section).getByRole('button', { name: 'Set the new date' }));
+      expect(await screen.findByText(/^The show is back on for /)).toBeTruthy();
+      expect(server.sent(move)).toEqual([{ startsAt: shown.startsAt, endsAt: shown.endsAt, moveShifts: true }]);
+      expect(screen.getByRole('button', { name: 'End of night' })).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('leaves the date of a postponed show to its owner', async () => {
+    await open(postponedEvent, 'organizer');
+    expect(text((await screen.findByRole('heading', { name: 'This show is postponed' })).closest('section')!)).toContain('An owner can set the new date or cancel the show.');
+    for (const gone of ['Set the new date…', 'Cancel the show…']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
   });
 
   it('cancels a show only after its owner confirms it', async () => {

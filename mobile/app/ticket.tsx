@@ -196,8 +196,8 @@ export default function TicketScreen() {
           <View style={styles.metaList}>
             {ticket?.show ? (
               <>
-                <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{formatDateTime(ticket.show.startsAt)}</Text></View>
-                {ticket.show.movedFrom ? <Text style={styles.metaText}>The date changed. It was planned for {formatDateTime(ticket.show.movedFrom)}.</Text> : null}
+                <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.eventPostponed ? `Postponed. It was planned for ${formatDateTime(ticket.show.startsAt)}.` : formatDateTime(ticket.show.startsAt)}</Text></View>
+                {ticket.show.movedFrom && !ticket.eventPostponed ? <Text style={styles.metaText}>The date changed. It was planned for {formatDateTime(ticket.show.movedFrom)}.</Text> : null}
                 <View style={styles.metaRow}><MapPin size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.show.locationDisplay}</Text></View>
               </>
             ) : null}

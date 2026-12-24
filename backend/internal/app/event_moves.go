@@ -17,8 +17,9 @@ type moveEventRequest struct {
 	MoveShifts bool `json:"moveShifts"`
 }
 
-// handleMoveEvent moves a published show to another time. Tickets stay valid and nobody is
-// refunded. See docs/development/event-lifecycle-changes.md.
+// handleMoveEvent moves a published show to another time, or gives a postponed one its new
+// date. Tickets stay valid and nobody is refunded. See
+// docs/development/event-lifecycle-changes.md.
 func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
@@ -79,6 +80,7 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 			"startsAt":     event.StartsAt.UTC().Format(time.RFC3339Nano),
 			"endsAt":       nullableTimeString(event.EndsAt),
 			"shiftsMoved":  shifts,
+			"wasPostponed": before.Status == eventStatusPostponed,
 		})
 	}); err != nil {
 		writeCommandError(w, err, "could not move event")
@@ -87,17 +89,19 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, a.eventDTOFromRow(event.eventRow))
 }
 
-// move changes the time of a published show and reports whether it was another time.
+// move changes the time of a published show and reports whether it was another time. A
+// postponed show is published again, also when it returns to the time it had.
 func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt sql.NullTime) (bool, error) {
-	switch lifecycle := e.lifecycle(); {
+	lifecycle := e.lifecycle()
+	switch {
 	case lifecycle.IsCancelled():
 		return false, refuse(http.StatusConflict, "event is cancelled")
 	case lifecycle.IsClosed():
 		return false, refuse(http.StatusConflict, "event is closed")
-	case !lifecycle.IsPublished():
+	case !lifecycle.IsPublished() && !lifecycle.IsPostponed():
 		return false, refuse(http.StatusConflict, "event must be published first")
 	}
-	if startsAt.Equal(e.StartsAt) && sameNullTime(endsAt, e.EndsAt) {
+	if !lifecycle.IsPostponed() && startsAt.Equal(e.StartsAt) && sameNullTime(endsAt, e.EndsAt) {
 		return false, nil
 	}
 	if !startsAt.After(now) {
@@ -107,10 +111,10 @@ func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt 
 	if e.CheckedInCount > 0 {
 		return false, refuse(http.StatusConflict, "guests are already checked in, so this show cannot move")
 	}
-	if _, err := e.tx.Exec(ctx, `update events set starts_at = $2, ends_at = $3, updated_at = now() where id = $1`, e.ID, startsAt, endsAt); err != nil {
+	if _, err := e.tx.Exec(ctx, `update events set status = 'published', starts_at = $2, ends_at = $3, updated_at = now() where id = $1`, e.ID, startsAt, endsAt); err != nil {
 		return false, err
 	}
-	e.StartsAt, e.EndsAt = startsAt, endsAt
+	e.Status, e.StartsAt, e.EndsAt = eventStatusPublished, startsAt, endsAt
 	return true, nil
 }
 

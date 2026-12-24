@@ -88,7 +88,7 @@ export default function EventDetailScreen() {
   }, [slug]);
 
   useEffect(() => {
-    if (!event || event.status === 'cancelled' || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
+    if (!event || event.status !== 'published' || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
       return;
     }
 
@@ -228,7 +228,9 @@ export default function EventDetailScreen() {
   const stickyCtaLabel = publicEventPrimaryActionLabel(event, reserving);
   const stickyCtaHint = publicEventStickyCtaHint(event, price);
   const cancelledShow = event.status === 'cancelled';
-  const stickyCtaDisabled = event.isFull || cancelledShow || reserving;
+  const postponedShow = event.status === 'postponed';
+  const offLabel = cancelledShow ? 'Cancelled' : postponedShow ? 'Postponed' : null;
+  const stickyCtaDisabled = event.isFull || offLabel !== null || reserving;
 
   return (
     <View style={styles.screen}>
@@ -247,13 +249,15 @@ export default function EventDetailScreen() {
         </View>
         <View style={styles.content}>
           <View style={styles.titleCard}>
-            <Text style={styles.organizer}>{cancelledShow ? 'Cancelled' : price}</Text>
+            <Text style={styles.organizer}>{offLabel ?? price}</Text>
             <Text style={styles.title}>{event.title}</Text>
             <Text style={styles.subtitle}>{event.publicDescription || 'Published event'}</Text>
           </View>
           <View style={styles.infoList}>
-            <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title={formatDate(event.startsAt)} detail={formatTime(event.startsAt) || 'Time to be announced'} />
-            {event.movedFrom ? <Text style={styles.aboutText}>New date. It was planned for {formatDateTime(event.movedFrom)}.</Text> : null}
+            {postponedShow
+              ? <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title="No new date yet" detail={`It was planned for ${formatDateTime(event.startsAt)}.`} />
+              : <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title={formatDate(event.startsAt)} detail={formatTime(event.startsAt) || 'Time to be announced'} />}
+            {event.movedFrom && !postponedShow ? <Text style={styles.aboutText}>New date. It was planned for {formatDateTime(event.movedFrom)}.</Text> : null}
             <InfoRow icon={<MapPin size={20} color={tokens.color.text.primary} />} title={event.locationDisplay.split(',')[0] || 'Location to be announced'} detail={event.locationDisplay.split(',')[1]?.trim() || 'No further address listed'} />
           </View>
           <View style={styles.aboutBlock}>
@@ -264,6 +268,11 @@ export default function EventDetailScreen() {
             <View style={styles.formCard}>
               <Text style={styles.aboutTitle}>This show is cancelled</Text>
               <Text style={styles.formHelp}>Tickets no longer get you in.{event.pricingMode === 'fixed' ? ' If you bought one, the organizer handles your refund.' : ''}</Text>
+            </View>
+          ) : postponedShow ? (
+            <View style={styles.formCard}>
+              <Text style={styles.aboutTitle}>This show is postponed</Text>
+              <Text style={styles.formHelp}>Tickets stay valid for the new date. This page and your ticket show it once there is one.{event.pricingMode === 'fixed' ? ' If you bought one and do not want to wait, ask the organizer for a full refund.' : ''}</Text>
             </View>
           ) : <>
           <View style={styles.participationCard}>
@@ -353,11 +362,11 @@ export default function EventDetailScreen() {
       <View style={[styles.stickyBar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
         <View>
           <Text style={styles.priceLabel}>{event.isFull ? 'Status' : 'Starting from'}</Text>
-          <Text style={styles.price}>{cancelledShow ? 'Cancelled' : event.isFull ? 'Sold out' : price}</Text>
+          <Text style={styles.price}>{offLabel ?? (event.isFull ? 'Sold out' : price)}</Text>
           <Text style={styles.remaining}>{stickyCtaHint}</Text>
         </View>
         <View style={styles.stickyAction}>
-          {event.isFull && !cancelledShow ? <Text style={styles.stickyWarning}>No tickets remain.</Text> : null}
+          {event.isFull && !offLabel ? <Text style={styles.stickyWarning}>No tickets remain.</Text> : null}
           <PrimaryButton disabled={stickyCtaDisabled} onPress={handleReserve} icon={<TicketIcon size={20} color={tokens.color.text.inverse} />} label={stickyCtaLabel} />
         </View>
       </View>

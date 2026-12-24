@@ -35,7 +35,7 @@ type eventDTO struct {
 	StaffingAssignedCount  int    `json:"staffingAssignedCount"`
 	StaffingCompletedCount int    `json:"staffingCompletedCount"`
 	StaffingCancelledCount int    `json:"staffingCancelledCount"`
-	Status                 string `json:"status" enum:"draft,published,cancelled,end_of_night"`
+	Status                 string `json:"status" enum:"draft,published,postponed,cancelled,end_of_night"`
 	// CancelledAt stays set after a cancelled event is closed.
 	CancelledAt *string `json:"cancelledAt"`
 	PublicSlug  *string `json:"publicSlug"`

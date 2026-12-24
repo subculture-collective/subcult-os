@@ -119,7 +119,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 		workspaceIDs: make(map[string]struct{}),
 	}
 	assignments, err := a.db.Query(ctx, `
-		select e.workspace_id, e.id, e.title || case when e.cancelled_at is null then '' else ' (cancelled)' end,
+		select e.workspace_id, e.id, e.title || case when e.cancelled_at is not null then ' (cancelled)' when e.status = 'postponed' then ' (postponed)' else '' end,
 		       esi.id, esi.title, esi.kind,
 		       esi.starts_at, esi.ends_at,
 		       case when esi.status = 'open' then 'assigned' else esi.status end,
@@ -169,7 +169,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 	}
 
 	commitments, err := a.db.Query(ctx, `
-		select e.workspace_id, c.id, e.id, e.title || case when e.cancelled_at is null then '' else ' (cancelled)' end, c.title, c.due_at, c.status
+		select e.workspace_id, c.id, e.id, e.title || case when e.cancelled_at is not null then ' (cancelled)' when e.status = 'postponed' then ' (postponed)' else '' end, c.title, c.due_at, c.status
 		from commitments c
 		join events e on e.id = c.event_id and e.workspace_id = c.workspace_id
 		join workspace_members wm on wm.workspace_id = e.workspace_id

@@ -9,7 +9,7 @@ import { TicketView } from './TicketView';
 
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
-  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
+  status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, eventPostponed: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
   show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', movedFrom: null, locationDisplay: 'Echo Hall' },
 };
 
@@ -73,6 +73,19 @@ describe('ticket', () => {
       await reload({ ...moved, ...over });
       await waitFor(() => expect(pageText()).not.toContain('The date changed.'));
     }
+  });
+
+  it.each<[TicketDTO['paymentStatus'], boolean, boolean]>([
+    ['free', true, false],
+    ['paid', true, true],
+    ['refunded', false, false],
+  ])('tells a guest with a %s ticket that the show is postponed', async (paymentStatus, valid, refund) => {
+    await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents: paymentStatus === 'free' ? 0 : 1800, eventPostponed: true, show: { ...ticket.show!, movedFrom: '2026-05-30T23:00:00Z' } } });
+    const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date('2026-06-13T23:00:00Z'));
+    expect(pageText()).toContain(`Postponed. It was planned for ${when}`);
+    for (const said of ['Your ticket stays valid', 'Show postponed', 'it gets you in on the new date']) expect(pageText().includes(said)).toBe(valid);
+    expect(pageText().includes('If you do not want to wait, ask the organizer for a full refund.')).toBe(refund);
+    for (const claim of ['Bring to door', 'The date changed.', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
   });
 
   it.each<[TicketDTO['paymentStatus'], string]>([

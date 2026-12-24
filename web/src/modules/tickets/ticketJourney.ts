@@ -22,7 +22,7 @@ export function ticketJourneyStatusTone(status: TicketDTO['status']) {
 		: 'border-status-warning/30 bg-status-surface-warning text-status-warning';
 }
 
-type AdmissionTicket = Pick<TicketDTO, 'status' | 'paymentStatus'> & Partial<Pick<TicketDTO, 'eventCancelled'>>;
+type AdmissionTicket = Pick<TicketDTO, 'status' | 'paymentStatus'> & Partial<Pick<TicketDTO, 'eventCancelled' | 'eventPostponed'>>;
 
 export function ticketPaymentAllowsAdmission(paymentStatus: TicketDTO['paymentStatus']) {
 	return paymentStatus === 'free' || paymentStatus === 'paid';
@@ -37,6 +37,7 @@ export function ticketJourneyStatusBadge(ticket: AdmissionTicket) {
 	if (ticket.eventCancelled) return 'Show cancelled';
 	if (ticketPaymentEnded(ticket.paymentStatus)) return 'Not valid for entry';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Not ready for entry';
+	if (ticket.eventPostponed) return 'Show postponed';
 	return ticket.status === 'checked_in' ? 'Already checked in' : 'Bring to door';
 }
 
@@ -48,6 +49,7 @@ export function ticketJourneyStatusCopy(ticket: AdmissionTicket, checkedInAt: st
 	if (ticket.eventCancelled) return 'The show is cancelled. This ticket no longer gets you in.';
 	if (ticketPaymentEnded(ticket.paymentStatus)) return 'This ticket no longer gets you in.';
 	if (!ticketPaymentAllowsAdmission(ticket.paymentStatus)) return 'Payment is not confirmed. This ticket is not ready for entry.';
+	if (ticket.eventPostponed) return 'Reserved. The show is postponed, and this ticket stays valid for the new date.';
 	return ticket.status === 'checked_in'
 		? `Checked in at ${checkedInAt}`
 		: 'Reserved and ready. Show the code below at the door.';

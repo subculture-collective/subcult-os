@@ -11,6 +11,7 @@ export interface SavedTicket {
   status: string;
   paymentStatus: string;
   eventCancelled?: boolean;
+  eventPostponed?: boolean;
   refundFailed?: boolean;
   paidBackOutside?: boolean;
   showTitle?: string;
@@ -48,6 +49,7 @@ export async function saveTicketToWallet(ticket: TicketDTO) {
     status: ticket.status,
     paymentStatus: ticket.paymentStatus,
     eventCancelled: ticket.eventCancelled,
+    eventPostponed: ticket.eventPostponed,
     refundFailed: ticket.refundFailed,
     paidBackOutside: ticket.paidBackOutside,
     showTitle: ticket.show?.title,

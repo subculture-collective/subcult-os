@@ -86,10 +86,13 @@ func TestLostTicketsAreEmailedToTheirGuestAgain(t *testing.T) {
 		minutesPass()
 	}
 
-	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/cancel", map[string]any{}, http.StatusOK)
-	ask(guest)
-	if bodies := sent(guest); !strings.Contains(bodies[len(bodies)-1], "This show is cancelled") {
-		t.Fatalf("email for a cancelled show = %q", bodies[len(bodies)-1])
+	for _, off := range [][2]string{{"postpone", "This show is postponed"}, {"cancel", "This show is cancelled"}} {
+		postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/"+off[0], map[string]any{}, http.StatusOK)
+		ask(guest)
+		if bodies := sent(guest); !strings.Contains(bodies[len(bodies)-1], off[1]) {
+			t.Fatalf("email after %s = %q", off[0], bodies[len(bodies)-1])
+		}
+		minutesPass()
 	}
 
 	postJSON(t, fx.app, nil, path, map[string]any{"email": "nobody"}, http.StatusBadRequest)

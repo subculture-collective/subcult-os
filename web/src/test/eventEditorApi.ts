@@ -11,6 +11,7 @@ export const event: EventDTO = {
   staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'draft', publicSlug: null, cancelledAt: null, publicUrl: null,
 };
 export const publishedEvent: EventDTO = { ...event, status: 'published', publicSlug: 'night-market', publicUrl: '/e/night-market' };
+export const postponedEvent: EventDTO = { ...publishedEvent, status: 'postponed', reservedCount: 26 };
 export const cancelledEvent: EventDTO = { ...publishedEvent, status: 'cancelled', cancelledAt: '2026-06-12T18:00:00Z', reservedCount: 26 };
 export const closedEvent: EventDTO = { ...publishedEvent, status: 'end_of_night', reservedCount: 26, checkedInCount: 20 };
 

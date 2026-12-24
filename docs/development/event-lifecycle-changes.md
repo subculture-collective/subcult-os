@@ -8,8 +8,9 @@ send notices or publish remote records.
 ## Current boundaries
 
 `events` owns the private operator plan and ticket allocation. Its states are
-`draft`, `published`, `cancelled` and `end_of_night`. `event_occurrences` owns cultural listing
-time/place/status, with `scheduled`, `rescheduled`, `postponed` and `cancelled`.
+`draft`, `published`, `postponed`, `cancelled` and `end_of_night`.
+`event_occurrences` owns cultural listing time/place/status, with `scheduled`,
+`rescheduled`, `postponed` and `cancelled`.
 Several occurrences can point to one operator event. A cancellation of one
 listing must not silently cancel the whole event or another host's listing.
 
@@ -18,8 +19,8 @@ time change on a published event after reservations exist. A public occurrence
 edit does not change tickets, admission, the operator start time, commitments,
 payments, notices or immutable archive snapshots. In particular, the existing
 occurrence `cancelled` state is **not an operational event cancellation**.
-[Cancelling the show](#cancelling-the-show) and [moving it](#moving-the-show) are
-separate actions on the event.
+[Cancelling the show](#cancelling-the-show), [moving it](#moving-the-show) and
+[postponing it](#postponing-the-show) are separate actions on the event.
 
 The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 `event_lifecycle.go`, `tickets.go`, `reminders.go`, `notifications.go`,
@@ -27,7 +28,7 @@ The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 
 ## Cancelling the show
 
-An owner can cancel a published show on its event page, or with
+An owner can cancel a published or postponed show on its event page, or with
 `POST /api/events/{eventID}/cancel` (#227). Repeating the request changes nothing.
 There is no way back: a show that is on again needs a new event.
 
@@ -103,7 +104,7 @@ The audit log records `event.moved`.
 An organizer can still edit the start of a published show that has no tickets. That is a
 correction, so it is not recorded as a move.
 
-A show cannot be postponed without a new date yet.
+When there is no new date yet, [postpone the show](#postponing-the-show).
 
 ### Emailing people about the new time
 
@@ -123,10 +124,39 @@ This works like [the emails about a cancellation](#emailing-guests-and-crew), at
 
 The audit log records `event.move_emailed` with a count.
 
+## Postponing the show
+
+An owner can take a published show off its date before there is a new one, on its event
+page or with `POST /api/events/{eventID}/postpone` (#252). Repeating the request changes
+nothing. A draft, cancelled or closed show cannot be postponed, and neither can one with a
+guest checked in.
+
+A postponement ends in one of two ways. The owner sets the new date by
+[moving the show](#moving-the-show), which can also put it back on the date it had. Or the
+owner [cancels it](#cancelling-the-show).
+
+| Part | What postponing does |
+| --- | --- |
+| Ticket sales | Stop at once, and open checkouts end as for a cancellation. A guest who pays before that gets a paid ticket and an email that says the show is postponed. Sales start again with the new date. |
+| Tickets | Stay valid for the new date with the same code. The ticket page and the app say that the show is postponed and when it was planned. |
+| Door | Admits nobody, and door links stop working, until there is a date. |
+| Public page | Says that the show is postponed and when it was planned. The show leaves Discover until there is a date. |
+| Payments | Nothing is refunded by itself. Someone who handles money can refund a guest who does not want to wait. |
+| Role applications and shift claims | Stop. The owner can still accept someone who applied before. Assigned crew still see the event, marked as postponed. |
+| Shifts | Keep their times until the show moves. |
+| Reminders | Shift reminders stop. Reminders of commitments go on. |
+| Announcements, commitments and listings (`event_occurrences`) | Do not change. Change each of them yourself. |
+| Closing | Is refused until the show has a date or is cancelled. |
+| Guests and crew | Get no email, and the page offers none yet. |
+
+`events.starts_at` keeps the date that the show was planned for. `event_moves` gets a row
+without a new start, and the audit log records `event.postponed`. The move that ends the
+postponement is recorded as `event.moved` with `wasPostponed`.
+
 ## State matrix
 
-Cancelling and moving the show, above, cover the operator part of a coordinated
-cancellation or reschedule.
+Cancelling, moving and postponing the show, above, cover the operator part of a
+coordinated cancellation, reschedule or postponement.
 The other coordinated actions below are a specification for later implementation.
 Occurrence safeguards, the private worklist and notice previews are implemented
 as described below.
@@ -376,6 +406,7 @@ or assume a timeout means failure.
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
+| Postponing the show | `TestPostponingAShowKeepsItsTicketsForTheNewDate`; `TestOnlyAPublishedShowCanBePostponed`; `TestPostponingAShowEndsOpenCheckouts` | Sales, admission and open checkouts end; tickets and payments stay; the show returns to its date or gets a new one |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
 | Cancelling the show | `TestCancellingAShowStopsSalesAndAdmission`; `TestOnlyAPublishedShowCanBeCancelled`; `TestCancellingAShowEndsOpenCheckouts`; `TestAClosedCancelledShowStaysCancelled` | Sales, admission and open checkouts end; tickets and payments keep their state |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |

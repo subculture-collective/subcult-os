@@ -397,7 +397,7 @@ export interface EventDTO {
   staffingAssignedCount: number;
   staffingCompletedCount: number;
   staffingCancelledCount: number;
-  status: 'draft' | 'published' | 'cancelled' | 'end_of_night';
+  status: 'draft' | 'published' | 'postponed' | 'cancelled' | 'end_of_night';
   cancelledAt: string | null;
   publicSlug: string | null;
   publicUrl: string | null;
@@ -980,7 +980,7 @@ export interface PublicEventDTO {
   ticketPriceCents: number;
   ticketCurrency: string;
   refundPolicy: string;
-  status: 'published' | 'cancelled';
+  status: 'published' | 'postponed' | 'cancelled';
   publicSlug: string;
   publicUrl: string;
   remainingTickets: number;
@@ -1061,6 +1061,7 @@ export interface TicketDTO {
   currency: string;
   checkedInAt: string | null;
   eventCancelled: boolean;
+  eventPostponed: boolean;
   refundFailed: boolean;
   paidBackOutside: boolean;
   refundPolicy: string;
@@ -1087,6 +1088,7 @@ export interface TicketReservationDTO {
   currency: string;
   checkedInAt: string | null;
   eventCancelled: boolean;
+  eventPostponed: boolean;
   refundFailed: boolean;
   paidBackOutside: boolean;
   refundPolicy: string;
