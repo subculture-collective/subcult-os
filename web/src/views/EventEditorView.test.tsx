@@ -66,7 +66,7 @@ describe('event details', () => {
 
   it.each([
     [event, 'Publish public page', 'Save your changes before publishing.'],
-    [publishedEvent, 'End of night', 'Save your changes before ending the night.'],
+    [publishedEvent, 'End of night…', 'Save your changes before ending the night.'],
   ])('requires saved edits before a lifecycle change', async (shown, action, warning) => {
     await open(shown, 'owner');
     expect(screen.getByRole('button', { name: action })).toHaveProperty('disabled', false);
@@ -94,7 +94,7 @@ describe('event details', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Publish public page' }));
     expect(details()).toHaveProperty('disabled', true);
     reply.send(publishedEvent);
-    expect(await screen.findByRole('button', { name: 'End of night' })).toBeTruthy();
+    expect(await screen.findByRole('button', { name: 'End of night…' })).toBeTruthy();
     expect(details()).toHaveProperty('disabled', false);
   });
 
@@ -211,7 +211,7 @@ describe('event details', () => {
       expect(await screen.findByText('The show is postponed. Tell your guests.')).toBeTruthy();
       expect(server.sent(postpone)).toHaveLength(1);
       expect(text(screen.getByRole('heading', { name: 'This show is postponed' }).closest('section')!)).toContain('refund them under Paid tickets');
-      for (const gone of ['Postpone the show…', 'Move the show…', 'End of night']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+      for (const gone of ['Postpone the show…', 'Move the show…', 'End of night…']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
       for (const gone of ['Door', 'Open Door']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
       expect(screen.getByRole('button', { name: 'Cancel the show…' })).toBeTruthy();
       expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').disabled).toBe(true);
@@ -232,11 +232,41 @@ describe('event details', () => {
       await userEvent.click(within(section).getByRole('button', { name: 'Set the new date' }));
       expect(await screen.findByText(/^The show is back on for /)).toBeTruthy();
       expect(server.sent(move)).toEqual([{ startsAt: shown.startsAt, endsAt: shown.endsAt, moveShifts: true }]);
-      expect(screen.getByRole('button', { name: 'End of night' })).toBeTruthy();
+      expect(screen.getByRole('button', { name: 'End of night…' })).toBeTruthy();
       await panel('Nobody has been emailed about the new time yet.');
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  const day = 24 * 60 * 60 * 1000;
+  it.each([
+    ['has not started', day, 2 * day, 'This show has not started. It starts '],
+    ['is not over', -day, day, 'This show is not over. It ends '],
+    ['is over', -2 * day, -day, null],
+    ['has no end time', -day, null, null],
+  ])('asks before it ends the night of a show that %s', async (_, startsIn, endsIn, warning) => {
+    const close = 'POST /api/events/event-1/end-of-night';
+    const at = (offset: number) => new Date(Date.now() + offset).toISOString();
+    const server = await open({ ...publishedEvent, startsAt: at(startsIn), endsAt: endsIn === null ? null : at(endsIn) }, 'owner', { [close]: refuse(409, 'pending paid tickets') });
+    await userEvent.click(await screen.findByRole('button', { name: 'End of night…' }));
+    const question = screen.getByRole('group', { name: 'End of night' });
+    expect(text(question)).toContain('End the night for Night Market? Ticket sales stop, the door admits nobody else, and the report keeps the numbers from now, even if you refund a guest later. You cannot undo this.');
+    if (warning) expect(text(question)).toContain(warning);
+    else expect(text(question)).not.toContain('This show');
+    await userEvent.click(within(question).getByRole('button', { name: 'Keep the show open' }));
+    expect(server.sent(close)).toHaveLength(0);
+
+    await userEvent.click(screen.getByRole('button', { name: 'End of night…' }));
+    await userEvent.click(screen.getByRole('button', { name: 'End of night' }));
+    expect(await screen.findByText('pending paid tickets')).toBeTruthy();
+    expect(server.sent(close)).toHaveLength(1);
+  });
+
+  it('asks before it closes a cancelled show', async () => {
+    await open(cancelledEvent, 'owner');
+    await userEvent.click(await screen.findByRole('button', { name: 'Close the event…' }));
+    expect(text(screen.getByRole('group', { name: 'Close the event' }))).toContain('Close Night Market? Its report keeps the numbers from now, so refund your guests first. You cannot undo this.');
   });
 
   it('leaves the date of a postponed show to its owner', async () => {
@@ -259,8 +289,8 @@ describe('event details', () => {
     expect(await screen.findByText('The show is cancelled. Tell your guests.')).toBeTruthy();
     expect(server.sent(cancel)).toHaveLength(1);
     expect(text(screen.getByRole('heading', { name: 'This show is cancelled' }).closest('section')!)).toContain('Refund guests under Paid tickets');
-    expect(screen.getByRole('button', { name: 'Close the event' })).toBeTruthy();
-    for (const gone of ['Cancel the show…', 'End of night']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
+    expect(screen.getByRole('button', { name: 'Close the event…' })).toBeTruthy();
+    for (const gone of ['Cancel the show…', 'End of night…']) expect(screen.queryByRole('button', { name: gone })).toBeNull();
     for (const gone of ['Door', 'Open Door']) expect(screen.queryByRole('link', { name: gone })).toBeNull();
   });
 

@@ -27,6 +27,7 @@ import {
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
 import { ActionNotice } from '../ui/ActionNotice';
 import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPanel';
+import { CloseEventButton } from '../components/CloseEventButton';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { TimeZoneField } from '../components/TimeZoneField';
 import { formatShowTime } from '../modules/showTime/showTime';
@@ -723,9 +724,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       Reserved {effective.reservedCount} · Checked in {effective.checkedInCount}
                     </div>
                     {dirty ? <p className="text-sm text-status-warning">Save your changes before ending the night.</p> : null}
-                    <button className="btn-primary door-action w-full px-4 text-left justify-start" type="button" onClick={handleEndOfNight} disabled={actioning || saving || dirty}>
-                      End of night
-                    </button>
+                    <CloseEventButton key={effective.id} event={effective} disabled={actioning || saving || dirty} onClose={() => void handleEndOfNight()} />
                   </div>
                 </section>
               ) : null}
@@ -762,9 +761,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     {canReviewApplications ? (
                       <>
                         {dirty ? <p className="text-status-warning">Save your changes before closing the event.</p> : null}
-                        <button className="btn-secondary door-action w-full px-4 text-left justify-start" type="button" onClick={handleEndOfNight} disabled={actioning || saving || dirty}>
-                          Close the event
-                        </button>
+                        <CloseEventButton key={event.id} event={event} disabled={actioning || saving || dirty} onClose={() => void handleEndOfNight()} />
                       </>
                     ) : null}
                   </div>

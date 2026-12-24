@@ -1,6 +1,5 @@
-import { useState } from 'react';
 import type { ReactNode } from 'react';
-import { Button } from '../ui/Button';
+import { ConfirmAction } from '../ui/ConfirmAction';
 
 interface TakeOffProps {
   title: string;
@@ -10,22 +9,11 @@ interface TakeOffProps {
 
 /** Asks the owner of a show to confirm that it does not go on as planned. */
 function TakeOffPanel({ action, effect, question, keep, danger, disabled, onConfirm }: { action: string; effect: string; question: ReactNode; keep: string; danger?: boolean; disabled: boolean; onConfirm: () => void }) {
-  const [confirming, setConfirming] = useState(false);
   return (
     <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6 text-sm leading-6 text-fg-secondary">
       <h2 className="text-2xl font-bold text-fg-primary">{action}</h2>
-      <p className="mt-2">{effect}</p>
-      {confirming ? (
-        <div role="group" aria-label={action} className="mt-3 border-t border-stroke-subtle pt-3">
-          <p className="text-fg-primary [overflow-wrap:anywhere]">{question}</p>
-          <div className="mt-3 flex flex-wrap gap-3">
-            <Button variant={danger ? 'danger' : 'primary'} disabled={disabled} onClick={onConfirm}>{action}</Button>
-            <Button variant="ghost" autoFocus onClick={() => setConfirming(false)}>{keep}</Button>
-          </div>
-        </div>
-      ) : (
-        <Button variant="secondary" className="mt-3" disabled={disabled} onClick={() => setConfirming(true)}>{action}…</Button>
-      )}
+      <p className="mt-2 mb-3">{effect}</p>
+      <ConfirmAction action={action} question={<p>{question}</p>} keep={keep} confirming={danger ? 'danger' : 'primary'} disabled={disabled} onConfirm={onConfirm} />
     </section>
   );
 }
