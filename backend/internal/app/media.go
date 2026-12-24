@@ -1,13 +1,18 @@
 package app
 
 import (
+	"bytes"
 	"database/sql"
-	"mime/multipart"
+	"errors"
+	"io"
 	"net/http"
-	"strings"
 )
 
 const maxEventImageBytes = 12 << 20
+
+// A picture from another server would tell that server who looks at the page, and could
+// change after the event was checked.
+var errPictureAddress = refuse(http.StatusBadRequest, "Upload the picture. An address of a picture elsewhere does not work.")
 
 func (a *App) handleUploadEventImage(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
@@ -39,27 +44,32 @@ func (a *App) handleUploadEventImage(w http.ResponseWriter, r *http.Request) {
 
 	r.Body = http.MaxBytesReader(w, r.Body, maxEventImageBytes)
 	if err := r.ParseMultipartForm(maxEventImageBytes); err != nil {
+		if tooLarge := (*http.MaxBytesError)(nil); errors.As(err, &tooLarge) {
+			writeError(w, http.StatusRequestEntityTooLarge, "The picture can have at most 12 MB.")
+			return
+		}
 		writeError(w, http.StatusBadRequest, "invalid image upload")
 		return
 	}
-	file, header, err := r.FormFile("image")
+	file, _, err := r.FormFile("image")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "image file is required")
 		return
 	}
 	defer file.Close()
 
-	contentType := imageContentType(header)
-	if contentType == "" {
-		writeError(w, http.StatusBadRequest, "image must be jpeg, png, webp, or gif")
+	raw, err := io.ReadAll(file)
+	if err != nil {
+		writeError(w, http.StatusBadRequest, "invalid image upload")
 		return
 	}
-	if header.Size <= 0 || header.Size > maxEventImageBytes {
-		writeError(w, http.StatusBadRequest, "image is too large")
+	picture, contentType, err := cleanPicture(raw)
+	if err != nil {
+		writeCommandError(w, err, "could not read image")
 		return
 	}
 
-	imageURL, err := a.media.UploadEventImage(r.Context(), event.ID, header.Filename, contentType, file, header.Size)
+	imageURL, err := a.media.UploadEventImage(r.Context(), event.ID, contentType, bytes.NewReader(picture), int64(len(picture)))
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not upload image")
 		return
@@ -94,14 +104,4 @@ func (a *App) handleUploadEventImage(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	writeJSON(w, http.StatusOK, a.eventDTOFromRow(locked.eventRow))
-}
-
-func imageContentType(header *multipart.FileHeader) string {
-	contentType := strings.ToLower(strings.TrimSpace(header.Header.Get("Content-Type")))
-	switch contentType {
-	case "image/jpeg", "image/png", "image/webp", "image/gif":
-		return contentType
-	default:
-		return ""
-	}
 }

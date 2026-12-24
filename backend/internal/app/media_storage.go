@@ -6,7 +6,6 @@ import (
 	"io"
 	"net/url"
 	"path"
-	"path/filepath"
 	"strings"
 	"time"
 
@@ -18,7 +17,7 @@ import (
 
 // mediaStorage is the Adapter at the event media storage Seam.
 type mediaStorage interface {
-	UploadEventImage(ctx context.Context, eventID, filename, contentType string, body io.Reader, size int64) (string, error)
+	UploadEventImage(ctx context.Context, eventID, contentType string, body io.Reader, size int64) (string, error)
 }
 
 type s3MediaStorage struct {
@@ -56,11 +55,11 @@ func newMediaStorage(config Config) (mediaStorage, error) {
 	return &s3MediaStorage{client: client, bucket: bucket, publicBaseURL: publicBaseURL, privateBucket: strings.TrimSpace(config.MediaS3PrivateBucket)}, nil
 }
 
-func (m *s3MediaStorage) UploadEventImage(ctx context.Context, eventID, filename, contentType string, body io.Reader, size int64) (string, error) {
+func (m *s3MediaStorage) UploadEventImage(ctx context.Context, eventID, contentType string, body io.Reader, size int64) (string, error) {
 	if m == nil || m.client == nil {
 		return "", fmt.Errorf("media storage is not configured")
 	}
-	objectKey := fmt.Sprintf("events/%s/hero-%d%s", strings.TrimSpace(eventID), time.Now().UTC().UnixNano(), imageExtension(filename, contentType))
+	objectKey := fmt.Sprintf("events/%s/hero-%d%s", strings.TrimSpace(eventID), time.Now().UTC().UnixNano(), imageExtension(contentType))
 	if _, err := m.client.PutObject(ctx, m.bucket, objectKey, body, size, minio.PutObjectOptions{ContentType: contentType}); err != nil {
 		return "", err
 	}
@@ -77,12 +76,7 @@ func (m *s3MediaStorage) publicURL(objectKey string) string {
 	return m.publicBaseURL + "/" + path.Clean(objectKey)
 }
 
-func imageExtension(filename string, contentType string) string {
-	ext := strings.ToLower(filepath.Ext(filename))
-	switch ext {
-	case ".jpg", ".jpeg", ".png", ".webp", ".gif":
-		return ext
-	}
+func imageExtension(contentType string) string {
 	switch contentType {
 	case "image/jpeg":
 		return ".jpg"
@@ -128,7 +122,7 @@ func (m *s3MediaStorage) UploadStagePlot(ctx context.Context, eventID, actID, co
 	if !m.privateReady() {
 		return "", fmt.Errorf("private media storage is not configured")
 	}
-	key := "events/" + eventID + "/tech/" + actID + "/" + uuid.NewString() + imageExtension("", contentType)
+	key := "events/" + eventID + "/tech/" + actID + "/" + uuid.NewString() + imageExtension(contentType)
 	_, err := m.client.PutObject(ctx, m.privateBucket, key, body, size, minio.PutObjectOptions{ContentType: contentType, CacheControl: "private, no-store"})
 	return key, err
 }

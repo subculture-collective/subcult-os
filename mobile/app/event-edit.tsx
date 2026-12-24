@@ -187,9 +187,9 @@ export default function EventEditScreen() {
 					<Field label="Location" value={form.locationDisplay} onChangeText={(value) => updateField('locationDisplay', value)} placeholder="Pilsen, Chicago" />
 					<View style={styles.imagePickerBlock}>
 						{form.imageUrl ? <Image source={{ uri: form.imageUrl }} style={styles.imagePreview} resizeMode="cover" /> : <View style={styles.imagePlaceholder}><Text style={styles.imagePlaceholderText}>No hero image</Text></View>}
-						<PrimaryButton onPress={() => void chooseImage()} style={styles.imageButton} label={selectedImage ? 'Choose different image' : 'Choose image'} />
+						<PrimaryButton onPress={() => void chooseImage()} style={styles.imageButton} label={form.imageUrl ? 'Choose different image' : 'Choose image'} />
+						{form.imageUrl ? <PrimaryButton variant="secondary" onPress={() => { setSelectedImage(null); updateField('imageUrl', ''); }} style={styles.imageButton} label="Remove image" /> : null}
 					</View>
-					<Field label="Hero image URL" value={form.imageUrl} onChangeText={(value) => { setSelectedImage(null); updateField('imageUrl', value); }} placeholder="https://…" autoCapitalize="none" keyboardType="url" />
 					<Field label="Description" value={form.publicDescription} onChangeText={(value) => updateField('publicDescription', value)} placeholder="What should attendees know?" multiline />
 				</View>
 

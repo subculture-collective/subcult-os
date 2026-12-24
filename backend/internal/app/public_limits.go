@@ -30,6 +30,8 @@ var (
 var (
 	workspaceLimit    = publicLimit{"new workspaces", 10, time.Hour}
 	confirmationLimit = publicLimit{"confirmation emails", 60, time.Hour}
+	// A stored picture stays in the bucket, also when it is replaced.
+	pictureLimit = publicLimit{"pictures", 60, time.Hour}
 )
 
 // lookupLimit stops one person from using this server to send requests to other people's

@@ -73,7 +73,7 @@ func TestChangesWaitingOnTheRowSeeAClosedEvent(t *testing.T) {
 			return request(http.MethodPatch, path, "application/json", []byte(`{"publicDescription":"Late edit"}`))
 		}, "event is closed"},
 		{"image", func(path string) *http.Request {
-			return newMultipartUploadRequest(t, path+"/image", "image", "late.png", "image/png", []byte("image"))
+			return newMultipartUploadRequest(t, path+"/image", "image", "late.png", "image/png", pngPicture(t))
 		}, "event is closed"},
 		{"template", func(path string) *http.Request {
 			return request(http.MethodPost, path+"/apply-template", "application/json", []byte(`{"templateId":"`+saved.ID+`"}`))

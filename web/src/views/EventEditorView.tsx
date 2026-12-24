@@ -37,6 +37,7 @@ import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventEmailPanel } from '../components/EventEmailPanel';
 import { EventFinanceLinesPanel } from '../components/EventFinanceLinesPanel';
+import { EventPicturePanel } from '../components/EventPicturePanel';
 import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
 import { EventTemplatesPanel } from '../components/EventTemplatesPanel';
@@ -780,6 +781,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     ) : null}
                   </div>
                 </section>
+              ) : null}
+
+              {event && !closed && !event.cancelledAt && canPlanEvents(role) && (event.canUploadImage || event.imageUrl) ? (
+                <EventPicturePanel key={`picture:${event.id}`} event={event} disabled={saving || actioning} notices={notices} onSaved={setEvent} />
               ) : null}
 
               {event?.cancelledAt && canReviewApplications ? <EventEmailPanel key={`cancellation-email:${event.id}:${event.timeZone}`} eventId={event.id} about="cancellation" notices={notices} /> : null}

@@ -44,6 +44,7 @@ BASE-01, API-01, DB-01, INV-01 and IDENT-01 are complete at their documented evi
 - [Volunteer door links](door-links.md): owner-issued, time-limited admission without a workspace account (#222).
 - [Request limits](request-limits.md): what stops a script from using up tickets, sign-ups and email (#32).
 
+- [Pictures of shows](event-pictures.md): where they are stored and what is removed from them (#285).
 - [Organizers' Stripe accounts](payment-accounts.md): connecting a workspace's own account (#224).
 - [Ticket refunds](ticket-refunds.md): refunding a guest from the event page (#226).
 - [Public money summary](money-summary.md): opt-in totals for a closed show, with no names (#120).

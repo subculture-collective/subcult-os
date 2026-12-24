@@ -397,6 +397,7 @@ export interface EventDTO {
   publicDescription: string;
   locationDisplay: string;
   imageUrl: string | null;
+  canUploadImage: boolean;
   ticketAllocation: number;
   pricingMode: 'free' | 'fixed';
   ticketPriceCents: number;

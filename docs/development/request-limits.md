@@ -15,6 +15,7 @@ the code; none is a setting.
 | Verification and recovery emails | one a minute, 5 within the life of a link | the account | database |
 | Sending a ticket again | one a minute, 5 in 30 minutes | the email and the event | database |
 | Lookups at AT Protocol servers: linking an account, and looking at, adding or checking a public record | 60 in an hour | the person | memory |
+| Pictures of shows and stage plots | 60 in an hour | the person | memory |
 | New workspaces | 10 in an hour | the person | memory |
 | Emails that ask an address to confirm it wants announcements | 60 in an hour | the person who adds the addresses | memory |
 | The same emails, from all workspaces together | one a minute, 5 in a day | the address | database |
