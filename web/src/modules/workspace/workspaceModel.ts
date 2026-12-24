@@ -1,4 +1,5 @@
 import type { CurrentWorkspaceDTO, CommitmentDTO, ContactDTO, EventDTO, EventStatus, EventTemplateDTO, InvitationDTO, MemberDTO, WorkspaceArchiveSummaryDTO } from '../../domain';
+import { showPhase } from '../showTime/showTime';
 
 type CurrentWorkspaceResponse = Omit<CurrentWorkspaceDTO, 'members' | 'invitations'> & {
 	members?: MemberDTO[] | null;
@@ -197,12 +198,18 @@ export function eventStatusSurface(status: EventStatus) {
 	}
 }
 
-export function eventStatusSummary(status: EventStatus) {
-	switch (status) {
+const publishedSummaries = {
+	before: 'Published. Guests can get tickets.',
+	on: 'On now. Run End of Night when the room clears.',
+	over: 'The show is over. Run End of Night to close it.',
+};
+
+export function eventStatusSummary(event: Pick<EventDTO, 'status' | 'startsAt' | 'endsAt'>, now = Date.now()) {
+	switch (event.status) {
 		case 'draft':
 			return 'Draft. Not public until you publish.';
 		case 'published':
-			return 'Live. Door is open. Run End of Night when the room clears.';
+			return publishedSummaries[showPhase(event, now)];
 		case 'postponed':
 			return 'Postponed. Set its new date, or cancel it.';
 		case 'cancelled':

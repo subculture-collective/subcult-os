@@ -20,6 +20,7 @@ import { usePageTitle } from '../pageTitle';
 import { ActionNotice } from '../ui/ActionNotice';
 import { canPlanEvents, canPublishEvents, canWorkDoor, roleLabel } from '../modules/workspace/memberAuthority';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
+import { formatShowTime, showPhase } from '../modules/showTime/showTime';
 import { getRequestedWorkspaceId } from '../modules/workspace/workspaceModel';
 import { loadWorkspaceEvents, selectWorkspace } from '../modules/workspace/workspaceLoaders';
 import type { CurrentUserDTO, CurrentWorkspaceDTO, EventDTO, EventStatus, WorkspaceDTO, WorkspaceRole } from '../domain';
@@ -44,10 +45,28 @@ type OperatorGuidance = {
   actions: OperatorAction[];
 };
 
-export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, role: WorkspaceRole | undefined): OperatorGuidance {
+/** The one closest to now, which is the one to work on. */
+function nearest(events: EventDTO[], now: number) {
+  const distance = (event: EventDTO) => Math.abs(Date.parse(event.startsAt) - now);
+  return events.reduce<EventDTO | null>((best, event) => (best && distance(best) <= distance(event) ? best : event), null);
+}
+
+function showActions(event: EventDTO, role: WorkspaceRole | undefined): OperatorAction[] {
+  return [
+    canWorkDoor(role) ? { label: 'Open Door', href: `/door/${event.id}`, variant: 'primary' } : { label: 'Open event', href: `/events/${event.id}`, variant: 'primary' },
+    ...(event.publicUrl ? [{ label: 'Share public page', href: event.publicUrl, variant: 'secondary' as const }] : []),
+  ];
+}
+
+export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, role: WorkspaceRole | undefined, now = Date.now()): OperatorGuidance {
   const planner = canPlanEvents(role);
-  const newestDraft = planner ? events.find((event) => isDraftEvent(event.status)) ?? null : null;
-  const newestPublished = events.find((event) => isPublishedEvent(event.status)) ?? null;
+  const draft = planner ? nearest(events.filter((event) => isDraftEvent(event.status)), now) : null;
+  const published = events.filter((event) => isPublishedEvent(event.status));
+  const inPhase = (phase: ReturnType<typeof showPhase>) => nearest(published.filter((event) => showPhase(event, now) === phase), now);
+  const onNow = inPhase('on');
+  // Closing a show that is over is up to an owner. Nobody else has anything to do for it.
+  const over = canPublishEvents(role) ? inPhase('over') : null;
+  const next = inPhase('before');
   // Only owners and finance can read a report.
   const newestClosed = role === 'owner' || role === 'finance' ? events.find((event) => isClosedEvent(event.status)) ?? null : null;
 
@@ -66,32 +85,47 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
     };
   }
 
-  if (newestDraft) {
+  if (onNow) {
+    return {
+      eyebrow: 'On now',
+      title: onNow.title,
+      body: canPublishEvents(role) ? 'Check guests in at the Door. Run End of Night once the room has cleared.'
+        : canWorkDoor(role) ? 'Check guests in at the Door.' : 'Open the event for its times and shifts.',
+      tone: 'emerald',
+      actions: [...showActions(onNow, role), ...(canPublishEvents(role) ? [{ label: 'End night', href: `/events/${onNow.id}`, variant: 'ghost' as const }] : [])],
+    };
+  }
+
+  if (over) {
+    return {
+      eyebrow: 'Wrap up',
+      title: `Close ${over.title}`,
+      body: 'The show is over. Run End of Night to stop ticket sales and get the report.',
+      tone: 'emerald',
+      actions: [{ label: 'End night', href: `/events/${over.id}`, variant: 'primary' }],
+    };
+  }
+
+  if (draft) {
     return {
       eyebrow: 'In draft',
-      title: `Finish ${newestDraft.title}`,
+      title: `Finish ${draft.title}`,
       body: 'Not public yet. Work through the publish checklist, then put the page up.',
       tone: 'amber',
       actions: [
-        { label: 'Continue editing', href: `/events/${newestDraft.id}`, variant: 'primary' },
+        { label: 'Continue editing', href: `/events/${draft.id}`, variant: 'primary' },
         { label: 'Create next event', href: `/events/new?workspaceId=${workspaceId}`, variant: 'secondary' },
       ],
     };
   }
 
-  if (newestPublished) {
+  if (next) {
     return {
-      eyebrow: 'Live now',
-      title: `${newestPublished.title} is live`,
-      body: canPublishEvents(role) ? 'Check guests in at the Door. Run End of Night once the room has cleared.'
-        : canWorkDoor(role) ? 'Check guests in at the Door.' : 'Open the event for its times and shifts.',
+      eyebrow: 'Next show',
+      title: next.title,
+      body: `Starts ${formatShowTime(next.startsAt, next.timeZone)}. ${canWorkDoor(role) ? 'Check guests in at the Door when they arrive.' : 'Open the event for its times and shifts.'}`,
       tone: 'emerald',
-      actions: [
-        canWorkDoor(role) ? { label: 'Open Door', href: `/door/${newestPublished.id}`, variant: 'primary' }
-          : { label: 'Open event', href: `/events/${newestPublished.id}`, variant: 'primary' },
-        ...(newestPublished.publicUrl ? [{ label: 'Share public page', href: newestPublished.publicUrl, variant: 'secondary' as const }] : []),
-        ...(canPublishEvents(role) ? [{ label: 'End night', href: `/events/${newestPublished.id}`, variant: 'ghost' as const }] : []),
-      ],
+      actions: showActions(next, role),
     };
   }
 
@@ -111,7 +145,7 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
   if (!planner) {
     return {
       eyebrow: 'Ready',
-      title: 'Nothing is live right now',
+      title: 'No show is coming up',
       body: 'A show appears here once an owner publishes it.',
       tone: 'zinc',
       actions: [{ label: 'My assignments', href: '/participant', variant: 'primary' }],
@@ -121,7 +155,7 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
   return {
     eyebrow: 'Ready',
     title: 'Ready for the next one',
-    body: 'No draft and nothing live. Start the next event from here.',
+    body: 'No draft and no show coming up. Start the next event from here.',
     tone: 'zinc',
     actions: [{ label: 'Create event', href: `/events/new?workspaceId=${workspaceId}`, variant: 'primary' }],
   };

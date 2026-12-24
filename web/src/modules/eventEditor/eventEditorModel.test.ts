@@ -181,6 +181,8 @@ describe('event editor model helpers', () => {
 		expect(buildPayload({ ...form, refundNote: ' Write to us. ' }).refundNote).toBe('Write to us.');
 		expect(buildPayload({ ...form, pricingMode: 'free', refundNote: 'Write to us.' })).not.toHaveProperty('refundNote');
 		expect(emptyForm().pricingMode).toBe('free');
+		// The planner decides how many tickets there are, so that nobody publishes a show with one.
+		expect(emptyForm().ticketAllocation).toBe('');
 		expect(toInputValue(source.startsAt, null)).toBe(form.startsAt);
 		expect(pricingSummary(source)).toContain('USD');
 		expect(reportEndOfNightCopy()).toBe('This is the end-of-night snapshot for the event.');

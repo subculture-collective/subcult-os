@@ -110,7 +110,7 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
                 </div>
                 <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${eventStatusTone(event.status)}`}>{eventStatusLabel(event.status)}</span>
               </div>
-              <p className="mt-3 text-sm font-medium text-fg-primary">{eventStatusSummary(event.status)}</p>
+              <p className="mt-3 text-sm font-medium text-fg-primary">{eventStatusSummary(event)}</p>
               {event.hiddenReason ? <p className="mt-2 text-sm font-medium text-status-danger">The people who run this site have hidden the public page. The event says why.</p> : null}
               <div className="mt-4 rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-sm text-fg-secondary">{eventCountLabel(event)}</div>
               {!isDraftEvent(event.status) ? <p className="mt-3 text-sm leading-6 text-fg-secondary">{staffingStatusCopy(event)}</p> : null}
