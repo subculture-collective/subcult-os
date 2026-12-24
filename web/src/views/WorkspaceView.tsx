@@ -14,6 +14,7 @@ import { PaymentAccountPanel } from '../components/PaymentAccountPanel';
 import { WorkspaceSwitcher } from '../components/WorkspaceSwitcher';
 import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
+import { PendingInvitations } from '../components/PendingInvitations';
 import { MembershipAccess } from '../components/MembershipAccess';
 import { roleLabel } from '../modules/workspace/memberAuthority';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
@@ -145,7 +146,8 @@ export function WorkspaceView() {
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
   const [workspaceName, setWorkspaceName] = useState('');
   const [creatingWorkspace, setCreatingWorkspace] = useState(false);
-  const requestedWorkspaceId = useMemo(() => getRequestedWorkspaceId(), []);
+  // The workspace to show, and what to say once it is there. A new object loads the page again.
+  const [opened, setOpened] = useState(() => ({ id: getRequestedWorkspaceId(), notice: null as string | null }));
 
   const notices = { setError, setMessage: setWorkspaceNotice };
 
@@ -195,17 +197,17 @@ export function WorkspaceView() {
           return;
         }
 
-        const fallback = await selectWorkspace(user, requestedWorkspaceId);
+        const fallback = await selectWorkspace(user, opened.id);
         if (cancelled) return;
 
         if (fallback && fallback.workspace.role === 'participant') {
           // Participants have no operator access: show their landing page only.
           setWorkspace(fallback.workspace);
           setEvents([]);
-          setWorkspaceNotice(fallback.notice);
+          setWorkspaceNotice(fallback.notice ?? opened.notice);
         } else if (fallback) {
           await loadWorkspaceData(fallback.workspace);
-          if (!cancelled) setWorkspaceNotice(fallback.notice);
+          if (!cancelled) setWorkspaceNotice(fallback.notice ?? opened.notice);
         } else {
           setWorkspace(null);
           setEvents([]);
@@ -226,7 +228,12 @@ export function WorkspaceView() {
     return () => {
       cancelled = true;
     };
-  }, []);
+  }, [opened]);
+
+  function openWorkspace(id: string, notice: string) {
+    window.history.pushState({}, '', `/workspace?workspaceId=${id}`);
+    setOpened({ id, notice });
+  }
 
   async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -241,26 +248,8 @@ export function WorkspaceView() {
 
     try {
       const created = await postJSON<WorkspaceDTO>('/api/workspaces', { name });
-      const nextWorkspace: CurrentWorkspaceDTO = {
-        ...created,
-        members: [],
-        invitations: [],
-      };
-      setWorkspace(nextWorkspace);
-      setEvents([]);
       setWorkspaceName('');
-      setWorkspaceNotice(`Created ${created.name}. You can invite members or start the first event now.`);
-      setMe((current) =>
-        current
-          ? {
-              ...current,
-              workspaces: [created, ...current.workspaces.filter((summary) => summary.id !== created.id)],
-            }
-          : current,
-      );
-      if (typeof window !== 'undefined') {
-        window.history.pushState({}, '', `/workspace?workspaceId=${created.id}`);
-      }
+      openWorkspace(created.id, `Created ${created.name}. You can invite members or start the first event now.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to create workspace');
     } finally {
@@ -269,6 +258,11 @@ export function WorkspaceView() {
   }
 
   const workspaceId = workspace?.id ?? '';
+  const heading = me?.workspaces.length === 0
+    ? { title: 'Workspace', text: 'Join the workspace of a collective, or start your own.' }
+    : workspace?.role === 'participant'
+      ? { title: 'Workspace', text: 'Your shifts and the places you can still claim.' }
+      : { title: 'Operator home', text: 'What is on, who is working it, and what still needs closing out.' };
 
   return (
     <main className="min-h-screen px-4 py-6 text-fg-primary sm:px-6 lg:px-8">
@@ -276,9 +270,9 @@ export function WorkspaceView() {
         <header className="flex flex-col gap-4 rounded-panel border border-stroke-subtle bg-surface-panel p-6 sm:flex-row sm:items-center sm:justify-between">
           <div>
             <Brand />
-            <h1 className="mt-4 text-3xl font-bold text-fg-primary">{workspace?.role === 'participant' ? 'Workspace' : 'Operator home'}</h1>
+            <h1 className="mt-4 text-3xl font-bold text-fg-primary">{heading.title}</h1>
             <p className="mt-2 max-w-2xl text-sm leading-6 text-fg-secondary">
-              {workspace?.role === 'participant' ? 'Your shifts and the places you can still claim.' : 'What is on, who is working it, and what still needs closing out.'}
+              {heading.text}
             </p>
           </div>
 
@@ -303,6 +297,14 @@ export function WorkspaceView() {
           {!workspace && !loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
         </div> : null}
         {workspaceNotice ? <p role="status" className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">{workspaceNotice}</p> : null}
+        {!loading && me ? (
+          <PendingInvitations
+            invitations={me.invitations}
+            onJoined={(joined) => openWorkspace(joined.id, `You joined ${joined.name}.`)}
+            onDeclined={(declined) => setMe({ ...me, invitations: me.invitations.filter((invitation) => invitation.id !== declined.id) })}
+            setError={setError}
+          />
+        ) : null}
         {!loading && me ? <ATProtoIdentityPanel /> : null}
 
         {loading ? (
@@ -330,6 +332,7 @@ export function WorkspaceView() {
               <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">No workspace yet</p>
               <h2 className="mt-2 text-2xl font-bold text-fg-primary">Create one to start</h2>
               <p className="mt-2 text-sm leading-6 text-fg-secondary">A workspace holds the events, the crew and the reports. Nothing can be invited or published without one.</p>
+              <p className="mt-2 text-sm leading-6 text-fg-secondary [overflow-wrap:anywhere]">Joining someone else&apos;s? Ask an owner to invite {me.email}. The invitation then shows here.</p>
             </div>
 
             <form className="rounded-panel border border-stroke-subtle bg-surface-panel p-6" onSubmit={handleCreateWorkspace}>
@@ -487,13 +490,25 @@ export function WorkspaceView() {
                   key={`invite:${workspace.id}`}
                   workspaceId={workspace.id}
                   role={workspace.role}
-                  onInvited={(invitation) => setWorkspace((current) => current ? { ...current, invitations: [...current.invitations, invitation] } : current)}
+                  onInvited={(invitation) => setWorkspace((current) => current ? {
+                    ...current,
+                    // The server replaces an invitation that was still open for the same address.
+                    invitations: [...current.invitations.filter((other) => other.acceptedAt !== null || other.email !== invitation.email), invitation],
+                  } : current)}
                   setError={setError}
                 />
 
                 {owner || workspace.role === 'finance' ? <PaymentAccountPanel key={`payment-account:${workspace.id}`} workspaceId={workspace.id} canConnect={owner} notices={notices} /> : null}
 
-                {coordinator ? <WorkspaceInvitationsPanel invitations={workspace.invitations} /> : null}
+                {coordinator ? (
+                  <WorkspaceInvitationsPanel
+                    workspaceId={workspace.id}
+                    invitations={workspace.invitations}
+                    canCancel={owner}
+                    onCancelled={(cancelled) => setWorkspace((current) => current ? { ...current, invitations: current.invitations.filter((invitation) => invitation.id !== cancelled.id) } : current)}
+                    setError={setError}
+                  />
+                ) : null}
 
                 <WorkspaceSwitcher workspaces={workspaceSummaries} currentId={workspace.id} />
 

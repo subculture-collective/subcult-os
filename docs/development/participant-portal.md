@@ -3,22 +3,21 @@
 Status: implemented PORTALS-01 first slice. The authenticated participant
 portal at `/participant` reads `GET /api/me/participant-portal`. It provides a
 person's own staffing schedule and event-linked commitments. It does not make a
-role application an assignment, create an account from an email address, or
-add an application-to-person binding.
+role application an assignment or create an account from an email address.
 
 ## Access boundary
 
 The API identifies the viewer from the current authenticated session. It
-returns a staffing item only when `assigned_person_id` equals that person, or
+returns a staffing item only when `assigned_person_id` equals that person, the
+item is assigned through an application that belongs to their account, or
 the person holds an active claimed place on it, and the person has an active
 workspace membership. Removed, revoked, and expired
 memberships are excluded in the query and rechecked before the response is
 written. Reassigning an item changes what the next request returns.
 
-`assigned_application_id` is intentionally excluded. An event role application
-stores a submitted name, email, message, and review status. Even an accepted
-application with text matching an account email does not prove control of that
-account and does not authorize portal access.
+An event role application stores a submitted name, email, message, and review
+status. It gives no portal access until it belongs to an account (see "Whose
+application it is" below).
 
 The response uses `Cache-Control: private, no-store`. The web view clears its
 previous portal state before a refresh and after a failed request, so an
@@ -99,9 +98,8 @@ person-backed assignment belonging to the authenticated account. Application
 assignments, assignments for another person, revoked memberships, contacts,
 ticket and settlement data remain excluded.
 
-An application becomes person-backed only through the session binding
-described under open shifts. There is still no flow that claims an existing
-anonymous application, and an approved application remains distinct from an
+An application becomes person-backed only as described under open shifts, and an
+approved application remains distinct from an
 assignment. Vendor fees, invoice generation, payout
 records, and payout reminders remain outside this slice until a pilot shows a
 need and defines the authority and finance boundaries.
@@ -152,19 +150,35 @@ A person can claim when all of these hold inside the claim transaction:
 - They are signed in and hold a current workspace membership of any role,
   including `participant`: not removed, revoked or expired. The membership row is share-locked, so a revocation
   either commits first and denies the claim, or waits for it.
-- Their application for an eligible role is `accepted` or `confirmed` and is
-  bound to their account. Submitted, under-review and waitlisted applications
+- Their application for an eligible role is `accepted` or `confirmed` and
+  belongs to their account. Submitted, under-review and waitlisted applications
   do not qualify.
 - The event is published. Draft events and End of Night refuse claims.
 - The shift is open to claims, open or assigned, and has not started.
 
-An application is bound to an account only when a signed-in person submits it
-with the same email as their verified account email. The submission sets
-`applicant_person_id` and the organizer list shows "signed-in account". An
-anonymous submission, or a signed-in one with a different email, stays
-unbound and cannot claim even when its email text matches an account.
-Earlier anonymous applications are not bound retroactively; the organizer can
-withdraw one and the person can apply again while signed in.
+### Whose application it is
+
+`applicant_person_id` names the account an application belongs to. It is set
+only for an account that has verified the address in the application:
+
+- when that person submits the form while signed in;
+- when they accept an invitation to the workspace, for everything they applied
+  for at its events before; and
+- when an owner reviews the application and they are already a member.
+
+So someone who fills in the public form without an account is not left out: the
+owner accepts them, they create an account with the same address and join, and
+their application counts. An application with an address nobody verified never
+belongs to anyone. The form's reply does not say whether the address belongs to
+a member, and an owner learns about an account only once its person has joined
+or applied while signed in.
+
+An owner can accept and invite in one step: `PATCH
+/api/events/{eventID}/role-applications/{applicationID}` takes `invite: true`
+with `accepted` or `confirmed`. The applicant gets one email with the decision
+and the link to join as a participant. Members get a link to this portal
+instead. The list returns `access` (`none`, `invited` or `member`) for each
+applicant.
 
 ### One capacity authority
 
@@ -256,7 +270,7 @@ not deadlock against claims, so it is left for a later slice.
 `staffing_claims_integration_test.go` covers four racing writers for the final
 place (two participant claims, an organizer assignment and an organizer
 addition) over four shifts, concurrent claim retries, pending, under-review,
-waitlisted, unbound and wrong-role applications, draft and closed events,
+waitlisted and wrong-role applications, applications sent without signing in, draft and closed events,
 membership revocation, the overlap rule, release one microsecond before, at
 and after the cutoff, the release request, organizer override and capacity
 limits, portal privacy, claimants as lifecycle-notice recipients, and an upgrade from a version-30 database with a

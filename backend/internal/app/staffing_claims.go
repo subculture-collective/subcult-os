@@ -225,7 +225,7 @@ func lockActiveMembership(ctx context.Context, tx pgx.Tx, workspaceID, personID 
 // eligibleStaffingApplication returns the person's own accepted or confirmed
 // application for one of the shift's eligible roles. Submitted, under-review,
 // waitlisted and other non-approved statuses do not qualify, and only
-// applications bound to the account at submission count.
+// applications that belong to the account count.
 func eligibleStaffingApplication(ctx context.Context, tx pgx.Tx, eventID, itemID, personID string) (string, error) {
 	var applicationID string
 	err := tx.QueryRow(ctx, `

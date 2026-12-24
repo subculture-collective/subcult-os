@@ -135,7 +135,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 		from event_staffing_items esi
 		join events e on e.id = esi.event_id
 		join workspace_members wm on wm.workspace_id = e.workspace_id
-		where (esi.assigned_person_id = $1 or exists (
+		where (`+staffingLegacyHolderSQL("esi")+` = $1 or exists (
 			select 1 from event_staffing_claims c
 			where c.staffing_item_id = esi.id and c.person_id = $1 and c.status = 'active'
 		  ))
@@ -184,7 +184,7 @@ func (a *App) loadParticipantPortal(ctx context.Context, personID string) (parti
 			select 1
 			from event_staffing_items esi
 			where esi.event_id = e.id
-			  and (esi.assigned_person_id = $1 or exists (
+			  and (`+staffingLegacyHolderSQL("esi")+` = $1 or exists (
 				select 1 from event_staffing_claims c
 				where c.staffing_item_id = esi.id and c.person_id = $1 and c.status = 'active'
 			  ))

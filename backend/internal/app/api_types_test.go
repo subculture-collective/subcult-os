@@ -94,6 +94,7 @@ var apiTypes = map[string]any{
 	"ParticipantPortalDTO":          participantPortalDTO{},
 	"PaidTicketDTO":                 paidTicketDTO{},
 	"PaymentProblemDTO":             paymentProblemDTO{},
+	"PendingInvitationDTO":          pendingInvitationDTO{},
 	"PaymentProblemTicketDTO":       paymentProblemTicketDTO{},
 	"TicketRefundDTO":               ticketRefundDTO{},
 	"PublicArchiveItemDTO":          publicArchiveItemDTO{},

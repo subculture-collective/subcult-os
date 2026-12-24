@@ -18,6 +18,7 @@ export function user(role: WorkspaceRole): CurrentUserDTO {
   return {
     id: 'person-1', email: 'viewer@example.com', displayName: 'Viewer',
     workspaces: [{ id: 'workspace-1', name: 'Main Room', role }, { id: 'workspace-2', name: 'Back Room', role: 'crew' }],
+    invitations: [],
   };
 }
 

@@ -46,7 +46,7 @@ export const role: EventRoleDTO = {
 };
 export const application: EventRoleApplicationDTO = {
   id: 'application-1', eventId: 'event-1', roleId: 'role-1', applicantName: 'Alex', applicantEmail: 'alex@example.com',
-  message: 'Bring a keyboard.', status: 'submitted', accountLinked: false, createdAt: '2026-06-13T21:00:00Z', updatedAt: '2026-06-13T21:00:00Z',
+  message: 'Bring a keyboard.', status: 'submitted', accountLinked: false, access: 'none', createdAt: '2026-06-13T21:00:00Z', updatedAt: '2026-06-13T21:00:00Z',
 };
 export const participant: EventParticipantDTO = {
   applicationId: 'application-1', roleId: 'role-1', roleName: 'Performer', applicantName: 'Alex', applicantEmail: 'alex@example.com',

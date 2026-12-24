@@ -354,7 +354,7 @@ describe('event details', () => {
 describe('role applications and participants', () => {
   it('lets an owner review an application', async () => {
     const server = await open(publishedEvent, 'owner', {
-      'PATCH /api/events/event-1/role-applications/application-1': { ...application, status: 'accepted' },
+      'PATCH /api/events/event-1/role-applications/application-1': { ...application, status: 'accepted', access: 'invited' },
     });
     const review = await panel('Private review');
     await panel('Notification activity');
@@ -362,8 +362,8 @@ describe('role applications and participants', () => {
     for (const shown of ['Performer', 'Alex', 'Bring a keyboard.']) expect(text(review)).toContain(shown);
     await userEvent.selectOptions(within(review).getByLabelText('Status'), 'accepted');
     await userEvent.click(within(review).getByRole('button', { name: 'Update status' }));
-    expect(await screen.findByText('Application updated')).toBeTruthy();
-    expect(server.sent('PATCH /api/events/event-1/role-applications/application-1')).toEqual([{ status: 'accepted' }]);
+    expect(await screen.findByText(`Application updated. The email to ${application.applicantEmail} invites them to the workspace.`)).toBeTruthy();
+    expect(server.sent('PATCH /api/events/event-1/role-applications/application-1')).toEqual([{ status: 'accepted', invite: true }]);
     // A review can queue a notification and change the roster.
     await waitFor(() => expect(server.sent('GET /api/events/event-1/notifications')).toHaveLength(before.notices + 1));
     await waitFor(() => expect(server.sent('GET /api/events/event-1/participants')).toHaveLength(before.participants + 1));

@@ -152,6 +152,8 @@ role. `GET /api/workspaces/{workspaceID}` and `GET /api/workspaces/current`
 return a participant the workspace name and their own role, with empty
 `members` and `invitations`.
 
+### Invitations
+
 An owner invites at a tier: `POST /api/workspaces/{workspaceID}/invitations`
 accepts `role` of `participant` or `crew`. Omitting it keeps the original
 legacy `member` (crew) invitation. Other roles are refused with 400; an owner
@@ -160,6 +162,25 @@ person between `participant` and `crew` in either direction. The web invite
 form defaults to Participant. A participant sees a landing page that links to
 the participant portal instead of the operator home, and the mobile staff
 screens leave participant workspaces out of their picker.
+
+The email links to `/invite/<token>`. The invited person does not depend on it:
+an account that has verified the address finds its open invitations in
+`GET /api/me` and on the workspace page, and accepts
+(`POST /api/me/invitations/{invitationID}/accept`) or declines (`DELETE`) there.
+Nobody else can use an invitation, with or without the link.
+
+- One address has at most one open invitation to a workspace. A new one replaces
+  it, so the newest decides the access, and the older link stops working.
+- An owner cancels an open invitation with `DELETE
+  /api/workspaces/{workspaceID}/invitations/{invitationID}`.
+- Someone on the member list cannot be invited, also when their access was
+  revoked or has expired. An owner clears the expiry, or removes them first.
+- A removed member who is invited again gets the access of the new invitation,
+  without the old role, expiry or revocation.
+- One person can send 60 invitations an hour.
+
+`workspace_invitations_integration_test.go` covers these rules, and the way from
+the public application form to a claimed shift.
 
 `participant_tier_integration_test.go` invites a participant, has them claim a
 shift and download the calendar, and checks that 31 operator read routes
@@ -177,12 +198,11 @@ promotion and demotion, and that a participant cannot invite or change roles.
   `activeMembership` in `authority.go`).
 - **Revocation**: `workspace_members.revoked_at` /
   `revoked_by_person_id`, set by
-  `POST /api/workspaces/{workspaceID}/members/{memberID}/revoke` and never
-  cleared by any endpoint. Revocation is a one-way, audited event distinct
-  from removal: removal (the pre-existing `DELETE` endpoint) deletes the
-  membership row outright, while revocation preserves the row — and the
-  historical fact that this person once held this role — for audit, while
-  making every authority check treat them as absent. A second revoke on an
+  `POST /api/workspaces/{workspaceID}/members/{memberID}/revoke`. Revocation
+  keeps the person on the member list, while
+  making every authority check treat them as absent. It ends only when an owner
+  removes them (the `DELETE` endpoint, which sets `removed_at`) and invites them
+  again. The audit log keeps both. A second revoke on an
   already-revoked member is a `409`, not a silent success.
 - **Owner departure — last-owner guard**: `activeOwnerCountTx` counts active
   (not removed, not revoked, not expired) owners under the same row lock
