@@ -12,6 +12,7 @@ the code; none is a setting.
 | Wrong passwords from networks where that person has not signed in | 30 in an hour | the email | memory |
 | Verification and recovery emails | one a minute, 5 within the life of a link | the account | database |
 | Sending a ticket again | one a minute, 5 in 30 minutes | the email and the event | database |
+| Lookups at AT Protocol servers: linking an account, and looking at, adding or checking a public record | 60 in an hour | the person | memory |
 | Answers to an availability poll | 30 a minute | the poll | database |
 | Searches and check-ins with a door link | 60 a minute | the link | database |
 | Body of a request | 2 MiB; 13 MiB with a file | the request | – |
