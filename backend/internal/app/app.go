@@ -87,7 +87,16 @@ func New(config Config, db *pgxpool.Pool) *App {
 }
 
 func (a *App) Handler() http.Handler {
-	return a.requestLogger(a.cors(a.limitBody(a.originGuard(a.operatorSession(a.mux)))))
+	return a.requestLogger(noSniff(a.cors(a.limitBody(a.originGuard(a.operatorSession(a.mux))))))
+}
+
+// noSniff tells browsers to trust the content type of an answer. A server in front of the API
+// can send requests to it directly, past the web server that adds the other headers.
+func noSniff(next http.Handler) http.Handler {
+	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("X-Content-Type-Options", "nosniff")
+		next.ServeHTTP(w, r)
+	})
 }
 
 type operatorPersonKey struct{}
@@ -302,6 +311,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /api/public/discovery/occurrences/{uri...}", a.handleGetPublicDiscoveryOccurrence)
 	a.mux.HandleFunc("GET /api/public/events", a.handleListPublicEvents)
 	a.mux.HandleFunc("GET /api/public/events/{slug}", a.handlePublicEvent)
+	a.mux.HandleFunc("GET /api/public/events/{slug}/link-preview", a.handleEventLinkPreview)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/money-summary", a.handlePublicMoneySummary)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/roles", a.handleListPublicEventRoles)
 	a.mux.HandleFunc("POST /api/public/events/{slug}/role-applications", a.limited(applicationLimit, a.handleSubmitPublicRoleApplication))

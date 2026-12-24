@@ -39,3 +39,27 @@ headers=$(docker exec "$fixture" wget -S -T 2 -O /dev/null http://127.0.0.1/favi
 actual=$(docker exec "$fixture" wget -q -T 2 -O - http://127.0.0.1/favicon.ico | sha256sum)
 expected=$(sha256sum web/public/favicon-32.png)
 test "${actual%% *}" = "${expected%% *}"
+# The page of a show has the general link preview when the API does not answer, and the
+# show's own when it does.
+show_page() { docker exec "$fixture" wget -q -T 10 -O - "http://127.0.0.1$1"; }
+expect_title() {
+  test "$(/usr/bin/grep -o '<title>[^<]*</title>' <<< "$2")" = "<title>$1</title>" || { echo "a page should have the title '$1' and no other" >&2; exit 1; }
+  if /usr/bin/grep -F '<!--#' <<< "$2"; then echo 'a page shows its include' >&2; exit 1; fi
+  /usr/bin/grep -Fq '<div id="root"></div>' <<< "$2"
+}
+expect_title 'Subcult OS' "$(show_page /e/fixture)"
+docker exec -i "$fixture" sh -c 'cat > /etc/nginx/conf.d/api.conf && sed -i "s|http://api:8080|http://127.0.0.1:8080|" /etc/nginx/conf.d/default.conf && nginx -s reload' <<'API'
+server {
+  listen 127.0.0.1:8080;
+  location = /api/public/events/fixture/link-preview { default_type text/html; return 200 "<title>Fixture show</title>"; }
+  location / { return 404 "not found"; }
+}
+API
+for _attempt in {1..20}; do
+  if show_page /e/fixture | /usr/bin/grep -Fq 'Fixture show'; then break; fi
+  sleep 0.2
+done
+expect_title 'Fixture show' "$(show_page /e/fixture)"
+expect_title 'Fixture show' "$(show_page '/public/events/fixture?ref=chat')"
+expect_title 'Subcult OS' "$(show_page /e/another)"
+expect_title 'Subcult OS' "$(show_page /e/fixture%2F..%2Fother)"
