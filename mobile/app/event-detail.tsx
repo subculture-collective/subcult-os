@@ -6,7 +6,8 @@ import { useEffect, useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
-import { formatDate, formatDateTime, formatTime, pricingLabel } from '@/api/format';
+import { pricingLabel } from '@/api/format';
+import { formatShowDay, formatShowHour, formatShowTime } from '@/modules/showTime/showTime';
 import { createPaidReservation, getPublicEvent, listPublicEventRoles, reserveFreeTicket, submitPublicRoleApplication } from '@/api/events';
 import type { EventRoleDTO, PublicEventDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
@@ -255,9 +256,9 @@ export default function EventDetailScreen() {
           </View>
           <View style={styles.infoList}>
             {postponedShow
-              ? <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title="No new date yet" detail={`It was planned for ${formatDateTime(event.startsAt)}.`} />
-              : <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title={formatDate(event.startsAt)} detail={formatTime(event.startsAt) || 'Time to be announced'} />}
-            {event.movedFrom && !postponedShow ? <Text style={styles.aboutText}>New date. It was planned for {formatDateTime(event.movedFrom)}.</Text> : null}
+              ? <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title="No new date yet" detail={`It was planned for ${formatShowTime(event.startsAt, event.timeZone)}.`} />
+              : <InfoRow icon={<Calendar size={20} color={tokens.color.text.primary} />} title={formatShowDay(event.startsAt, event.timeZone)} detail={formatShowHour(event.startsAt, event.timeZone) || 'Time to be announced'} />}
+            {event.movedFrom && !postponedShow ? <Text style={styles.aboutText}>New date. It was planned for {formatShowTime(event.movedFrom, event.timeZone)}.</Text> : null}
             <InfoRow icon={<MapPin size={20} color={tokens.color.text.primary} />} title={event.locationDisplay.split(',')[0] || 'Location to be announced'} detail={event.locationDisplay.split(',')[1]?.trim() || 'No further address listed'} />
           </View>
           <View style={styles.aboutBlock}>

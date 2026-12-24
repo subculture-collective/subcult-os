@@ -24,6 +24,14 @@ describe('eventEditModel', () => {
 		expect(buildEventEditPayload({ ...form, publicDescription: 'Updated description' })?.startsAt).toBe(startsAt);
 	});
 
+	it('edits the start in the zone of the show, which the phone does not change', () => {
+		const form = createEventEditFormFromEvent({ ...event('2026-06-14T00:00:00Z'), timeZone: 'America/New_York' });
+		expect(form.startsAt).toBe('2026-06-13 20:00');
+		expect(buildEventEditPayload({ ...form, startsAt: '2026-12-13 20:00' })).toMatchObject({ startsAt: '2026-12-14T01:00:00.000Z', timeZone: 'America/New_York' });
+		expect(buildEventEditPayload(createEventEditFormFromEvent(event('2026-06-14T00:00:00Z')))).not.toHaveProperty('timeZone');
+		expect(buildEventEditPayload(createEmptyEventEditForm())?.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	});
+
 	it('parses a deliberately changed start instead of retaining the hydrated source', () => {
 		const form = createEventEditFormFromEvent(event('2026-11-01T07:30:45.123456Z'));
 		const changed = '2026-11-02 12:34';

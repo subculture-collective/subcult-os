@@ -19,9 +19,8 @@ import {
 	discoverySearchPlaceholder,
 	discoverySubtitle,
 	discoveryViewEventLabel,
-	formatDiscoveryDate,
-	formatDiscoveryTime,
 } from '@/modules/discovery/discoveryModel';
+import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 
 export default function DiscoveryFeedScreen() {
   const tokens = useThemeTokens();
@@ -136,7 +135,7 @@ export default function DiscoveryFeedScreen() {
 							<View style={styles.metaRow}>
 								<View style={styles.metaItem}>
 									<Calendar size={16} color="rgba(255,255,255,0.72)" />
-									<Text style={styles.metaText}>{formatDiscoveryDate(event.startsAt)} • {formatDiscoveryTime(event.startsAt)}</Text>
+									<Text style={styles.metaText}>{formatShowDay(event.startsAt, event.timeZone)} • {formatShowHour(event.startsAt, event.timeZone)}</Text>
 								</View>
 								<View style={styles.metaItem}>
 									<MapPin size={16} color="rgba(255,255,255,0.72)" />

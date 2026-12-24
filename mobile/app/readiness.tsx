@@ -5,7 +5,7 @@ import { ChevronLeft, CircleAlert, CircleCheck, ExternalLink, Image as ImageIcon
 import { useEffect, useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatDate, formatTime } from '@/api/format';
+import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { createTestTicket, getEvent, listEventRoles, listEventStaffing } from '@/api/staff';
 import type { EventDTO, EventRoleDTO, EventStaffingItemDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
@@ -98,7 +98,7 @@ export default function ReadinessScreen() {
         <View style={styles.headerCopy}>
           <Text style={styles.kicker}>Rehearsal setup</Text>
           <Text style={styles.title}>Readiness</Text>
-          <Text style={styles.subtitle}>{event ? `${formatDate(event.startsAt)} • ${formatTime(event.startsAt)}` : 'Organizer checklist'}</Text>
+          <Text style={styles.subtitle}>{event ? `${formatShowDay(event.startsAt, event.timeZone)} • ${formatShowHour(event.startsAt, event.timeZone)}` : 'Organizer checklist'}</Text>
         </View>
       </View>
 

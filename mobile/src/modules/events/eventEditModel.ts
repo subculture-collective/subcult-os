@@ -1,5 +1,6 @@
 import type { EventWritePayload } from '@/api/staff';
 import type { EventDTO, PricingMode } from '@/api/types';
+import { fromInputValue, phoneTimeZone, toInputValue } from '@/modules/showTime/showTime';
 
 export type EventEditImageAsset = {
 	uri: string;
@@ -14,6 +15,8 @@ export type EventEditFormState = {
 	title: string;
 	startsAt: string;
 	startsAtSource?: string;
+	/** Where the start is typed. Empty for an event without a zone, which uses the phone's. */
+	timeZone: string;
 	publicDescription: string;
 	locationDisplay: string;
 	imageUrl: string;
@@ -32,13 +35,14 @@ export type EventEditImageSelection<TAsset extends EventEditImageAsset = EventEd
 export function createDefaultStartsAtInput() {
 	const date = new Date(Date.now() + 7 * 24 * 60 * 60 * 1000);
 	date.setMinutes(0, 0, 0);
-	return toLocalInput(date.toISOString());
+	return toInputValue(date.toISOString(), null);
 }
 
 export function createEmptyEventEditForm(): EventEditFormState {
 	return {
 		title: '',
 		startsAt: createDefaultStartsAtInput(),
+		timeZone: phoneTimeZone(),
 		publicDescription: '',
 		locationDisplay: '',
 		imageUrl: '',
@@ -52,8 +56,9 @@ export function createEmptyEventEditForm(): EventEditFormState {
 export function createEventEditFormFromEvent(event: EventDTO): EventEditFormState {
 	return {
 		title: event.title,
-		startsAt: toLocalInput(event.startsAt),
+		startsAt: toInputValue(event.startsAt, event.timeZone),
 		startsAtSource: event.startsAt,
+		timeZone: event.timeZone ?? '',
 		publicDescription: event.publicDescription,
 		locationDisplay: event.locationDisplay,
 		imageUrl: event.imageUrl ?? '',
@@ -75,10 +80,10 @@ function centsFromPrice(value: string): number | null {
 
 export function buildEventEditPayload(form: EventEditFormState): EventWritePayload | null {
 	const source = form.startsAtSource;
-	const hydratedInput = source ? toLocalInput(source) : '';
+	const hydratedInput = source ? toInputValue(source, form.timeZone) : '';
 	// Unchanged local minute text must not reselect a DST offset or truncate
 	// the server's seconds/fractions during an unrelated edit.
-	const startsAt = source && hydratedInput && hydratedInput === form.startsAt ? source : parseEventEditStartsAt(form.startsAt);
+	const startsAt = source && hydratedInput && hydratedInput === form.startsAt ? source : fromInputValue(form.startsAt, form.timeZone);
 	const ticketAllocation = Number.parseInt(form.ticketAllocation, 10);
 	if (!startsAt || Number.isNaN(ticketAllocation)) return null;
 	const ticketPriceCents = form.pricingMode === 'free' ? 0 : centsFromPrice(form.ticketPriceDollars || '0');
@@ -86,6 +91,7 @@ export function buildEventEditPayload(form: EventEditFormState): EventWritePaylo
 	return {
 		title: form.title.trim(),
 		startsAt,
+		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),
 		locationDisplay: form.locationDisplay.trim(),
 		imageUrl: form.imageUrl.trim(),
@@ -154,17 +160,4 @@ export function eventEditImageSelectionFromResult<TAsset extends EventEditImageA
 		imageUrl: selectedImage.uri,
 		notice: 'Image selected. Save the event to upload it.',
 	};
-}
-
-function parseEventEditStartsAt(value: string) {
-	const normalized = value.trim().replace(' ', 'T');
-	const date = new Date(normalized);
-	return Number.isNaN(date.getTime()) ? null : date.toISOString();
-}
-
-function toLocalInput(value: string) {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) return '';
-	const offset = date.getTimezoneOffset();
-	return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16).replace('T', ' ');
 }

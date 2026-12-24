@@ -29,25 +29,25 @@ The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 ## The show's time zone
 
 `events.time_zone` holds the IANA zone of the place where the show happens, such as
-`America/Chicago` (#256). `events.starts_at` and `ends_at` stay instants. A new event on the
-web starts with the zone of the organizer's browser, and the organizer can choose another.
+`America/Chicago` (#256). `events.starts_at` and `ends_at` stay instants. A new event starts
+with the zone of the organizer's browser or phone. Only the website can change it.
 
-- The website shows a show's times in its zone and names the zone, for example "Jun 13, 2026,
-  8:00 PM EDT". That covers the public page, Discover, tickets, the money summary, the
-  workspace's list of events and the event page. Emails about a show use its zone too, and
-  so do shift reminders and reminders of commitments that belong to an event.
+- The website and the app show a show's times in its zone and name the zone, for example
+  "Jun 13, 2026, 8:00 PM EDT". That covers the public page, Discover, tickets, the money
+  summary, the workspace's list of events and the event page. Emails about a show use its
+  zone too, and so do shift reminders and reminders of commitments that belong to an event.
 - The start and end on the event page are typed in the show's zone. A time that the clocks
   skip is refused. One that they pass twice is the first of the two.
-- Events from before migration 52 have no zone. The website shows them in the reader's zone,
-  and reminders use UTC. Someone who can edit the event can choose its first zone until it is
-  closed. That does not move the show, and guests need no email.
+- Events from before migration 52 have no zone. The website and the app show them in the
+  reader's zone, and reminders use UTC. Someone who can edit the event can choose its first
+  zone until it is closed. That does not move the show, and guests need no email.
 - Once a published event has a zone, only an owner changes it, by
   [moving the show](#moving-the-show). A draft can change it freely.
 - Choosing an [availability poll](availability-polls.md) option gives an event without a zone
   the zone of that option. Reusing an event copies its zone, and the copy starts a week later
   at the same time on the clock.
 
-Shift times, the run of show and the app do not use the zone yet (#256).
+Shift times and the run of show do not use the zone yet (#256).
 
 ## Cancelling the show
 
