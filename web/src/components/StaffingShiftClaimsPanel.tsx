@@ -113,7 +113,7 @@ export function StaffingShiftClaimsPanel({ eventId, item, roles, memberOptions, 
 				{claims.map((claim) => (
 					<li key={claim.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-stroke-subtle bg-surface-panel px-3 py-2 text-sm">
 						<span className="text-fg-primary">{claim.name} <span className="text-fg-muted">· {claim.source === 'self' ? 'claimed in portal' : 'added by organizer'}</span></span>
-						<Button variant="danger" className="px-3 py-2" busy={pending} onClick={() => void run(() => deleteJSON<EventStaffingItemDTO>(`${base}/claims/${encodeURIComponent(claim.id)}`))}>
+						<Button variant="danger" className="px-3 py-2 [overflow-wrap:anywhere]" busy={pending} onClick={() => void run(() => deleteJSON<EventStaffingItemDTO>(`${base}/claims/${encodeURIComponent(claim.id)}`))}>
 							Remove {claim.name}
 						</Button>
 					</li>
@@ -121,7 +121,7 @@ export function StaffingShiftClaimsPanel({ eventId, item, roles, memberOptions, 
 			</ul> : null}
 
 			<form className="flex flex-wrap items-end gap-3" onSubmit={handleAdd}>
-				<label className="block min-w-64 space-y-2 text-sm">
+				<label className="block min-w-[min(16rem,100%)] space-y-2 text-sm">
 					<span className="text-fg-secondary">Add a member to a place</span>
 					<select className="field py-3" name="personId" defaultValue="" disabled={pending || addable.length === 0}>
 						<option value="">Select a member</option>

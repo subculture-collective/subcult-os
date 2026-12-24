@@ -79,7 +79,7 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
                       review(application.id, selectedStatus);
                     }}
                   >
-                    <label className="block min-w-44 space-y-2 text-sm">
+                    <label className="block min-w-[min(11rem,100%)] space-y-2 text-sm">
                       <span className="text-fg-secondary">Status</span>
                       <select
                         className="field py-3"

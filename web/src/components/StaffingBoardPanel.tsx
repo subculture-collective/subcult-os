@@ -246,7 +246,7 @@ export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assign
                               assignItem(item.id, submitEvent);
                             }}
                           >
-                            <label className="block min-w-64 space-y-2 text-sm">
+                            <label className="block min-w-[min(16rem,100%)] space-y-2 text-sm">
                               <span className="text-fg-secondary">Assign to</span>
                               <select
                                 className="field py-3"

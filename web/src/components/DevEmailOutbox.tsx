@@ -37,7 +37,7 @@ export function DevEmailOutbox({ refresh }: { refresh: number }) {
 
           return (
             <article key={email.id} className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4 text-sm">
-              <div className="flex items-start justify-between gap-3">
+              <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <p className="font-medium text-fg-primary">{email.subject}</p>
                   <p className="mt-1 text-fg-secondary">To {email.recipientEmail}</p>

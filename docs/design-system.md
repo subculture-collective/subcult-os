@@ -185,6 +185,13 @@ inside a dark artwork panel unreadable. Verify actual computed colors as well
 as token contrast. Mode changes switch text and backgrounds together; controls
 only transition opacity, transforms, and shadows.
 
+People type names, titles and addresses, so any of them can hold one very long
+word. The base layer in `web/src/styles.css` breaks such a word instead of
+letting the page scroll sideways, and keeps short words whole. Do not set a fixed
+minimum width: write `min-w-[min(16rem,100%)]` so the box still fits a 320-pixel
+screen. Let a row that pairs typed text with a status or a button wrap
+(`flex-wrap`).
+
 ## Review and verification
 
 Start the isolated preview with `bash scripts/dev-env.sh start`. Open
