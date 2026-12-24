@@ -102,9 +102,10 @@ Subcult OS is (`discoveryProductLine`, from the Studio claims register entry
 C-OS). Public event, ticket and door screens keep event identity first and carry
 no lockup.
 
-The link preview image is the same for every URL because the web client renders
-routes in the browser. Crawlers need an absolute address, so the web build
-writes `PUBLIC_WEB_URL` into `og:image` and falls back to
+A shared link of a show has a [preview of its own](development/link-previews.md).
+Every other page, and a show without a picture, uses the link preview image.
+Crawlers need an absolute address, so the web build writes
+`PUBLIC_WEB_URL` into `og:image` and falls back to
 `https://os.subcult.tv` when it is unset. The mobile icons have not been
 reviewed on a device or simulator.
 
