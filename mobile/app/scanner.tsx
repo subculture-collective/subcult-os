@@ -9,6 +9,7 @@ import { ImageBackground, Pressable, StyleSheet, Text, TextInput, View } from 'r
 import { checkInTicket } from '@/api/door';
 import { scanFailure, scanResult, stillInView, type ScanResult } from '@/modules/door/scanResult';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { useSpoken } from '@/ui/SpokenText';
 
 const icons = { admitted: ShieldCheck, used: TriangleAlert, refused: ShieldX, unchecked: CircleHelp };
 // Dark enough for white text, and the same in both themes, like the rest of the scanner.
@@ -64,6 +65,7 @@ export default function ScannerScreen() {
   }
 
   const ResultIcon = result ? icons[result.kind] : null;
+  useSpoken(result ? `${result.title}. ${result.detail}` : null);
 
   return (
     <View style={styles.screen}>
@@ -77,7 +79,7 @@ export default function ScannerScreen() {
           <ChevronDown size={24} color={tokens.color.text.onImmersive} />
         </Pressable>
         <Text style={styles.scannerPill}>SCANNER</Text>
-        <Pressable accessibilityRole="switch" accessibilityLabel="Light" accessibilityState={{ checked: torch }} onPress={() => setTorch(!torch)} style={[styles.roundButton, torch && styles.roundButtonOn]}>
+        <Pressable accessibilityRole="switch" accessibilityLabel="Light" aria-checked={torch} onPress={() => setTorch(!torch)} style={[styles.roundButton, torch && styles.roundButtonOn]}>
           <Zap size={20} color={torch ? '#000000' : tokens.color.text.onImmersive} />
         </Pressable>
       </View>

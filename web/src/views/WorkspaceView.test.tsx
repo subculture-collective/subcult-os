@@ -161,7 +161,7 @@ describe('workspace selection', () => {
     // The person who made it is its first member.
     expect(pageText()).toContain(workspace('owner').members[0]!.email);
     expect(screen.getByText('Created New Room. You can invite members or start the first event now.').getAttribute('role')).toBe('status');
-    expect(document.title).toBe('New Room | Subcult OS');
+    await waitFor(() => expect(document.title).toBe('New Room | Subcult OS'));
   });
 });
 
@@ -217,7 +217,7 @@ describe('invitations', () => {
       expect(await screen.findByText(`${window.location.origin}${link}`)).toBeTruthy();
     }
     expect(pageText()).not.toContain('/invite/token-1');
-    await userEvent.click(screen.getByRole('button', { name: 'Cancel the invitation for ada@example.com' }));
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel invitation: ada@example.com' }));
     await waitFor(() => expect(pageText()).not.toContain('/invite/token-2'));
     expect(server.sent('DELETE /api/workspaces/workspace-1/invitations/invitation-2')).toHaveLength(1);
   });

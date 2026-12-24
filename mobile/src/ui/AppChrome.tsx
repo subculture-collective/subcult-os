@@ -27,7 +27,7 @@ export function AppChrome({ children }: PropsWithChildren) {
         <View style={styles.content}>{children}</View>
         {!isScanner ? (
           <View style={[styles.navWrap, { paddingBottom: insets.bottom }]}>
-            <View style={styles.nav}>
+            <View accessibilityRole="tablist" style={styles.nav}>
               {navItems.map((item) => (
                 <BottomNavItem key={item.href} pathname={pathname} {...item} />
               ))}
@@ -47,7 +47,8 @@ function BottomNavItem({ href, icon: Icon, label, pathname }: (typeof navItems)[
 
   return (
     <Link href={href} asChild>
-      <Pressable style={styles.navItem} accessibilityRole="tab" accessibilityLabel={label} accessibilityState={{ selected: active }}>
+      {/* Link asks for the role link; `role` is the one that wins over it. */}
+      <Pressable style={styles.navItem} role="tab" accessibilityLabel={label} aria-selected={active}>
         <Icon size={23} color={active ? tokens.color.text.primary : tokens.color.text.muted} strokeWidth={2} />
         <Text style={[styles.navLabel, active && styles.navLabelActive]}>{label}</Text>
         <View style={[styles.navDot, active && styles.navDotActive]} />

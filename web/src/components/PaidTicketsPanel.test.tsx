@@ -93,7 +93,7 @@ it('keeps the list when it cannot be loaded again after a failure', async () => 
 it('asks Stripe about a refund it still holds, without confirming again', async () => {
   const server = open([{ ...alex, refund: refund('held', 'low_balance'), canRefund: false }], { [send]: refunded });
   expect((await row('Alex Guest')).getByText(/does not hold enough money\. The ticket stays valid/)).toBeTruthy();
-  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'Check the refund for Alex Guest with Stripe' }));
+  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'Check with Stripe: refund for Alex Guest' }));
   await waitFor(async () => expect((await row('Alex Guest')).queryByRole('button')).toBeNull());
   expect(server.sent(send)).toHaveLength(1);
 });
@@ -115,13 +115,13 @@ it('records that a guest was paid back another way only after it is confirmed', 
   const mark = 'POST /api/events/event-1/paid-tickets/ticket-1/paid-back';
   const failed: PaidTicketDTO = { ...alex, refund: refund('failed', 'low_balance'), canRefund: false, canMarkPaidBack: true };
   const server = open([failed], { [mark]: { ...failed, paymentStatus: 'refunded', refund: refund('paid_back'), canMarkPaidBack: false } });
-  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid Alex Guest back' }));
+  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid this guest back: Alex Guest' }));
   const question = (await row('Alex Guest')).getByRole('group', { name: 'Mark Alex Guest as paid back' });
   expect(question.textContent).toBe('Did you pay $15.00 USD back to Alex Guest? This only records it. It sends no money, and you cannot undo it. It cancels the ticket and puts its place back on sale.Mark as paid backNot yet');
   fireEvent.click(within(question).getByRole('button', { name: 'Not yet' }));
   expect(server.sent(mark)).toHaveLength(0);
 
-  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid Alex Guest back' }));
+  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid this guest back: Alex Guest' }));
   fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'Mark as paid back' }));
   await waitFor(async () => expect((await row('Alex Guest')).getByText(/Marked as paid back outside Stripe/)).toBeTruthy());
   expect((await row('Alex Guest')).queryByRole('button')).toBeNull();
@@ -133,7 +133,7 @@ it('does not promise a place on sale when the ticket is cancelled already', asyn
   const failed: PaidTicketDTO = { ...alex, paymentStatus: 'refunded', refund: refund('failed', 'card_unavailable'), canRefund: false, canMarkPaidBack: true };
   open([failed, { ...alex, id: 'ticket-3', displayName: 'Casey Guest', paymentStatus: 'refunded', refund: refund('paid_back'), canRefund: false }], {}, 'owner', cancelledEvent);
   expect((await panel()).textContent).toContain('1 of 2 tickets refunded');
-  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid Alex Guest back' }));
+  fireEvent.click((await row('Alex Guest')).getByRole('button', { name: 'I paid this guest back: Alex Guest' }));
   expect((await row('Alex Guest')).getByRole('group').textContent).not.toContain('back on sale');
 });
 

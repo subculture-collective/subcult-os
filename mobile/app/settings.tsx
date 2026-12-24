@@ -80,7 +80,7 @@ export default function SettingsScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/profile')} style={styles.backButton}><ChevronLeft size={24} color={tokens.color.text.primary} /></Pressable>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/profile')} style={styles.backButton}><ChevronLeft size={24} color={tokens.color.text.primary} /></Pressable>
         <View><Text style={styles.kicker}>App</Text><Text style={styles.title}>Settings</Text></View>
       </View>
       <ScrollView contentContainerStyle={styles.content}>
@@ -88,7 +88,7 @@ export default function SettingsScreen() {
           <Text style={styles.panelTitle}>Appearance</Text>
           <Text style={styles.body}>Use your device setting or choose a theme.</Text>
           <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-            {(['system', 'light', 'dark'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" accessibilityState={{ checked: preference === value }} onPress={() => setPreference(value)} style={{ minHeight: tokens.size.tap, justifyContent: 'center', borderRadius: tokens.radius.control, paddingHorizontal: 16, borderWidth: 1, borderColor: tokens.color.border.strong, backgroundColor: preference === value ? tokens.color.action.primary : tokens.color.surface.panel }}><Text style={{ fontFamily: terminalFontFamily(Platform.OS), fontWeight: '700', textTransform: 'uppercase', color: preference === value ? tokens.color.text.inverse : tokens.color.text.primary }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark'}</Text></Pressable>)}
+            {(['system', 'light', 'dark'] as const).map((value) => <Pressable key={value} accessibilityRole="radio" aria-checked={preference === value} onPress={() => setPreference(value)} style={{ minHeight: tokens.size.tap, justifyContent: 'center', borderRadius: tokens.radius.control, paddingHorizontal: 16, borderWidth: 1, borderColor: tokens.color.border.strong, backgroundColor: preference === value ? tokens.color.action.primary : tokens.color.surface.panel }}><Text style={{ fontFamily: terminalFontFamily(Platform.OS), fontWeight: '700', textTransform: 'uppercase', color: preference === value ? tokens.color.text.inverse : tokens.color.text.primary }}>{value === 'system' ? 'System' : value === 'light' ? 'Light' : 'Dark'}</Text></Pressable>)}
           </View>
         </View>
         <View style={styles.panel}>

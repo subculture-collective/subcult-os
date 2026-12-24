@@ -82,6 +82,14 @@ describe('shared cultural events', () => {
     await waitFor(() => expect(screen.getByRole('status').textContent).toContain('found.'));
   }
 
+  it('keeps the date, state and place of a show outside the name of its button', async () => {
+    await open(occurrence({ status: 'cancelled', location: { name: 'Alpha venue' } }));
+    const item = within(screen.getByRole('listitem'));
+    expect(item.getByRole('heading', { name: 'Alpha Night' })).toBeTruthy();
+    // A screen reader reads nothing inside a button but its name.
+    for (const shown of [/Oct 1, 2026/, /cancelled/i, /Alpha venue/]) expect(item.getByText(shown).closest('button, [role="button"]')).toBeNull();
+  });
+
   const card = (name = 'Alpha Night') => screen.getByRole('button', { name });
 
   it('announces loading, then how many were found', async () => {

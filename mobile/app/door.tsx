@@ -14,6 +14,7 @@ import { Field } from '@/ui/Field';
 import { Pill } from '@/ui/Pill';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import {
   ticketJourneyDoorBadge,
   doorCheckInButtonLabel,
@@ -104,7 +105,7 @@ export default function DoorScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <View>
@@ -125,8 +126,8 @@ export default function DoorScreen() {
         />
         <PrimaryButton busy={loading} onPress={search} style={styles.doorButton} icon={<Search size={20} color={tokens.color.text.inverse} />} label={loading ? 'Searching…' : 'Search'} />
 
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {notice ? <View style={styles.notice}>{admitted ? <CheckCircle2 size={20} color={tokens.color.status.success} /> : null}<Text style={styles.noticeText}>{notice}</Text></View> : null}
+        {error ? <SpokenText style={styles.errorText}>{error}</SpokenText> : null}
+        {notice ? <View style={styles.notice}>{admitted ? <CheckCircle2 size={20} color={tokens.color.status.success} /> : null}<SpokenText style={styles.noticeText}>{notice}</SpokenText></View> : null}
 
         {results.map((ticket) => (
           <View key={ticket.id} style={styles.resultCard}>

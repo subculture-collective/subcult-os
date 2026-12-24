@@ -16,6 +16,7 @@ import { ConfirmAction } from '@/ui/ConfirmAction';
 import { Field } from '@/ui/Field';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import {
 	buildCreateRunOfShowPayload,
 	buildUpdateRunOfShowPayload,
@@ -126,7 +127,7 @@ export default function RunOfShowScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <Text style={styles.title}>Run of Show</Text>
@@ -138,7 +139,7 @@ export default function RunOfShowScreen() {
             <View style={styles.panelHeaderRow}>
               <Text style={styles.panelTitle}>{editingID ? 'Edit run-of-show item' : 'Add run-of-show item'}</Text>
               {editingID ? (
-                <Pressable onPress={stopEditing} style={styles.cancelEditButton}>
+                <Pressable accessibilityRole="button" accessibilityLabel="Stop editing" onPress={stopEditing} style={styles.cancelEditButton}>
                   <X size={16} color={tokens.color.text.muted} />
                 </Pressable>
               ) : null}
@@ -186,35 +187,25 @@ export default function RunOfShowScreen() {
         ) : null}
         {loading ? <Text style={styles.message}>Loading run of show…</Text> : null}
         <LoadProblem error={loadError} loadedAt={loadedAt} onRetry={reload} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
         {data && items.length === 0 ? <Text style={styles.message}>No staffing items yet.</Text> : null}
         {items.map((task) => (
           <View key={task.id} style={styles.taskRow}>
             <Text style={styles.time}>{task.startsAt ? formatShowClock(task.startsAt, event?.timeZone) : '—'}</Text>
-            <View style={styles.iconWrap}>{statusIcon(task.status, tokens)}</View>
-            <View style={[styles.taskBody, (task.status === 'completed' || task.status === 'cancelled') && styles.completed]}>
-              <Text style={styles.taskTitle}>{task.title}</Text>
+            <View accessible accessibilityRole="image" accessibilityLabel={staffingStatusLabel(task.status)} style={styles.iconWrap}>{statusIcon(task.status, tokens)}</View>
+            <View style={styles.taskBody}>
+              <Text style={[styles.taskTitle, (task.status === 'completed' || task.status === 'cancelled') && styles.finishedTitle]}>{task.title}</Text>
               <Text style={styles.assignee}>{task.status === 'cancelled' ? staffingStatusLabel(task.status) : staffingHolderLabel(task)}</Text>
               {task.notes ? <Text style={styles.notes}>{task.notes}</Text> : null}
               {canManage ? (
                 <View style={styles.actionsRow}>
                   {task.status === 'open' || task.status === 'assigned' ? (
-                    <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, 'completed')} style={styles.actionButton}>
-                      <Text style={styles.actionButtonText}>{updatingID === task.id ? 'Saving…' : 'Complete'}</Text>
-                    </Pressable>
+                    <ItemAction label={updatingID === task.id ? 'Saving…' : 'Complete'} item={task.title} primary disabled={updatingID === task.id} onPress={() => void updateStatus(task, 'completed')} />
                   ) : (
-                    <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, reopenedStaffingStatus(task))} style={styles.actionButtonMuted}>
-                      <Text style={styles.actionButtonMutedText}>{updatingID === task.id ? 'Saving…' : 'Reopen'}</Text>
-                    </Pressable>
+                    <ItemAction label={updatingID === task.id ? 'Saving…' : 'Reopen'} item={task.title} disabled={updatingID === task.id} onPress={() => void updateStatus(task, reopenedStaffingStatus(task))} />
                   )}
-                  <Pressable disabled={updatingID === task.id} onPress={() => startEditing(task)} style={styles.actionButtonMuted}>
-                    <Text style={styles.actionButtonMutedText}>Edit</Text>
-                  </Pressable>
-                  {task.status !== 'cancelled' ? (
-                    <Pressable disabled={updatingID === task.id} onPress={() => setCancellingID(task.id)} style={styles.actionButtonMuted}>
-                      <Text style={styles.actionButtonMutedText}>Cancel…</Text>
-                    </Pressable>
-                  ) : null}
+                  <ItemAction label="Edit" item={task.title} disabled={updatingID === task.id} onPress={() => startEditing(task)} />
+                  {task.status !== 'cancelled' ? <ItemAction label="Cancel…" item={task.title} disabled={updatingID === task.id} onPress={() => setCancellingID(task.id)} /> : null}
                 </View>
               ) : null}
               {canManage && cancellingID === task.id && task.status !== 'cancelled' ? (
@@ -233,8 +224,20 @@ function KindButton({ label, selected, disabled, onPress }: { label: string; sel
   const styles = useThemedStyles(createStyles);
 
   return (
-    <Pressable disabled={disabled} onPress={onPress} style={[styles.kindButton, selected && styles.kindButtonActive, disabled && styles.kindButtonDisabled]}>
+    <Pressable accessibilityRole="radio" aria-checked={selected} disabled={disabled} onPress={onPress} style={[styles.kindButton, selected && styles.kindButtonActive, disabled && styles.kindButtonDisabled]}>
       <Text style={[styles.kindButtonText, selected && styles.kindButtonTextActive]}>{label}</Text>
+    </Pressable>
+  );
+}
+
+/** One of the things to do with an item. Its name says which item, because the same words stand under every one. */
+function ItemAction({ label, item, primary, disabled, onPress }: { label: string; item: string; primary?: boolean; disabled: boolean; onPress: () => void }) {
+
+  const styles = useThemedStyles(createStyles);
+
+  return (
+    <Pressable accessibilityRole="button" accessibilityLabel={`${label} ${item}`} disabled={disabled} onPress={onPress} style={primary ? styles.actionButton : styles.actionButtonMuted}>
+      <Text style={primary ? styles.actionButtonText : styles.actionButtonMutedText}>{label}</Text>
     </Pressable>
   );
 }
@@ -273,7 +276,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   time: { width: 48, textAlign: 'right', color: tokens.color.text.muted, fontSize: tokens.type['label'], fontWeight: '700' },
   iconWrap: { marginTop: 2, backgroundColor: tokens.color.surface.panel, zIndex: 2 },
   taskBody: { flex: 1, paddingBottom: 8 },
-  completed: { opacity: 0.5 },
+  finishedTitle: { color: tokens.color.text.muted, textDecorationLine: 'line-through' },
   taskTitle: { fontSize: 18, fontWeight: '700', color: tokens.color.text.primary, marginBottom: 6 },
   assignee: { alignSelf: 'flex-start', backgroundColor: tokens.color.surface.inset, color: tokens.color.text.secondary, fontSize: tokens.type['label'], fontWeight: '600', paddingHorizontal: 10, paddingVertical: 5, borderRadius: tokens.radius.pill, overflow: 'hidden' },
   notes: { color: tokens.color.text.muted, lineHeight: 20, marginTop: 8 },

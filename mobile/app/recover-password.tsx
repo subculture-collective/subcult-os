@@ -9,6 +9,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { newPasswordProblem, recoveryRequestNotice } from '@/modules/auth/recoveryModel';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 // Opened from a recovery email link (https://<web host>/recover-password?token=…)
 // or from sign in without a token, where it requests a new link instead.
@@ -106,12 +107,12 @@ export default function RecoverPasswordScreen() {
             placeholder="Email address"
           />
         )}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
+        {notice ? <SpokenText style={styles.notice}>{notice}</SpokenText> : null}
         <PrimaryButton busy={working} onPress={token ? resetPassword : requestLink} style={styles.button} label={working ? 'Working…' : token ? 'Save new password' : 'Request recovery link'} />
       </View>
 
-      <Pressable onPress={() => router.replace('/login')}>
+      <Pressable accessibilityRole="link" onPress={() => router.replace('/login')}>
         <Text style={styles.link}>Return to sign in</Text>
       </Pressable>
     </ScrollView>

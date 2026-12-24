@@ -1,13 +1,14 @@
-import type { ReactNode } from 'react';
 import { StyleSheet, Text, View } from 'react-native';
 
 import { useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { useSpoken } from '@/ui/SpokenText';
 
 /** Asks before something that nobody can take back. Not an Alert: the web build has none. */
-export function ConfirmAction({ question, action, keep, danger = false, busy, onConfirm, onKeep }: { question: ReactNode; action: string; keep: string; danger?: boolean; busy: boolean; onConfirm: () => void; onKeep: () => void }) {
+export function ConfirmAction({ question, action, keep, danger = false, busy, onConfirm, onKeep }: { question: string; action: string; keep: string; danger?: boolean; busy: boolean; onConfirm: () => void; onKeep: () => void }) {
 	const styles = useThemedStyles(createStyles);
+	useSpoken(question);
 
 	return (
 		<View style={styles.box} accessibilityLiveRegion="polite">

@@ -61,7 +61,7 @@ export function FreeTicketsPanel({ eventId, fixed, notices }: { eventId: string;
                     </div>
                   </div>
                 ) : (
-                  <Button variant="secondary" className="mt-3" aria-label={`Cancel the ticket of ${name}…`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>
+                  <Button variant="secondary" className="mt-3" aria-label={`Cancel ticket: ${name}…`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>
                     {busy === ticket.id ? 'Cancelling…' : 'Cancel ticket…'}
                   </Button>
                 )}

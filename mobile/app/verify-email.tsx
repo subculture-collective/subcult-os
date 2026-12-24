@@ -8,6 +8,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { newPasswordProblem } from '@/modules/auth/recoveryModel';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import { VerificationLinkRequest } from '@/ui/VerificationLinkRequest';
 
 // Opened from the email that sign-up sends. The name and the password are asked for here,
@@ -52,7 +53,7 @@ export default function VerifyEmailScreen() {
           <Field value={confirmation} onChangeText={setConfirmation} secureTextEntry autoComplete="new-password" textContentType="newPassword" placeholder="Confirm password" />
         </>
       ) : null}
-      {error ? <Text style={styles.error}>{error}</Text> : null}
+      {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
       {token ? <PrimaryButton busy={working} onPress={submit} style={styles.button} label={working ? 'Working…' : 'Verify email and sign in'} /> : null}
       <View style={styles.other}>
         <Text style={styles.body}>If you already verified this email, sign in. If the link has expired, ask for a new one.</Text>

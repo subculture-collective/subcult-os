@@ -53,7 +53,7 @@ export default function ProfileScreen() {
 
         <View style={styles.panel}>
           <Link href="/settings" asChild>
-            <Pressable style={styles.rowButton}><Settings size={20} color={tokens.color.text.primary} /><Text style={styles.rowButtonText}>App settings</Text></Pressable>
+            <Pressable accessibilityRole="link" style={styles.rowButton}><Settings size={20} color={tokens.color.text.primary} /><Text style={styles.rowButtonText}>App settings</Text></Pressable>
           </Link>
           <PrimaryButton variant="danger" onPress={() => void signOut()} icon={<LogOut size={20} color={tokens.color.status.danger} />} label="Sign out" />
         </View>
