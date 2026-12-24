@@ -560,89 +560,14 @@ func (a *App) workspaceOwnerRecipients(ctx context.Context, tx pgx.Tx, workspace
 	return recipients, nil
 }
 
-// staffingReminderRecipients returns the holders of an item's places: the
-// single assignee (a current member, or an accepted application) plus every
-// active claim holder who is still a current member. An item nobody holds
+// staffingReminderRecipients returns the holders of an item's places. An item nobody holds
 // reminds the workspace owners instead.
 func (a *App) staffingReminderRecipients(ctx context.Context, tx pgx.Tx, row staffingReminderRow) ([]string, error) {
-	if tx == nil {
-		return nil, nil
-	}
 	if !row.AssignedPersonID.Valid && !row.AssignedApplicationID.Valid && !row.HasClaims {
 		return a.workspaceOwnerRecipients(ctx, tx, row.WorkspaceID)
 	}
-	recipients := make([]string, 0)
-	seen := map[string]struct{}{}
-	add := func(email string) {
-		normalized := normalizeEmail(email)
-		if normalized == "" {
-			return
-		}
-		if _, ok := seen[normalized]; ok {
-			return
-		}
-		seen[normalized] = struct{}{}
-		recipients = append(recipients, normalized)
-	}
-	if row.AssignedPersonID.Valid {
-		var email string
-		err := tx.QueryRow(ctx, `
-			select p.email
-			from workspace_members wm
-			join people p on p.id = wm.person_id
-			where wm.workspace_id = $1
-			  and wm.person_id = $2
-			  and wm.removed_at is null
-			  and wm.revoked_at is null
-			  and (wm.expires_at is null or wm.expires_at > now())
-		`, row.WorkspaceID, row.AssignedPersonID.String).Scan(&email)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
-		}
-		add(email)
-	} else if row.AssignedApplicationID.Valid {
-		var email string
-		err := tx.QueryRow(ctx, `
-			select applicant_email
-			from event_role_applications
-			where id = $1
-			  and event_id = $2
-			  and status in ('accepted', 'confirmed')
-		`, row.AssignedApplicationID.String, row.EventID).Scan(&email)
-		if err != nil && !errors.Is(err, pgx.ErrNoRows) {
-			return nil, err
-		}
-		add(email)
-	}
-	if row.HasClaims {
-		rows, err := tx.Query(ctx, `
-			select p.email
-			from event_staffing_claims c
-			join people p on p.id = c.person_id
-			join workspace_members wm on wm.person_id = c.person_id and wm.workspace_id = $2
-			where c.staffing_item_id = $1
-			  and c.status = 'active'
-			  and wm.removed_at is null
-			  and wm.revoked_at is null
-			  and (wm.expires_at is null or wm.expires_at > now())
-			order by p.email
-		`, row.ID, row.WorkspaceID)
-		if err != nil {
-			return nil, err
-		}
-		defer rows.Close()
-		for rows.Next() {
-			var email string
-			if err := rows.Scan(&email); err != nil {
-				return nil, err
-			}
-			add(email)
-		}
-		if err := rows.Err(); err != nil {
-			return nil, err
-		}
-	}
-	return recipients, nil
+	item, err := loadStaffingState(ctx, tx, row.ID)
+	return item.Holders, err
 }
 
 func commitmentReminderCopy(title, due string) (string, string, string) {

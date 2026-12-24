@@ -54,10 +54,17 @@ describe('runOfShowModel', () => {
 	});
 
 	it('says who loses a place before an item is cancelled', () => {
+		const now = Date.parse('2026-06-18T12:00:00Z');
 		const claim = { id: 'c', personId: 'p', name: 'Ada', source: 'self' as const, createdAt: '2026-06-18T09:00:00.000Z' };
-		expect(cancelStaffingQuestion({ title: 'Doors', claims: [] })).toBe('Cancel “Doors”?');
-		expect(cancelStaffingQuestion({ title: 'Doors', claims: [claim] })).toBe('Cancel “Doors”? One person loses their place. Opening it again does not bring it back.');
-		expect(cancelStaffingQuestion({ title: 'Doors', claims: [claim, claim] })).toBe('Cancel “Doors”? 2 people lose their places. Opening it again does not bring them back.');
+		const doors = { title: 'Doors', status: 'open' as const, startsAt: '2026-06-18T13:00:00Z', filledCount: 0, claims: [] };
+		expect(cancelStaffingQuestion(doors, now)).toBe('Cancel “Doors”?');
+		expect(cancelStaffingQuestion({ ...doors, filledCount: 1 }, now)).toBe('Cancel “Doors”? One person loses their place and gets an email.');
+		expect(cancelStaffingQuestion({ ...doors, filledCount: 1, claims: [claim] }, now)).toBe('Cancel “Doors”? One person loses their place and gets an email. Opening it again does not bring them back.');
+		expect(cancelStaffingQuestion({ ...doors, filledCount: 3, claims: [claim, claim] }, now)).toBe('Cancel “Doors”? 3 people lose their place and get an email. Opening it again brings back only the assigned person.');
+		expect(cancelStaffingQuestion({ ...doors, startsAt: undefined, filledCount: 1 }, now)).toContain('gets an email');
+		// Nobody is told about an item that has started or is completed.
+		expect(cancelStaffingQuestion({ ...doors, startsAt: '2026-06-18T12:00:00Z', filledCount: 2, claims: [claim, claim] }, now)).toBe('Cancel “Doors”? 2 people lose their place. Opening it again does not bring them back.');
+		expect(cancelStaffingQuestion({ ...doors, status: 'completed', filledCount: 1 }, now)).toBe('Cancel “Doors”? One person loses their place.');
 	});
 
 	it('builds create and update payloads', () => {

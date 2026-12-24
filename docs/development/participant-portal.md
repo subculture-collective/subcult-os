@@ -217,13 +217,29 @@ only the single assignee, if any, stays.
 Owners can add a current workspace member to a place
 (`POST .../staffing/{staffingID}/claims`) and remove any place
 (`DELETE .../claims/{claimID}`). The override skips the role policy and the
-release cutoff. Capacity, duplicate and overlap rules still apply. An addition
-queues the existing `staffing.assignment` notification.
+release cutoff. Capacity, duplicate and overlap rules still apply.
 
 Only owners manage staffing, so only owners receive the `claims` list (who
 holds each place) in staffing responses. Other workspace roles get
 `filledCount` and an empty `claims` list. A holder is named by display name,
 or "Member" when they have none; their email is never included.
+
+### Emails about a place
+
+People are emailed when an owner changes who is on a shift or task:
+
+- `staffing.assignment` to a person who gets a place, also when a cancelled
+  item that still has them as its single assignee is opened again.
+- `staffing.unassigned` to a person whom an owner removes, or whose place goes
+  to somebody else.
+- `staffing.cancelled` to everybody on an item that is cancelled.
+
+The last two say when the shift is or was planned, in the time zone of the
+event. Nobody is emailed about an item that has started or is completed, about
+a place they took or released themselves, or about a shift that only moves to
+another time. Somebody who gets the same place again is emailed again. Before
+an owner cancels an item that people are on, the website and the phone app say
+how many people lose their place and whether they get an email.
 
 ### Participant routes and returned fields
 
