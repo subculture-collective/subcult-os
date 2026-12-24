@@ -209,6 +209,7 @@ export function WorkspaceTemplatesPanel({ workspaceId, canManage, notices }: Wor
               type="number"
               min="0"
               step="1"
+              required
               value={form.ticketAllocation}
               onChange={(event) => setForm((current) => ({ ...current, ticketAllocation: event.target.value }))}
             />

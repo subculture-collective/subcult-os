@@ -11,7 +11,7 @@ import (
 func TestPublicEventDTOExcludesOperationalFields(t *testing.T) {
 	t.Parallel()
 
-	application := &App{config: Config{PublicWebURL: "https://events.example.test"}}
+	application := &App{config: Config{PublicWebURL: "https://events.example.test"}, now: func() time.Time { return time.Date(2026, time.July, 1, 0, 0, 0, 0, time.UTC) }}
 	payload, err := json.Marshal(application.publicEventDTOFromRow(eventRow{
 		ID:                     "event-public",
 		WorkspaceID:            "private-workspace-sentinel",

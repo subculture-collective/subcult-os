@@ -101,6 +101,23 @@ func (l eventLifecycle) CanChangePricing(nextMode string, nextTicketPriceCents i
 	return l.ReservedCount == 0 || (nextMode == l.PricingMode && nextTicketPriceCents == l.TicketPriceCents && nextTicketCurrency == l.TicketCurrency)
 }
 
+// A show is over at its end, or half a day after its start if it has none. The web has the
+// same rule in modules/showTime/showTime.ts.
+const showWithoutEndLasts = 12 * time.Hour
+
+func (event eventRow) isOver(now time.Time) bool {
+	end := event.StartsAt.Add(showWithoutEndLasts)
+	if event.EndsAt.Valid {
+		end = event.EndsAt.Time
+	}
+	return !now.Before(end)
+}
+
+// eventNotOverSQL is the same rule for the event e. now is the number of a parameter.
+func eventNotOverSQL(now string) string {
+	return `coalesce(e.ends_at, e.starts_at + interval '12 hours') > ` + now + `::timestamptz`
+}
+
 func eventStatusIsDraft(status string) bool {
 	return status == eventStatusDraft
 }

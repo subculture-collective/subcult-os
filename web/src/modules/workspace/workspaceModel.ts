@@ -75,7 +75,7 @@ export function emptyTemplateForm(): TemplateFormState {
 		title: '',
 		publicDescription: '',
 		locationDisplay: '',
-		ticketAllocation: '1',
+		ticketAllocation: '',
 		pricingMode: 'free',
 		ticketPriceDollars: '0.00',
 		privateNotes: '',
@@ -198,25 +198,20 @@ export function eventStatusSurface(status: EventStatus) {
 	}
 }
 
-const publishedSummaries = {
-	before: 'Published. Guests can get tickets.',
-	on: 'On now. Run End of Night when the room clears.',
-	over: 'The show is over. Run End of Night to close it.',
+// Where the event stands, and what comes next. Only an owner can do the second.
+const statusSummaries = {
+	draft: ['Draft. Not public yet.', 'Publish it when it is ready.'],
+	before: ['Published. Guests can get tickets.', ''],
+	on: ['On now.', 'Run End of Night when the room clears.'],
+	over: ['The show is over. Tickets are no longer on sale.', 'Run End of Night to close it.'],
+	postponed: ['Postponed. It has no new date yet.', 'Set one, or cancel the show.'],
+	cancelled: ['Cancelled.', 'Refund guests, then close the event.'],
+	end_of_night: ['Closed out. The report is ready.', ''],
 };
 
-export function eventStatusSummary(event: Pick<EventDTO, 'status' | 'startsAt' | 'endsAt'>, now = Date.now()) {
-	switch (event.status) {
-		case 'draft':
-			return 'Draft. Not public until you publish.';
-		case 'published':
-			return publishedSummaries[showPhase(event, now)];
-		case 'postponed':
-			return 'Postponed. Set its new date, or cancel it.';
-		case 'cancelled':
-			return 'Cancelled. Refund guests, then close the event.';
-		case 'end_of_night':
-			return 'Closed out. The report is ready.';
-	}
+export function eventStatusSummary(event: Pick<EventDTO, 'status' | 'startsAt' | 'endsAt'>, owner: boolean, now = Date.now()) {
+	const [stands, next] = statusSummaries[event.status === 'published' ? showPhase(event, now) : event.status];
+	return owner && next ? `${stands} ${next}` : stands;
 }
 
 export function staffingStatusCopy(event: EventDTO) {

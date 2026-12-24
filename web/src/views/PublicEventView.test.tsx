@@ -92,6 +92,16 @@ describe('public event', () => {
     expect(document.title).toBe('Postponed: Night Market | Subcult OS');
   });
 
+  it('says that a show is over and sells nothing', async () => {
+    const server = await open({ ...paid, status: 'over', movedFrom: '2026-05-30T23:00:00Z', endsAt: '2026-06-14T03:30:00Z', remainingTickets: 0, isFull: true });
+    expect(screen.getByRole('heading', { name: 'This show is over' })).toBeTruthy();
+    for (const shown of ['Past show', 'Jun 14, 2026, 11:00 AM GMT+12', 'Tickets are no longer on sale.', 'Not on sale']) expect(pageText()).toContain(shown);
+    for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'New date.', 'Ends ']) expect(pageText()).not.toContain(shown);
+    expect(screen.getByText('Lost your ticket?')).toBeTruthy();
+    expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);
+    expect(document.title).toBe('Past show: Night Market | Subcult OS');
+  });
+
   it('emails a lost ticket again and does not say whether there is one', async () => {
     const route = 'POST /api/public/events/night-market/ticket-emails';
     const server = await open({ ...paid, remainingTickets: 0, isFull: true }, { [route]: refuse(500, 'could not send tickets') });

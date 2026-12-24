@@ -23,6 +23,12 @@ describe('publicEventConversionModel', () => {
 		expect(publicEventStickyCtaHint(event, 'Free')).toBe('This show has no new date yet.');
 	});
 
+	it('says that a show is over, not sold out', () => {
+		const event = { status: 'over', pricingMode: 'fixed', isFull: true, remainingTickets: 0 } as const;
+		expect(publicEventPrimaryActionLabel(event)).toBe('Show is over');
+		expect(publicEventStickyCtaHint(event, '$18.00')).toBe('Tickets are no longer on sale.');
+	});
+
 	it('describes sticky CTA hints', () => {
 		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 0 }, 'Free')).toBe('0 spots left');
 		expect(publicEventStickyCtaHint({ status: 'published', pricingMode: 'free', isFull: false, remainingTickets: 1 }, 'Free')).toBe('1 spot left');

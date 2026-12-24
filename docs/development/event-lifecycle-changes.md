@@ -52,6 +52,22 @@ Commitments of the workspace itself, and the dates of finance lines and payments
 reader's zone. The calendar file with someone's shifts gives instants in UTC, which the
 calendar shows in its own zone.
 
+## When the show is over
+
+A published show is over at its end, or 12 hours after its start if it has none. That is
+`isOver` in `event_lifecycle.go`, `eventNotOverSQL` beside it, and `showPhase` in the web's
+`showTime.ts`. The event stays `published` until its owner runs End of Night, so nothing
+depends on somebody remembering to:
+
+- Nobody can get a free or paid ticket. A checkout that was opened before the end can still be
+  paid, and an operator can still add a test ticket.
+- Discover leaves the show out, and it takes no more role applications.
+- The public page still opens. Its status is `over`, it says so, and guests can have a lost
+  ticket emailed there.
+- The door, door links and reminders do not change.
+
+Moving a published show to a later date puts it back on sale.
+
 ## Cancelling the show
 
 An owner can cancel a published or postponed show on its event page, or with

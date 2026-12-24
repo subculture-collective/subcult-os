@@ -230,7 +230,7 @@ export default function EventDetailScreen() {
   const stickyCtaHint = publicEventStickyCtaHint(event, price);
   const cancelledShow = event.status === 'cancelled';
   const postponedShow = event.status === 'postponed';
-  const offLabel = cancelledShow ? 'Cancelled' : postponedShow ? 'Postponed' : null;
+  const offLabel = cancelledShow ? 'Cancelled' : postponedShow ? 'Postponed' : event.status === 'over' ? 'Past show' : null;
   const stickyCtaDisabled = event.isFull || offLabel !== null || reserving;
 
   return (
@@ -274,6 +274,11 @@ export default function EventDetailScreen() {
             <View style={styles.formCard}>
               <Text style={styles.aboutTitle}>This show is postponed</Text>
               <Text style={styles.formHelp}>Tickets stay valid for the new date. This page and your ticket show it once there is one.{event.pricingMode === 'fixed' ? ' If you bought one and do not want to wait, ask the organizer for a full refund.' : ''}</Text>
+            </View>
+          ) : event.status === 'over' ? (
+            <View style={styles.formCard}>
+              <Text style={styles.aboutTitle}>This show is over</Text>
+              <Text style={styles.formHelp}>Tickets are no longer on sale.</Text>
             </View>
           ) : <>
           <View style={styles.participationCard}>

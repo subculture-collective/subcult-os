@@ -116,7 +116,7 @@ func TestMovingAShowKeepsItsTicketsAndSaysWhatChanged(t *testing.T) {
 func TestOnlyAPublishedShowCanMove(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	eventID := mustString(t, createEvent(t, fx, "Draft Show", 5), "id")
-	next := time.Now().AddDate(0, 0, 7).UTC().Truncate(time.Second)
+	next := fx.app.currentTime().AddDate(0, 0, 7)
 	move := func(startsAt, endsAt time.Time, want int) {
 		t.Helper()
 		postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/move", map[string]any{"startsAt": startsAt.Format(time.RFC3339), "endsAt": endsAt.Format(time.RFC3339)}, want)

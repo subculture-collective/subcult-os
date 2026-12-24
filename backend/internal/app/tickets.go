@@ -17,6 +17,10 @@ import (
 	"github.com/jackc/pgx/v5/pgconn"
 )
 
+// publicStatusOver is what guests read about a published show that is over, until its owner
+// closes it.
+const publicStatusOver = "over"
+
 type publicEventDTO struct {
 	EndsAt   *string `json:"endsAt"`
 	ID       string  `json:"id"`
@@ -33,7 +37,7 @@ type publicEventDTO struct {
 	TicketPriceCents  int     `json:"ticketPriceCents"`
 	TicketCurrency    string  `json:"ticketCurrency"`
 	RefundPolicy      string  `json:"refundPolicy"`
-	Status            string  `json:"status" enum:"published,postponed,cancelled"`
+	Status            string  `json:"status" enum:"published,postponed,cancelled,over"`
 	PublicSlug        string  `json:"publicSlug"`
 	PublicURL         string  `json:"publicUrl"`
 	RemainingTickets  int     `json:"remainingTickets"`
@@ -164,6 +168,8 @@ func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
 	full := ticketJourneyIsFull(event.TicketAllocation, event.ReservedCount)
 	if event.CancelledAt.Valid {
 		status = eventStatusCancelled // Closing does not change what guests should read.
+	} else if status == eventStatusPublished && event.isOver(a.currentTime()) {
+		status = publicStatusOver
 	}
 	if status != eventStatusPublished {
 		remaining, full = 0, true // Nothing is on sale.
@@ -222,7 +228,7 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 		writeTicketRefusal(w, err)
 		return
 	}
-	ticket, err := takeTicket(r.Context(), tx, event, freeTicket, email, displayName)
+	ticket, err := takeTicket(r.Context(), tx, event, freeTicket, email, displayName, a.currentTime())
 	if err != nil {
 		writeTicketRefusal(w, err)
 		return
@@ -341,7 +347,7 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusInternalServerError, "could not check the workspace's payments")
 		return
 	}
-	ticket, err := takeTicket(r.Context(), tx, event, paidTicket, email, displayName)
+	ticket, err := takeTicket(r.Context(), tx, event, paidTicket, email, displayName, a.currentTime())
 	if err != nil {
 		writeTicketRefusal(w, err)
 		return
@@ -558,7 +564,7 @@ func (a *App) handleCreateTestTicket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	ticket, err := takeTicket(r.Context(), tx, event, testTicket, email, displayName)
+	ticket, err := takeTicket(r.Context(), tx, event, testTicket, email, displayName, a.currentTime())
 	if err != nil {
 		writeTicketRefusal(w, err)
 		return
@@ -795,8 +801,8 @@ var eventShownSQL = `(e.hidden_reason is null and not ` + inBlockedWorkspaceSQL(
 var publicEventMatch = publicEventAddress + ` and ` + eventShownSQL
 
 // loadPublicEvent finds a published event by its public address. With orOff it also finds
-// one that is postponed or cancelled, even after its owner closed it: guests may still look
-// for it.
+// one that is over, postponed or cancelled, even after its owner closed it: guests may still
+// look for it.
 func (a *App) loadPublicEvent(ctx context.Context, slug string, orOff bool) (eventRow, error) {
 	var row eventRow
 	if slug == "" {
@@ -813,6 +819,9 @@ func (a *App) loadPublicEvent(ctx context.Context, slug string, orOff bool) (eve
 		  and (e.status = 'published' or ($2 and (e.status = 'postponed' or e.cancelled_at is not null)))
 	`, slug, orOff).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.MovedFrom); err != nil {
 		return eventRow{}, err
+	}
+	if !orOff && row.isOver(a.currentTime()) {
+		return eventRow{}, pgx.ErrNoRows
 	}
 	return row, nil
 }

@@ -83,6 +83,8 @@ export function handoffUnavailableReasonCopy(handoff: PublicDiscoveryHandoffDTO)
 			return 'No reservation destination has been linked for this occurrence yet.';
 		case 'event_not_published':
 			return 'The linked event is not currently published.';
+		case 'event_over':
+			return 'The show is over.';
 		case 'event_not_found':
 			return 'The linked event could not be found.';
 		case 'mapping_invalid':

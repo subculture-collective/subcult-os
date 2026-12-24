@@ -101,7 +101,7 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
     return {
       eyebrow: 'Wrap up',
       title: `Close ${over.title}`,
-      body: 'The show is over. Run End of Night to stop ticket sales and get the report.',
+      body: 'The show is over. Run End of Night to close it and get the report.',
       tone: 'emerald',
       actions: [{ label: 'End night', href: `/events/${over.id}`, variant: 'primary' }],
     };

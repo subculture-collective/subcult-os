@@ -38,6 +38,7 @@ it('adds a priced template and says so', async () => {
   const { server, list } = await openList({ [create]: { ...template, id: 'template-2', name: 'Basement Show' } });
   await userEvent.type(list.getByLabelText('Name'), 'Basement Show');
   await userEvent.type(list.getByLabelText('Title'), 'Loud Night');
+  await userEvent.type(list.getByLabelText('Ticket allocation'), '80');
   await userEvent.click(list.getByRole('radio', { name: /Fixed paid ticket/ }));
   await userEvent.clear(list.getByLabelText(/^Price in USD/));
   await userEvent.type(list.getByLabelText(/^Price in USD/), '12.50');
@@ -45,7 +46,7 @@ it('adds a priced template and says so', async () => {
   expect(await list.findByText('Created Basement Show.')).toBeTruthy();
   expect(list.getByText('Basement Show')).toBeTruthy();
   expect(list.getByLabelText('Name')).toHaveProperty('value', '');
-  expect(server.sent(create)).toEqual([expect.objectContaining({ title: 'Loud Night', pricingMode: 'fixed', ticketPriceCents: 1250 })]);
+  expect(server.sent(create)).toEqual([expect.objectContaining({ title: 'Loud Night', ticketAllocation: 80, pricingMode: 'fixed', ticketPriceCents: 1250 })]);
 });
 
 it('keeps the edit open when saving fails, then saves it', async () => {
