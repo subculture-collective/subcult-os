@@ -6,7 +6,7 @@ import { fakeApi } from './dom';
 
 export const event: EventDTO = {
   id: 'event-1', workspaceId: 'workspace-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: null, endsAt: null,
-  publicDescription: 'A late set.', locationDisplay: 'The Hall', imageUrl: null, ticketAllocation: 100, pricingMode: 'fixed',
+  publicDescription: 'A late set.', locationDisplay: 'The Hall', imageUrl: null, canUploadImage: false, ticketAllocation: 100, pricingMode: 'fixed',
   ticketPriceCents: 1800, ticketCurrency: 'usd', refundNote: '', refundPolicy: 'The refund rules.', reservedCount: 0, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,
   staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'draft', publicSlug: null, cancelledAt: null, publicUrl: null, hiddenReason: null,
 };

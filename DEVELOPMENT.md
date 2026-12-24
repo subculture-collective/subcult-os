@@ -213,9 +213,9 @@ Current mobile app routes include:
 
 - attendee discovery, event detail, reservations, ticket lookup, and ticket wallet
 - staff dashboard, workspace/event selector, scanner, door search/check-in, run-of-show, and live dashboard
-- organizer event create/edit/publish with event image upload when S3-compatible media storage is configured
+- organizer event create/edit/publish with event picture upload when S3-compatible media storage is configured
 
-Event image uploads are backend-proxied to S3-compatible storage such as MinIO. Configure `MEDIA_S3_ENDPOINT`, `MEDIA_S3_ACCESS_KEY`, `MEDIA_S3_SECRET_KEY`, `MEDIA_S3_BUCKET`, and `MEDIA_PUBLIC_BASE_URL`; keep secrets out of git.
+Pictures of shows need S3-compatible storage; [Pictures of shows](docs/development/event-pictures.md) names the settings. Keep secrets out of git.
 
 ## Current alpha security notes
 
@@ -240,7 +240,7 @@ Event image uploads are backend-proxied to S3-compatible storage such as MinIO. 
 - Keep `ATPROTO_OAUTH_ENABLED=false` until bounded live authorization/callback, refresh and provider-revocation journeys are qualified. When enabling it, configure the exact HTTPS client-metadata, callback and JWKS URLs plus a secret-store-backed multibase P-256 client key; see the AT Protocol kernel document.
 - Generate a compatible client key with `make generate-atproto-key` and send stdout directly into the deployment secret manager. Terminal history, logs, screenshots and committed env files are not secret managers.
 - Stripe paid ticketing is optional until an Event uses paid pricing; when enabled, set `STRIPE_SECRET_KEY` and `STRIPE_WEBHOOK_SECRET`. Production lets only the workspaces in `PAID_TICKET_WORKSPACE_IDS` sell on that account. `STRIPE_CONNECT_WEBHOOK_SECRET` lets owners connect their own Stripe account and sell on it; see `docs/development/payment-accounts.md`.
-- For event image uploads, configure S3-compatible media storage and expose `MEDIA_PUBLIC_BASE_URL` without auth so attendee/mobile clients can render images.
+- For pictures of shows, configure S3-compatible storage with a bucket that anyone can read from; see `docs/development/event-pictures.md`.
 - Use `/api/health` for process health and `/api/ready` for DB-backed readiness.
 - Review `docs/runbooks/database-migrations.md` before changing persisted schema.
 - Keep applied migrations immutable. `schema.sql` is version 1; add later gap-free files under `backend/internal/app/migrations/` and use `make migrate` so the checksum ledger and startup compatibility gate are enforced.

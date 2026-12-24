@@ -177,12 +177,13 @@ async function seedEvent(spec, index) {
     locationDisplay: location,
     startsAt: iso(starts),
     endsAt: iso(ends),
-    imageUrl,
     ticketAllocation: spec.alloc,
     pricingMode: price ? 'fixed' : 'free',
     ticketPriceCents: price,
     ticketCurrency: 'usd',
   })).data;
+  // This environment stores no pictures, and the API takes no addresses.
+  if (imageUrl) psql("update events set image_url = :'image' where id = :'event'", { image: imageUrl, event: event.id });
   const ev = `/api/events/${event.id}`;
   const past = ends < Date.now();
   const live = spec.state !== 'draft';

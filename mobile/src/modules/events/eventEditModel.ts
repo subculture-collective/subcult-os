@@ -94,7 +94,8 @@ export function buildEventEditPayload(form: EventEditFormState): EventWritePaylo
 		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),
 		locationDisplay: form.locationDisplay.trim(),
-		imageUrl: form.imageUrl.trim(),
+		// The server takes a picture only as an upload. An empty address removes the one it has.
+		...(form.imageUrl ? {} : { imageUrl: '' }),
 		ticketAllocation,
 		pricingMode: form.pricingMode,
 		ticketPriceCents,

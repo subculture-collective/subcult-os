@@ -24,10 +24,12 @@ type eventDTO struct {
 	PublicDescription string  `json:"publicDescription"`
 	LocationDisplay   string  `json:"locationDisplay"`
 	ImageURL          *string `json:"imageUrl"`
-	TicketAllocation  int     `json:"ticketAllocation"`
-	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
-	TicketPriceCents  int     `json:"ticketPriceCents"`
-	TicketCurrency    string  `json:"ticketCurrency"`
+	// CanUploadImage is false on a server that has no place for pictures.
+	CanUploadImage   bool   `json:"canUploadImage"`
+	TicketAllocation int    `json:"ticketAllocation"`
+	PricingMode      string `json:"pricingMode" enum:"free,fixed"`
+	TicketPriceCents int    `json:"ticketPriceCents"`
+	TicketCurrency   string `json:"ticketCurrency"`
 	// RefundNote is what the organizer adds to the rules. RefundPolicy is all that guests read.
 	RefundNote             string `json:"refundNote"`
 	RefundPolicy           string `json:"refundPolicy"`
@@ -190,7 +192,10 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	title := strings.TrimSpace(req.Title)
 	publicDescription := strings.TrimSpace(req.PublicDescription)
 	locationDisplay := strings.TrimSpace(req.LocationDisplay)
-	imageURL := strings.TrimSpace(req.ImageURL)
+	if strings.TrimSpace(req.ImageURL) != "" {
+		writeCommandError(w, errPictureAddress, "")
+		return
+	}
 	startsAt, err := parseRFC3339Time(req.StartsAt)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, "invalid startsAt")
@@ -252,10 +257,10 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	var eventID string
 	if err := tx.QueryRow(r.Context(), `
-		insert into events (workspace_id, title, starts_at, public_description, location_display, image_url, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at, refund_note, time_zone)
-		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, 'draft', $11, $12, $13, $14)
+		insert into events (workspace_id, title, starts_at, public_description, location_display, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at, refund_note, time_zone)
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11, $12, $13)
 		returning id
-	`, workspaceID, title, startsAt, publicDescription, locationDisplay, imageURL, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt, refundNote, timeZone).Scan(&eventID); err != nil {
+	`, workspaceID, title, startsAt, publicDescription, locationDisplay, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt, refundNote, timeZone).Scan(&eventID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create event")
 		return
 	}
@@ -267,7 +272,6 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		"timeZone":          nullableString(timeZone),
 		"publicDescription": publicDescription,
 		"locationDisplay":   locationDisplay,
-		"imageUrl":          imageURL,
 		"ticketAllocation":  req.TicketAllocation,
 		"pricingMode":       pricingMode,
 		"ticketPriceCents":  ticketPriceCents,
@@ -282,7 +286,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, TimeZone: timeZone, PublicDescription: publicDescription, LocationDisplay: locationDisplay, ImageURL: sql.NullString{String: imageURL, Valid: imageURL != ""}, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, RefundNote: refundNote, Status: eventStatusDraft}
+	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, TimeZone: timeZone, PublicDescription: publicDescription, LocationDisplay: locationDisplay, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, RefundNote: refundNote, Status: eventStatusDraft}
 	writeJSON(w, http.StatusOK, a.eventDTOFromRow(row))
 }
 
@@ -472,7 +476,11 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 		}
 	}
 	if req.ImageURL != nil {
+		// An empty address takes the picture off the page.
 		value := strings.TrimSpace(*req.ImageURL)
+		if value != "" && value != next.ImageURL.String {
+			return errPictureAddress
+		}
 		next.ImageURL = sql.NullString{String: value, Valid: value != ""}
 	}
 	if req.StartsAt != nil {
@@ -655,6 +663,7 @@ func (a *App) eventDTOFromRow(row eventRow) eventDTO {
 		PublicDescription:      row.PublicDescription,
 		LocationDisplay:        row.LocationDisplay,
 		ImageURL:               nullableString(row.ImageURL),
+		CanUploadImage:         a.media != nil && a.mediaErr == nil,
 		TicketAllocation:       row.TicketAllocation,
 		PricingMode:            row.PricingMode,
 		TicketPriceCents:       row.TicketPriceCents,

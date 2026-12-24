@@ -35,6 +35,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		publicDescription: 'A late set.',
 		locationDisplay: 'The Hall',
 		imageUrl: null,
+		canUploadImage: false,
 		ticketAllocation: 100,
 		pricingMode: 'free',
 		ticketPriceCents: 0,

@@ -180,6 +180,6 @@ func (a *App) handleReadStagePlot(w http.ResponseWriter, r *http.Request) {
 	w.Header().Set("Content-Type", contentType)
 	w.Header().Set("X-Content-Type-Options", "nosniff")
 	w.Header().Set("Content-Security-Policy", "default-src 'none'; sandbox")
-	w.Header().Set("Content-Disposition", `inline; filename="stage-plot`+imageExtension("", contentType)+`"`)
+	w.Header().Set("Content-Disposition", `inline; filename="stage-plot`+imageExtension(contentType)+`"`)
 	_, _ = w.Write(data)
 }

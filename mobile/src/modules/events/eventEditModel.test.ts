@@ -12,7 +12,7 @@ import {
 
 function event(startsAt: string): EventDTO {
 	return { id: 'event-a', workspaceId: 'workspace-a', title: 'Synthetic event', startsAt, endsAt: null, timeZone: null,
-		publicDescription: 'Description', locationDisplay: 'Room', imageUrl: null,
+		publicDescription: 'Description', locationDisplay: 'Room', imageUrl: null, canUploadImage: true,
 		ticketAllocation: 2, pricingMode: 'free', ticketPriceCents: 0, ticketCurrency: 'usd', refundNote: '', refundPolicy: '',
 		reservedCount: 1, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,
 		staffingCompletedCount: 0, staffingCancelledCount: 0, status: 'published', publicSlug: 'event-a', cancelledAt: null, publicUrl: '/e/event-a', hiddenReason: null };
@@ -60,7 +60,6 @@ describe('eventEditModel', () => {
 			startsAt: '2026-06-19 20:00',
 			publicDescription: ' Doors at eight ',
 			locationDisplay: ' Warehouse ',
-			imageUrl: ' https://cdn.example.test/hero.jpg ',
 			ticketAllocation: '25',
 			pricingMode: 'fixed',
 			ticketPriceDollars: '12.50',
@@ -71,13 +70,19 @@ describe('eventEditModel', () => {
 			title: 'Night Market',
 			publicDescription: 'Doors at eight',
 			locationDisplay: 'Warehouse',
-			imageUrl: 'https://cdn.example.test/hero.jpg',
+			imageUrl: '',
 			ticketAllocation: 25,
 			pricingMode: 'fixed',
 			ticketPriceCents: 1250,
 			ticketCurrency: 'USD',
 		});
 		expect(payload?.startsAt).toBe(expectedStartsAt);
+	});
+
+	it('never sends the address of a picture, because pictures are uploaded', () => {
+		const filled = { ...createEmptyEventEditForm(), startsAt: '2026-06-19 20:00', ticketAllocation: '5' };
+		expect(buildEventEditPayload({ ...filled, imageUrl: 'file:///phone/picture.jpg' })).not.toHaveProperty('imageUrl');
+		expect(buildEventEditPayload({ ...filled, imageUrl: '' })).toMatchObject({ imageUrl: '' });
 	});
 
 	it('reports readiness warnings for missing fields', () => {
