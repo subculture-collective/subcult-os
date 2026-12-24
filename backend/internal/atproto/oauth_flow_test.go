@@ -23,7 +23,7 @@ func TestOAuthFlowNormalizesIdentifierAndRequiresPersistedRequest(t *testing.T) 
 			return &fakeIndigoRunner{store: flowStore, seenIdentifier: &seenIdentifier}
 		},
 	}
-	redirect, err := flow.StartLink(t.Context(), "person-1", "User.Example.COM")
+	redirect, state, err := flow.StartLink(t.Context(), "person-1", "User.Example.COM")
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -33,6 +33,9 @@ func TestOAuthFlowNormalizesIdentifierAndRequiresPersistedRequest(t *testing.T) 
 	}
 	if parsed.Host != "auth.example.com" || parsed.Query().Get("client_id") != flow.clientID || parsed.Query().Get("request_uri") != "urn:example:request" {
 		t.Fatalf("unexpected authorization redirect: %s", redirect)
+	}
+	if state != "state-1" {
+		t.Fatalf("start state = %q", state)
 	}
 	if seenIdentifier != "user.example.com" {
 		t.Fatalf("start identifier = %q", seenIdentifier)
@@ -49,7 +52,7 @@ func TestOAuthFlowSurfacesIgnoredUpstreamPersistenceError(t *testing.T) {
 			return &fakeIndigoRunner{store: flowStore}
 		},
 	}
-	if _, err := flow.StartLink(t.Context(), "person-1", "user.example.com"); !errors.Is(err, wantErr) {
+	if _, _, err := flow.StartLink(t.Context(), "person-1", "user.example.com"); !errors.Is(err, wantErr) {
 		t.Fatalf("StartLink() error = %v, want persistence error", err)
 	}
 }
@@ -69,7 +72,7 @@ func TestOAuthFlowRejectsUnsafeOrUnboundAuthorizationRedirect(t *testing.T) {
 					return &fakeIndigoRunner{store: flowStore, redirect: redirect}
 				},
 			}
-			if _, err := flow.StartLink(t.Context(), "person-1", "user.example.com"); err == nil {
+			if _, _, err := flow.StartLink(t.Context(), "person-1", "user.example.com"); err == nil {
 				t.Fatal("unsafe authorization redirect unexpectedly accepted")
 			}
 		})

@@ -237,6 +237,18 @@ func TestDiscoveryHandoffMissingMappingReturnsNone(t *testing.T) {
 	}
 }
 
+func linkPublicAccount(t *testing.T, fx lifecycleFixture, who, did, status string) {
+	t.Helper()
+	tag, err := fx.app.db.Exec(t.Context(), `
+		insert into did_links (person_id, did, status, verified_at, revoked_at)
+		select id, $2, $3, now(), case when $3 = 'revoked' then now() end from people where email = $1
+		on conflict (did) do update set person_id = excluded.person_id, status = excluded.status, revoked_at = excluded.revoked_at`,
+		fx.email(who), did, status)
+	if err != nil || tag.RowsAffected() != 1 {
+		t.Fatalf("link %s: %v %v", who, tag, err)
+	}
+}
+
 func TestDiscoveryHandoffStaleMappingReturnsNone(t *testing.T) {
 	fx, fetcher := newPublicLinkFixture(t)
 	p := newDiscoveryProjectionProcessor(t, fx)
@@ -256,6 +268,7 @@ func TestDiscoveryHandoffStaleMappingReturnsNone(t *testing.T) {
 		t.Fatal(err)
 	}
 
+	linkPublicAccount(t, fx, "owner", did, "active")
 	fetcher.setRecord(occURI, did, "stale.example.test", "bafyreicidstale")
 	attach := postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/public-links", map[string]any{"publicUri": occURI}, http.StatusOK)
 	linkID := mustString(t, attach.JSON, "id")
@@ -267,8 +280,8 @@ func TestDiscoveryHandoffStaleMappingReturnsNone(t *testing.T) {
 	detail := getJSON(t, fx.app, nil, "/api/public/discovery/occurrences/"+occURI[len("at://"):], http.StatusOK)
 	obj := mustObject(t, detail.JSON)
 	handoff := mustObject(t, obj["handoff"])
-	if handoff["kind"] != "none" {
-		t.Fatalf("handoff.kind = %v, want none for a stale mapping", handoff["kind"])
+	if handoff["kind"] != "none" || handoff["reason"] != "mapping_unavailable" {
+		t.Fatalf("handoff = %v, want none for a stale mapping", handoff)
 	}
 }
 
@@ -312,6 +325,25 @@ func TestDiscoveryHandoffResolvesLocalReservationAndNeverCrossesEvents(t *testin
 
 	fetcher.setRecord(occURIB, did, "series.example.test", "bafyreicidB")
 	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventB+"/public-links", map[string]any{"publicUri": occURIB}, http.StatusOK)
+
+	// Until somebody who runs this workspace has linked the account that published the
+	// occurrences, they may belong to somebody else.
+	handoffOf := func(uri string) map[string]any {
+		t.Helper()
+		return mustObject(t, mustObject(t, getJSON(t, fx.app, nil, "/api/public/discovery/occurrences/"+uri[len("at://"):], http.StatusOK).JSON)["handoff"])
+	}
+	if handoff := handoffOf(occURIA); handoff["reason"] != "no_mapping" {
+		t.Fatalf("an unlinked account hands over: %v", handoff)
+	}
+	linkPublicAccount(t, fx, "member", did, "active")
+	if handoff := handoffOf(occURIA); handoff["reason"] != "no_mapping" {
+		t.Fatalf("a crew member's account hands over: %v", handoff)
+	}
+	linkPublicAccount(t, fx, "owner", did, "revoked")
+	if handoff := handoffOf(occURIA); handoff["reason"] != "no_mapping" {
+		t.Fatalf("an unlinked account hands over: %v", handoff)
+	}
+	linkPublicAccount(t, fx, "owner", did, "active")
 
 	detailA := getJSON(t, fx.app, nil, "/api/public/discovery/occurrences/"+occURIA[len("at://"):], http.StatusOK)
 	detailB := getJSON(t, fx.app, nil, "/api/public/discovery/occurrences/"+occURIB[len("at://"):], http.StatusOK)

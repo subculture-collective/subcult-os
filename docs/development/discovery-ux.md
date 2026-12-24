@@ -72,9 +72,12 @@ nothing of that shape to leak by construction.
 For each occurrence URI, `resolveDiscoveryHandoff`
 (`backend/internal/app/public_discovery_occurrences.go`) looks up
 `event_public_links` for that exact `public_uri`, most recently observed
-first:
+first. A row counts only while an owner or organizer of its workspace, with current access, has
+linked the AT Protocol account that published the record. Anyone can attach somebody else's public
+record to an event of their own, and guests would then reserve there. The attached link itself
+stays, as a private note.
 
-- No row → `{"kind": "none", "reason": "no_mapping"}`.
+- No row that counts → `{"kind": "none", "reason": "no_mapping"}`.
 - A row whose `status` is not `fresh` or `changed` (`invalid`,
   `unavailable`, `deleted`) → `{"kind": "none", "reason": "mapping_<status>"}`.
 - Otherwise, load the mapped local event: if it is not `published` or has

@@ -23,7 +23,7 @@ import (
 
 const (
 	oauthProtectionKeyBytes = 32
-	oauthRequestLifetime    = 10 * time.Minute
+	OAuthRequestLifetime    = 10 * time.Minute
 )
 
 var (
@@ -133,7 +133,7 @@ func (s *OAuthStore) SaveAuthRequestInfo(ctx context.Context, info atprotocoloau
 		insert into atproto_oauth_requests (
 			state_hash, person_id, payload_ciphertext, expires_at
 		) values ($1, $2, $3, $4)
-	`, s.stateHash(info.State), personID, payload, s.now().Add(oauthRequestLifetime)); err != nil {
+	`, s.stateHash(info.State), personID, payload, s.now().Add(OAuthRequestLifetime)); err != nil {
 		return fmt.Errorf("save AT OAuth request: %w", err)
 	}
 	return nil
