@@ -106,7 +106,8 @@ export default function EventEditScreen() {
 			await storeSelectedEventID(saved.id);
 			if (pictureProblem) setError(`The event is saved, but its picture is not: ${pictureProblem}. Save again to try once more, or remove the picture.`);
 			else setNotice(editing ? 'Event updated.' : 'Draft event created.');
-			if (!editing) router.replace({ pathname: '/event-edit', params: { eventId: saved.id, workspaceId: saved.workspaceId } });
+			// Not a new route: that starts this screen again, without the picture and the messages.
+			if (!editing) router.setParams({ eventId: saved.id, workspaceId: saved.workspaceId });
 			return pictureProblem ? null : saved;
 		} catch (caught) {
 			setError(caught instanceof Error ? caught.message : 'Unable to save event');
