@@ -384,6 +384,7 @@ export interface EventDTO {
   workspaceId: string;
   title: string;
   startsAt: string;
+  timeZone: string | null;
   publicDescription: string;
   locationDisplay: string;
   imageUrl: string | null;
@@ -929,6 +930,7 @@ export interface PublicArchiveItemDTO {
 export interface PublicClosedShowDTO {
   title: string;
   startsAt: string;
+  timeZone: string | null;
   publicSlug: string;
   moneySummary: PublicMoneySummaryDTO;
 }
@@ -974,6 +976,7 @@ export interface PublicEventDTO {
   id: string;
   title: string;
   startsAt: string;
+  timeZone: string | null;
   movedFrom: string | null;
   publicDescription: string;
   locationDisplay: string;
@@ -993,6 +996,7 @@ export interface PublicEventSummaryDTO {
   id: string;
   title: string;
   startsAt: string;
+  timeZone: string | null;
   publicDescription: string;
   locationDisplay: string;
   imageUrl?: string;
@@ -1100,6 +1104,7 @@ export interface TicketReservationDTO {
 export interface TicketShowDTO {
   title: string;
   startsAt: string;
+  timeZone: string | null;
   movedFrom: string | null;
   locationDisplay: string;
 }
@@ -1119,6 +1124,7 @@ export interface WorkspaceArchiveSummaryDTO {
   eventId: string;
   title: string;
   startsAt: string;
+  timeZone: string | null;
   locationDisplay: string;
   noteCount: number;
   reportId: string;

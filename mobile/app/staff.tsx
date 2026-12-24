@@ -5,7 +5,7 @@ import { Building2, CalendarPlus, ClipboardCheck, ListChecks, Mic2, Pencil, QrCo
 import { useEffect, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatDate, formatTime } from '@/api/format';
+import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { listWorkspaceEvents } from '@/api/staff';
 import type { EventDTO, WorkspaceSummaryDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
@@ -135,7 +135,7 @@ export default function StaffScreen() {
 
   const activeEvent = events.find((event) => event.id === selectedEventID) ?? null;
   const selectionReady = staffSelectionReady(workspace, activeEvent);
-  const activeEventDate = activeEvent ? `${formatDate(activeEvent.startsAt)} • ${formatTime(activeEvent.startsAt)}` : eventError ?? 'Create an event to use door tools';
+  const activeEventDate = activeEvent ? `${formatShowDay(activeEvent.startsAt, activeEvent.timeZone)} • ${formatShowHour(activeEvent.startsAt, activeEvent.timeZone)}` : eventError ?? 'Create an event to use door tools';
   const initials = (user.displayName || user.email).slice(0, 2).toUpperCase();
   const remainingTickets = activeEvent ? Math.max(activeEvent.ticketAllocation - activeEvent.reservedCount, 0) : null;
 
@@ -197,7 +197,7 @@ export default function StaffScreen() {
                   void storeSelectedEventID(event.id);
                 }} style={[styles.eventChip, selected && styles.eventChipActive]}>
                   <Text style={[styles.eventChipTitle, selected && styles.eventChipTitleActive]}>{event.title}</Text>
-                  <Text style={[styles.eventChipMeta, selected && styles.eventChipMetaActive]}>{formatDate(event.startsAt)} · {event.status}</Text>
+                  <Text style={[styles.eventChipMeta, selected && styles.eventChipMetaActive]}>{formatShowDay(event.startsAt, event.timeZone)} · {event.status}</Text>
                 </Pressable>
               );
             })}

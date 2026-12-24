@@ -11,7 +11,7 @@ import {
 } from './eventEditModel';
 
 function event(startsAt: string): EventDTO {
-	return { id: 'event-a', workspaceId: 'workspace-a', title: 'Synthetic event', startsAt, endsAt: null,
+	return { id: 'event-a', workspaceId: 'workspace-a', title: 'Synthetic event', startsAt, endsAt: null, timeZone: null,
 		publicDescription: 'Description', locationDisplay: 'Room', imageUrl: null,
 		ticketAllocation: 2, pricingMode: 'free', ticketPriceCents: 0, ticketCurrency: 'usd', refundNote: '', refundPolicy: '',
 		reservedCount: 1, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,
@@ -22,6 +22,14 @@ describe('eventEditModel', () => {
 	it.each(['2026-06-18T10:15:45.123456Z', '2026-11-01T07:30:45.123456Z', '2026-11-01T01:30:45.123456-05:00'])('preserves the exact hydrated start %s during an unrelated edit', startsAt => {
 		const form = createEventEditFormFromEvent(event(startsAt));
 		expect(buildEventEditPayload({ ...form, publicDescription: 'Updated description' })?.startsAt).toBe(startsAt);
+	});
+
+	it('edits the start in the zone of the show, which the phone does not change', () => {
+		const form = createEventEditFormFromEvent({ ...event('2026-06-14T00:00:00Z'), timeZone: 'America/New_York' });
+		expect(form.startsAt).toBe('2026-06-13 20:00');
+		expect(buildEventEditPayload({ ...form, startsAt: '2026-12-13 20:00' })).toMatchObject({ startsAt: '2026-12-14T01:00:00.000Z', timeZone: 'America/New_York' });
+		expect(buildEventEditPayload(createEventEditFormFromEvent(event('2026-06-14T00:00:00Z')))).not.toHaveProperty('timeZone');
+		expect(buildEventEditPayload(createEmptyEventEditForm())?.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
 	});
 
 	it('parses a deliberately changed start instead of retaining the hydrated source', () => {

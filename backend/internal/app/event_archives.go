@@ -312,7 +312,7 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 	if seededEventID.Valid {
 		var seeded eventRow
 		if err := tx.QueryRow(r.Context(), `
-			select id, workspace_id, title, starts_at, ends_at, public_description, location_display,
+			select id, workspace_id, title, starts_at, ends_at, time_zone, public_description, location_display,
 			       ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, refund_note,
 			       status, public_slug, created_by_person_id
 			from events
@@ -323,6 +323,7 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 			&seeded.Title,
 			&seeded.StartsAt,
 			&seeded.EndsAt,
+			&seeded.TimeZone,
 			&seeded.PublicDescription,
 			&seeded.LocationDisplay,
 			&seeded.TicketAllocation,
@@ -347,24 +348,26 @@ func (a *App) handleSeedDraftFromArchive(w http.ResponseWriter, r *http.Request)
 		return
 	}
 
-	seededStartsAt := event.StartsAt.AddDate(0, 0, 7)
+	// A week later at the same time of day, also when the clocks change in between.
+	seededStartsAt := event.StartsAt.In(showLocation(event.TimeZone, time.UTC)).AddDate(0, 0, 7)
 	var seeded eventRow
 	if err := tx.QueryRow(r.Context(), `
 		insert into events (
 			workspace_id, title, starts_at, public_description, location_display,
 			ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency,
-			status, created_by_person_id, refund_note
+			status, created_by_person_id, refund_note, time_zone
 		)
-		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11)
-		returning id, workspace_id, title, starts_at, ends_at, public_description, location_display,
+		values ($1, $2, $3, $4, $5, $6, $7, $8, $9, 'draft', $10, $11, $12)
+		returning id, workspace_id, title, starts_at, ends_at, time_zone, public_description, location_display,
 		          ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, refund_note,
 		          status, public_slug, created_by_person_id
-	`, event.WorkspaceID, event.Title, seededStartsAt, event.PublicDescription, event.LocationDisplay, event.TicketAllocation, event.PricingMode, event.TicketPriceCents, event.TicketCurrency, actorID, event.RefundNote).Scan(
+	`, event.WorkspaceID, event.Title, seededStartsAt, event.PublicDescription, event.LocationDisplay, event.TicketAllocation, event.PricingMode, event.TicketPriceCents, event.TicketCurrency, actorID, event.RefundNote, event.TimeZone).Scan(
 		&seeded.ID,
 		&seeded.WorkspaceID,
 		&seeded.Title,
 		&seeded.StartsAt,
 		&seeded.EndsAt,
+		&seeded.TimeZone,
 		&seeded.PublicDescription,
 		&seeded.LocationDisplay,
 		&seeded.TicketAllocation,

@@ -22,15 +22,11 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
+import { formatShowTime } from '../modules/showTime/showTime';
 import { ClosedShowView } from './ClosedShowView';
 import { LostTicketForm } from './LostTicketForm';
 
 const publicInputClass = 'field py-3';
-
-function formatDateTime(value: string) {
-  const date = new Date(value);
-  return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
 
 function chunkCode(value: string) {
   return value.match(/.{1,4}/g) ?? [value];
@@ -358,9 +354,9 @@ function PublicEventPage({ slug }: { slug: string }) {
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Date & time</p>
-                  <p className="mt-2 text-sm font-bold text-fg-primary">{postponedShow ? 'No new date yet' : event ? formatDateTime(event.startsAt) : loading ? 'Loading event…' : 'Date unavailable'}</p>
-                  {event && postponedShow ? <p className="mt-1 text-sm text-status-warning">It was planned for {formatDateTime(event.startsAt)}.</p> : null}
-                  {event?.movedFrom && !showIsOff ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatDateTime(event.movedFrom)}.</p> : null}
+                  <p className="mt-2 text-sm font-bold text-fg-primary">{postponedShow ? 'No new date yet' : event ? formatShowTime(event.startsAt, event.timeZone) : loading ? 'Loading event…' : 'Date unavailable'}</p>
+                  {event && postponedShow ? <p className="mt-1 text-sm text-status-warning">It was planned for {formatShowTime(event.startsAt, event.timeZone)}.</p> : null}
+                  {event?.movedFrom && !showIsOff ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatShowTime(event.movedFrom, event.timeZone)}.</p> : null}
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Location</p>

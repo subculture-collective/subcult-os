@@ -11,7 +11,6 @@ import {
 	discoverySearchLabel,
 	discoverySearchPlaceholder,
 	discoveryViewEventLabel,
-	formatDiscoveryDateTime,
 	getRequestedDiscoveryQuery,
 } from './discoveryModel';
 
@@ -32,7 +31,6 @@ describe('discovery model helpers', () => {
 	});
 
 	it('formats discovery result labels without drifting copy', () => {
-		expect(formatDiscoveryDateTime('2026-06-14T23:00:00.000Z')).toContain('2026');
 		expect(discoveryPricingLabel({ pricingMode: 'free', ticketPriceCents: 0, ticketCurrency: 'usd' } as never)).toBe('Free');
 		expect(discoveryPricingLabel({ pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd' } as never)).toBe(
 			new Intl.NumberFormat([], { style: 'currency', currency: 'USD' }).format(18),

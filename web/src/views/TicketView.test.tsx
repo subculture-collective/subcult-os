@@ -10,7 +10,7 @@ import { TicketView } from './TicketView';
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
   status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, eventPostponed: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
-  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', movedFrom: null, locationDisplay: 'Echo Hall' },
+  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: 'Pacific/Auckland', movedFrom: null, locationDisplay: 'Echo Hall' },
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -26,8 +26,7 @@ async function open(replies: Record<string, unknown> = {}) {
 describe('ticket', () => {
   it('says which show it is for, when and where', async () => {
     await open();
-    const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date('2026-06-13T23:00:00Z'));
-    for (const said of [when, 'Echo Hall']) expect(pageText()).toContain(said);
+    for (const said of ['Sunday, June 14, 2026 at 11:00 AM GMT+12', 'Echo Hall']) expect(pageText()).toContain(said);
   });
 
   it.each<[TicketDTO['paymentStatus'], number, string, string]>([
@@ -58,9 +57,7 @@ describe('ticket', () => {
   it('tells a guest with a valid ticket that the date changed', async () => {
     const moved: TicketDTO = { ...ticket, show: { ...ticket.show!, movedFrom: '2026-05-30T23:00:00Z' } };
     const { server } = await open({ 'GET /api/tickets/ABCD1234': moved });
-    const when = (value: string) => new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value));
-    const said = `This show was planned for ${when('2026-05-30T23:00:00Z')}. It is now on ${when('2026-06-13T23:00:00Z')}, and your ticket is still valid.`;
-    expect(pageText()).toContain(said);
+    expect(pageText()).toContain('This show was planned for Sunday, May 31, 2026 at 11:00 AM GMT+12. It is now on Sunday, June 14, 2026 at 11:00 AM GMT+12, and your ticket is still valid.');
     expect(pageText()).not.toContain('refund');
 
     const reload = async (loaded: TicketDTO) => {
@@ -81,8 +78,7 @@ describe('ticket', () => {
     ['refunded', false, false],
   ])('tells a guest with a %s ticket that the show is postponed', async (paymentStatus, valid, refund) => {
     await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents: paymentStatus === 'free' ? 0 : 1800, eventPostponed: true, show: { ...ticket.show!, movedFrom: '2026-05-30T23:00:00Z' } } });
-    const when = new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date('2026-06-13T23:00:00Z'));
-    expect(pageText()).toContain(`Postponed. It was planned for ${when}`);
+    expect(pageText()).toContain('Postponed. It was planned for Sunday, June 14, 2026 at 11:00 AM GMT+12');
     for (const said of ['Your ticket stays valid', 'Show postponed', 'it gets you in on the new date']) expect(pageText().includes(said)).toBe(valid);
     expect(pageText().includes('If you do not want to wait, ask the organizer for a full refund.')).toBe(refund);
     for (const claim of ['Bring to door', 'The date changed.', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);

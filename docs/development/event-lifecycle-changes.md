@@ -26,6 +26,29 @@ The relevant implementations are `backend/internal/app/cultural_occurrences.go`,
 `event_lifecycle.go`, `tickets.go`, `reminders.go`, `notifications.go`,
 `commitments.go` and the archive handlers in `event_archives.go`.
 
+## The show's time zone
+
+`events.time_zone` holds the IANA zone of the place where the show happens, such as
+`America/Chicago` (#256). `events.starts_at` and `ends_at` stay instants. A new event starts
+with the zone of the organizer's browser or phone. Only the website can change it.
+
+- The website and the app show a show's times in its zone and name the zone, for example
+  "Jun 13, 2026, 8:00 PM EDT". That covers the public page, Discover, tickets, the money
+  summary, the workspace's list of events and the event page. Emails about a show use its
+  zone too, and so do shift reminders and reminders of commitments that belong to an event.
+- The start and end on the event page are typed in the show's zone. A time that the clocks
+  skip is refused. One that they pass twice is the first of the two.
+- Events from before migration 52 have no zone. The website and the app show them in the
+  reader's zone, and reminders use UTC. Someone who can edit the event can choose its first
+  zone until it is closed. That does not move the show, and guests need no email.
+- Once a published event has a zone, only an owner changes it, by
+  [moving the show](#moving-the-show). A draft can change it freely.
+- Choosing an [availability poll](availability-polls.md) option gives an event without a zone
+  the zone of that option. Reusing an event copies its zone, and the copy starts a week later
+  at the same time on the clock.
+
+Shift times and the run of show do not use the zone yet (#256).
+
 ## Cancelling the show
 
 An owner can cancel a published or postponed show on its event page, or with
@@ -67,8 +90,9 @@ owner has seen the messages and the number of people, and confirmed.
 - The page counts what was sent and what still waits. It lists addresses whose email was
   refused, bounced or never went out, so the owner can tell those people another way.
 - With `MAIL_DELIVERY_ENABLED` off the emails are held and never sent later. The page says so.
-- The address takes a `timeZone`, such as `America/Chicago`. The page gives the time zone of
-  the owner's browser, and the messages name it. An event has no time zone of its own.
+- The messages name [the show's time zone](#the-shows-time-zone). The address also takes a
+  `timeZone`, for which the page gives the zone of the owner's browser. It is used only for
+  an event without one.
 
 The emails stay out of the event's list of notifications, because that list would show
 guests' addresses to people who may not see guests. The audit log records
@@ -78,8 +102,9 @@ guests' addresses to people who may not see guests. The audit log records
 
 An owner can move a published show to another time on its event page, or with
 `POST /api/events/{eventID}/move` (#239). The request holds the new `startsAt`, the new
-`endsAt` (without one the show has no end time) and `moveShifts`. Repeating the request
-changes nothing.
+`endsAt` (without one the show has no end time), `moveShifts` and, to move the show to
+another zone, `timeZone`. Repeating the request changes nothing. A change of only the zone
+is a move too, but people get no email about it, because the start stays the same.
 
 The new start must be in the future. A draft is edited instead, and a cancelled or closed
 show cannot move. A show cannot move once a guest is checked in, because that ticket would
@@ -422,6 +447,7 @@ or assume a timeout means failure.
 | Clock moves backward | `TestOccurrenceLifecycleRevisionAdvancesAfterClockRollback` | Edit cursor advances strictly; old preview rejected |
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
+| The show's time zone | `TestEveryoneIsToldWhereAShowHappens`; `TestOnlyAnOwnerChangesTheZoneOfAPublishedShow` | Pages, emails and reminders get the zone; the first zone does not move the show; later only a move changes it |
 | Postponing the show | `TestPostponingAShowKeepsItsTicketsForTheNewDate`; `TestOnlyAPublishedShowCanBePostponed`; `TestPostponingAShowEndsOpenCheckouts` | Sales, admission and open checkouts end; tickets and payments stay; the show returns to its date or gets a new one |
 | Emails about a postponement and the date after it | `TestOwnerEmailsPeopleAboutAPostponementAndTheDateAfterIt` | Each person gets one email per postponement and one about the new date, also when that is the old date |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |

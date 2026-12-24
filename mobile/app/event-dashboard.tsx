@@ -5,7 +5,7 @@ import { ChevronLeft, ClipboardCheck, ExternalLink, Pencil, ShieldCheck, Ticket,
 import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { formatDate, formatTime } from '@/api/format';
+import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { getEvent } from '@/api/staff';
 import type { EventDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
@@ -66,7 +66,7 @@ export default function EventDashboardScreen() {
         <View style={styles.heroCard}>
           <Text style={styles.heroLabel}>Active Event</Text>
           <Text style={styles.eventTitle}>{event?.title ?? 'No event loaded'}</Text>
-          <Text style={styles.eventMeta}>{event ? `${formatDate(event.startsAt)} • ${formatTime(event.startsAt)} · ${event.locationDisplay}` : 'Open from Staff mode'}</Text>
+          <Text style={styles.eventMeta}>{event ? `${formatShowDay(event.startsAt, event.timeZone)} • ${formatShowHour(event.startsAt, event.timeZone)} · ${event.locationDisplay}` : 'Open from Staff mode'}</Text>
           {event?.status === 'end_of_night' ? <Text style={styles.closeoutCue}>{mobileCloseoutStatusLabel(event.status)} · {mobileCloseoutHandoffCopy(event.status)}</Text> : null}
           {event ? (
             <View style={styles.actionRow}>

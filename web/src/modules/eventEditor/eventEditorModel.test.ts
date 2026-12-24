@@ -8,10 +8,10 @@ import {
 	buildStaffingCounts,
 	buildStaffingGroups,
 	buildCommitmentCounts,
+	chooseTimeZone,
 	emptyForm,
 	formFromEvent,
 	formsMatch,
-	fromInputValue,
 	formatDateTime,
 	pricingSummary,
 	reportEndOfNightCopy,
@@ -21,8 +21,8 @@ import {
 	settlementStatusLabel,
 	sortCommitments,
 	sortTemplates,
-	toInputValue,
 } from './eventEditorModel';
+import { fromInputValue, toInputValue, viewerTimeZone } from '../showTime/showTime';
 
 function event(overrides: Partial<EventDTO> = {}): EventDTO {
 	return {
@@ -31,6 +31,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		title: 'Night Market',
 		endsAt: null,
 		startsAt: '2026-06-18T10:15:00.000Z',
+		timeZone: null,
 		publicDescription: 'A late set.',
 		locationDisplay: 'The Hall',
 		imageUrl: null,
@@ -117,20 +118,50 @@ describe('event editor model helpers', () => {
 
 	it('parses a deliberately changed start instead of retaining the hydrated source', () => {
 		const form = formFromEvent(event({ startsAt: '2026-11-01T07:30:45.123456Z' }));
-		const changed = toInputValue('2026-11-02T12:34:00Z');
-		expect(buildPayload({ ...form, startsAt: changed }).startsAt).toBe(fromInputValue(changed));
+		const changed = toInputValue('2026-11-02T12:34:00Z', null);
+		expect(buildPayload({ ...form, startsAt: changed }).startsAt).toBe(fromInputValue(changed, null));
 		expect(buildPayload({ ...form, startsAt: changed }).startsAt).not.toBe(form.startsAtSource);
 	});
 	it('does not retain an invalid source when the current input is valid', () => {
-		const form = { ...emptyForm(), startsAt: toInputValue('2026-11-02T12:34:00Z'), startsAtSource: 'invalid' };
-		expect(buildPayload(form).startsAt).toBe(fromInputValue(form.startsAt));
+		const form = { ...emptyForm(), startsAt: toInputValue('2026-11-02T12:34:00Z', null), startsAtSource: 'invalid' };
+		expect(buildPayload(form).startsAt).toBe(fromInputValue(form.startsAt, null));
+	});
+
+	it('reads and writes the start and end where the show happens', () => {
+		const saved = event({ timeZone: 'Pacific/Auckland', startsAt: '2026-06-13T23:00:00Z', endsAt: '2026-06-14T03:00:00Z' });
+		const form = formFromEvent(saved);
+		expect(form).toMatchObject({ startsAt: '2026-06-14T11:00', endsAt: '2026-06-14T15:00' });
+		expect(buildPayload(form)).toMatchObject({ startsAt: saved.startsAt, endsAt: saved.endsAt, timeZone: 'Pacific/Auckland' });
+		expect(buildPayload({ ...form, startsAt: '2026-06-14T12:00' })).toMatchObject({ startsAt: '2026-06-14T00:00:00.000Z', endsAt: saved.endsAt });
+		expect(() => buildPayload({ ...form, startsAt: '2026-09-27T02:30' })).toThrow('This local time does not exist');
+	});
+
+	it('moves the show with a zone only when the event already had one', () => {
+		const first = event({ startsAt: '2026-06-13T23:00:00Z', endsAt: '2026-06-14T03:00:00Z' });
+		const chosen = chooseTimeZone(formFromEvent(first), 'Pacific/Auckland', first.timeZone);
+		expect(chosen).toMatchObject({ startsAt: '2026-06-14T11:00', endsAt: '2026-06-14T15:00' });
+		expect(buildPayload(chosen)).toMatchObject({ startsAt: first.startsAt, endsAt: first.endsAt, timeZone: 'Pacific/Auckland' });
+		expect(formsMatch(chosen, formFromEvent(first))).toBe(false);
+		expect(buildPayload(chooseTimeZone(chosen, '', first.timeZone))).not.toHaveProperty('timeZone');
+
+		const other = chooseTimeZone(chosen, 'Asia/Tokyo', 'Pacific/Auckland');
+		expect(other).toMatchObject({ startsAt: '2026-06-14T11:00', endsAt: '2026-06-14T15:00' });
+		expect(buildPayload(other)).toMatchObject({ startsAt: '2026-06-14T02:00:00.000Z', endsAt: '2026-06-14T06:00:00.000Z' });
+
+		const typed = chooseTimeZone({ ...formFromEvent(first), startsAt: '2026-06-20T20:00' }, 'Asia/Tokyo', null);
+		expect(buildPayload(typed)).toMatchObject({ startsAt: '2026-06-20T11:00:00.000Z', endsAt: first.endsAt });
+	});
+
+	it('starts a new event where the organizer is', () => {
+		const here = viewerTimeZone();
+		expect(buildPayload({ ...emptyForm(), startsAt: '2026-06-20T20:00' })).toMatchObject({ timeZone: here, startsAt: fromInputValue('2026-06-20T20:00', here) });
 	});
 
 	it('builds form state and save payloads without drifting copy', () => {
 		const source = event({ pricingMode: 'fixed', ticketPriceCents: 4250 });
 		const form = formFromEvent(source);
 
-		expect(fromInputValue(form.startsAt)).toBe(source.startsAt);
+		expect(fromInputValue(form.startsAt, null)).toBe(source.startsAt);
 		expect(formsMatch(form, { ...form })).toBe(true);
 		expect(formsMatch(form, { ...form, title: 'Changed' })).toBe(false);
 		expect(buildPayload({ ...form, title: '  Updated title  ', publicDescription: '  Updated copy  ', locationDisplay: '  Upstairs ', ticketAllocation: ' 12 ', pricingMode: 'fixed', ticketPriceDollars: '12.34' })).toEqual({
@@ -149,7 +180,7 @@ describe('event editor model helpers', () => {
 		expect(buildPayload({ ...form, refundNote: ' Write to us. ' }).refundNote).toBe('Write to us.');
 		expect(buildPayload({ ...form, pricingMode: 'free', refundNote: 'Write to us.' })).not.toHaveProperty('refundNote');
 		expect(emptyForm().pricingMode).toBe('free');
-		expect(toInputValue(source.startsAt)).toBe(form.startsAt);
+		expect(toInputValue(source.startsAt, null)).toBe(form.startsAt);
 		expect(pricingSummary(source)).toContain('USD');
 		expect(reportEndOfNightCopy()).toBe('This is the end-of-night snapshot for the event.');
 	});

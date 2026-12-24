@@ -14,6 +14,7 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
+import { formatShowTimeInFull } from '../modules/showTime/showTime';
 import {
   cancelledShowPaymentCopy,
   formatTicketCode,
@@ -41,10 +42,6 @@ function formatHumanTime(value: string | null) {
   }
 
   return new Intl.DateTimeFormat(undefined, { dateStyle: 'medium', timeStyle: 'short' }).format(timestamp);
-}
-
-function formatShowTime(value: string) {
-  return new Intl.DateTimeFormat(undefined, { dateStyle: 'full', timeStyle: 'short' }).format(new Date(value));
 }
 
 function ticketStatusTone(ticket: TicketDTO) {
@@ -200,7 +197,7 @@ export function TicketView({ code }: { code: string }) {
               ) : null}
               {ticket.show?.movedFrom && !ticket.eventCancelled && !ticket.eventPostponed && ticketPaymentAllowsAdmission(ticket.paymentStatus) ? (
                 <p role="status" className="border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm font-bold leading-6 text-status-warning">
-                  The date changed. This show was planned for {formatShowTime(ticket.show.movedFrom)}. It is now on {formatShowTime(ticket.show.startsAt)}, and your ticket is still valid.
+                  The date changed. This show was planned for {formatShowTimeInFull(ticket.show.movedFrom, ticket.show.timeZone)}. It is now on {formatShowTimeInFull(ticket.show.startsAt, ticket.show.timeZone)}, and your ticket is still valid.
                   {ticket.paymentStatus === 'paid' ? ' If you cannot come, ask the organizer for a full refund before the show starts.' : ''}
                 </p>
               ) : null}
@@ -213,7 +210,7 @@ export function TicketView({ code }: { code: string }) {
                   <div className="mb-4 mt-2 space-y-1 text-sm [overflow-wrap:anywhere]">
                     {ticket.show ? (
                       <>
-                        <p className="font-bold">{ticket.eventPostponed ? `Postponed. It was planned for ${formatShowTime(ticket.show.startsAt)}` : formatShowTime(ticket.show.startsAt)}</p>
+                        <p className="font-bold">{ticket.eventPostponed ? `Postponed. It was planned for ${formatShowTimeInFull(ticket.show.startsAt, ticket.show.timeZone)}` : formatShowTimeInFull(ticket.show.startsAt, ticket.show.timeZone)}</p>
                         <p>{ticket.show.locationDisplay}</p>
                       </>
                     ) : null}

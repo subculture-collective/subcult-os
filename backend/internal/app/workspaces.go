@@ -59,6 +59,7 @@ type workspaceArchiveSummaryDTO struct {
 	EventID         string  `json:"eventId"`
 	Title           string  `json:"title"`
 	StartsAt        string  `json:"startsAt"`
+	TimeZone        *string `json:"timeZone"`
 	LocationDisplay string  `json:"locationDisplay"`
 	NoteCount       int     `json:"noteCount"`
 	ReportID        string  `json:"reportId"`
@@ -292,7 +293,7 @@ func (a *App) hydrateWorkspace(ctx context.Context, workspace currentWorkspaceDT
 
 func (a *App) listWorkspaceArchives(ctx context.Context, workspaceID string, query string) ([]workspaceArchiveSummaryDTO, error) {
 	baseQuery := `
-		select ea.id, ea.event_id, e.title, e.starts_at, e.location_display, ea.note_count,
+		select ea.id, ea.event_id, e.title, e.starts_at, e.time_zone, e.location_display, ea.note_count,
 		       ea.report_id, ea.settlement_id, ea.seeded_event_id, ea.created_at, ea.updated_at
 		from event_archives ea
 		join events e on e.id = ea.event_id
@@ -301,7 +302,7 @@ func (a *App) listWorkspaceArchives(ctx context.Context, workspaceID string, que
 		limit 100
 	`
 	searchQuery := `
-		select ea.id, ea.event_id, e.title, e.starts_at, e.location_display, ea.note_count,
+		select ea.id, ea.event_id, e.title, e.starts_at, e.time_zone, e.location_display, ea.note_count,
 		       ea.report_id, ea.settlement_id, ea.seeded_event_id, ea.created_at, ea.updated_at
 		from event_archives ea
 		join events e on e.id = ea.event_id
@@ -342,7 +343,7 @@ func (a *App) listWorkspaceArchives(ctx context.Context, workspaceID string, que
 		var seededEventID sql.NullString
 		var createdAt time.Time
 		var updatedAt time.Time
-		if err := rows.Scan(&archive.ID, &archive.EventID, &archive.Title, &startsAt, &archive.LocationDisplay, &archive.NoteCount, &archive.ReportID, &archive.SettlementID, &seededEventID, &createdAt, &updatedAt); err != nil {
+		if err := rows.Scan(&archive.ID, &archive.EventID, &archive.Title, &startsAt, &archive.TimeZone, &archive.LocationDisplay, &archive.NoteCount, &archive.ReportID, &archive.SettlementID, &seededEventID, &createdAt, &updatedAt); err != nil {
 			return nil, err
 		}
 		archive.StartsAt = startsAt.UTC().Format(time.RFC3339Nano)

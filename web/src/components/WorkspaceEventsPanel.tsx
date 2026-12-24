@@ -1,9 +1,9 @@
 import { useState, type FormEvent } from 'react';
 import { postJSON } from '../api';
 import type { EventDTO, WorkspaceArchiveSummaryDTO, WorkspaceDTO } from '../domain';
-import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { formatShowTime } from '../modules/showTime/showTime';
 import { loadWorkspaceArchives } from '../modules/workspace/workspaceLoaders';
 import {
   archiveLearningLoopCopy,
@@ -102,7 +102,7 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
               <div className="flex flex-wrap items-start justify-between gap-3">
                 <div>
                   <h3 className="text-lg font-bold text-fg-primary">{event.title}</h3>
-                  <p className="mt-1 text-sm text-fg-secondary">{formatDateTime(event.startsAt)}</p>
+                  <p className="mt-1 text-sm text-fg-secondary">{formatShowTime(event.startsAt, event.timeZone)}</p>
                   <p className="mt-2 text-sm leading-6 text-fg-secondary line-clamp-3">{event.publicDescription}</p>
                 </div>
                 <span className={`border px-3 py-1 text-xs uppercase tracking-[0.2em] ${eventStatusTone(event.status)}`}>{eventStatusLabel(event.status)}</span>
@@ -212,7 +212,7 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <h3 className="text-lg font-bold text-fg-primary">{archive.title}</h3>
-                    <p className="mt-1 text-sm text-fg-secondary">Starts {formatDateTime(archive.startsAt)}</p>
+                    <p className="mt-1 text-sm text-fg-secondary">Starts {formatShowTime(archive.startsAt, archive.timeZone)}</p>
                     <p className="mt-1 text-sm text-fg-secondary">Location {archive.locationDisplay}</p>
                   </div>
                   <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-xs uppercase tracking-[0.2em] text-fg-secondary">

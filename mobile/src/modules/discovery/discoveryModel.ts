@@ -5,16 +5,6 @@ export const discoverySearchLabel = 'Search published events';
 export const discoverySearchPlaceholder = 'Title, description or place';
 export const discoveryViewEventLabel = 'View event';
 
-export function formatDiscoveryDate(value: string) {
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { month: 'short', day: 'numeric' }).format(date);
-}
-
-export function formatDiscoveryTime(value: string) {
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? '' : new Intl.DateTimeFormat([], { timeStyle: 'short' }).format(date);
-}
-
 export function discoveryPricingLabel(event: Pick<PublicEventSummaryDTO, 'pricingMode' | 'ticketPriceCents' | 'ticketCurrency'>) {
 	if (event.pricingMode === 'free') {
 		return 'Free';

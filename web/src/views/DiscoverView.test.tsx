@@ -7,7 +7,7 @@ import { fakeApi, heldReply, pageText, refuse, renderAt } from '../test/dom';
 import { DiscoverView, DiscoveryOccurrencesSection } from './DiscoverView';
 
 const market: PublicEventSummaryDTO = {
-  id: 'event-1', title: 'Night Market', startsAt: '2026-06-14T23:00:00Z', publicDescription: 'Late set with food and music.', locationDisplay: 'The Hall',
+  id: 'event-1', title: 'Night Market', startsAt: '2026-06-14T23:00:00Z', timeZone: 'Pacific/Auckland', publicDescription: 'Late set with food and music.', locationDisplay: 'The Hall',
   workspaceName: 'Signal Collective', pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', remainingTickets: 12, isFull: false,
   applicationsOpen: true, status: 'published', publicSlug: 'night-market', publicUrl: '/e/night-market',
 };
@@ -33,7 +33,7 @@ describe('published events', () => {
     open({ 'GET /api/public/events': [market, jam] });
     expect(pageText()).toContain('Loading published events…');
     await screen.findByRole('heading', { name: 'Night Market' });
-    for (const shown of ['Hosted by', 'Signal Collective', '$18.00', '12 tickets left', 'Applications open', 'Community Jam', 'Free', 'Sold out', 'The Hall', '2026']) expect(pageText()).toContain(shown);
+    for (const shown of ['Hosted by', 'Signal Collective', '$18.00', '12 tickets left', 'Applications open', 'Community Jam', 'Free', 'Sold out', 'The Hall', 'Jun 15, 2026, 11:00 AM GMT+12']) expect(pageText()).toContain(shown);
     expect(screen.getAllByRole('link', { name: 'View event' }).map((link) => link.getAttribute('href'))).toEqual(['/e/night-market', '/e/community-jam']);
   });
 

@@ -4,7 +4,9 @@ Owners and organizers can attach a private availability poll to a draft event.
 The event editor has an Availability polls link and a results grid. Each poll
 has a prompt, two to twelve options, an optional closing time, and an option to
 show respondent names. Names are hidden from other respondents by default.
-An option stores an explicit start instant, optional end and IANA timezone.
+An option stores an explicit start instant, optional end and IANA timezone. Choosing an
+option gives an event without [a time zone](event-lifecycle-changes.md#the-shows-time-zone)
+the one of that option.
 
 The organizer enters dates in the browser’s local timezone. The participant
 page displays each option in both the viewer’s local time and the stored

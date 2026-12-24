@@ -9,7 +9,7 @@ import { Alert, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'rea
 import QRCode from 'react-native-qrcode-svg';
 import { captureRef } from 'react-native-view-shot';
 
-import { formatDateTime } from '@/api/format';
+import { formatShowTime } from '@/modules/showTime/showTime';
 import { getTicket } from '@/api/tickets';
 import type { TicketDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
@@ -196,8 +196,8 @@ export default function TicketScreen() {
           <View style={styles.metaList}>
             {ticket?.show ? (
               <>
-                <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.eventPostponed ? `Postponed. It was planned for ${formatDateTime(ticket.show.startsAt)}.` : formatDateTime(ticket.show.startsAt)}</Text></View>
-                {ticket.show.movedFrom && !ticket.eventPostponed ? <Text style={styles.metaText}>The date changed. It was planned for {formatDateTime(ticket.show.movedFrom)}.</Text> : null}
+                <View style={styles.metaRow}><Calendar size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.eventPostponed ? `Postponed. It was planned for ${formatShowTime(ticket.show.startsAt, ticket.show.timeZone)}.` : formatShowTime(ticket.show.startsAt, ticket.show.timeZone)}</Text></View>
+                {ticket.show.movedFrom && !ticket.eventPostponed ? <Text style={styles.metaText}>The date changed. It was planned for {formatShowTime(ticket.show.movedFrom, ticket.show.timeZone)}.</Text> : null}
                 <View style={styles.metaRow}><MapPin size={18} color={tokens.color.text.muted} /><Text style={styles.metaText}>{ticket.show.locationDisplay}</Text></View>
               </>
             ) : null}

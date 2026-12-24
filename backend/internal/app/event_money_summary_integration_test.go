@@ -63,6 +63,7 @@ func (fx *moneySummaryFixture) public(t *testing.T) testResponse {
 func TestMoneySummaryJourney(t *testing.T) {
 	fx := newMoneySummaryFixture(t)
 	getJSON(t, fx.app, fx.ownerCookie, fx.path, http.StatusConflict)
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+fx.eventID, map[string]any{"timeZone": "America/Chicago"}, http.StatusOK)
 	fx.post(t, "/end-of-night", map[string]any{})
 	fx.post(t, "/settlement/adjustments", map[string]any{"amountCents": -1000, "label": "SENTINEL adjustment", "reason": "SENTINEL reason"})
 	paymentID := fx.pay(t, 48000, "")
@@ -93,7 +94,7 @@ func TestMoneySummaryJourney(t *testing.T) {
 	if fmt.Sprint(summary["currencies"]) != want || summary["outOfDate"] != false || summary["remainder"] != "next_show" {
 		t.Fatalf("public summary = %v", summary)
 	}
-	if show["title"] != "Basement Benefit" || show["publicSlug"] != fx.slug || len(show) != 4 || len(summary) != 4 {
+	if show["title"] != "Basement Benefit" || show["publicSlug"] != fx.slug || show["timeZone"] != "America/Chicago" || len(show) != 5 || len(summary) != 4 {
 		t.Fatalf("public show = %v", show)
 	}
 	// The ID address works too, and the event itself stays closed to the public.

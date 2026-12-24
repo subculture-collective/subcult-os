@@ -76,6 +76,7 @@ type commitmentReminderRow struct {
 	ID            string
 	WorkspaceID   string
 	EventID       sql.NullString
+	TimeZone      sql.NullString // Of the event.
 	Title         string
 	DueAt         time.Time
 	OwnerPersonID sql.NullString
@@ -88,6 +89,7 @@ type staffingReminderRow struct {
 	EventTitle            string
 	Title                 string
 	StartsAt              time.Time
+	TimeZone              sql.NullString // Of the event.
 	AssignedPersonID      sql.NullString
 	AssignedApplicationID sql.NullString
 	HasClaims             bool
@@ -196,13 +198,14 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 	windowEnd := now.UTC().Add(24 * time.Hour)
 
 	rows, err := tx.Query(ctx, `
-		select id, workspace_id, event_id, title, due_at, owner_person_id
-		from commitments
-		where workspace_id = $1
-		  and status = 'open'
-		  and due_at is not null
-		  and due_at <= $2
-		order by due_at asc, created_at asc, id asc
+		select c.id, c.workspace_id, c.event_id, e.time_zone, c.title, c.due_at, c.owner_person_id
+		from commitments c
+		left join events e on e.id = c.event_id
+		where c.workspace_id = $1
+		  and c.status = 'open'
+		  and c.due_at is not null
+		  and c.due_at <= $2
+		order by c.due_at asc, c.created_at asc, c.id asc
 	`, workspaceID, now.UTC())
 	if err != nil {
 		return reminderSweepResult{}, err
@@ -212,7 +215,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 	commitmentRows := make([]commitmentReminderRow, 0)
 	for rows.Next() {
 		var row commitmentReminderRow
-		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.EventID, &row.Title, &row.DueAt, &row.OwnerPersonID); err != nil {
+		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.EventID, &row.TimeZone, &row.Title, &row.DueAt, &row.OwnerPersonID); err != nil {
 			return reminderSweepResult{}, err
 		}
 		commitmentRows = append(commitmentRows, row)
@@ -233,7 +236,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 			continue
 		}
 
-		subject, preview, body := commitmentReminderCopy(row.Title, row.DueAt)
+		subject, preview, body := commitmentReminderCopy(row.Title, eventEmailTime(row.DueAt, showLocation(row.TimeZone, time.UTC)))
 		eventID := ""
 		if row.EventID.Valid {
 			eventID = row.EventID.String
@@ -271,7 +274,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 	// unstaffed. An item with any holder (the single assignee or a claimed
 	// place) reminds its holders, even while other places are still open.
 	staffingRows, err := tx.Query(ctx, `
-		select esi.id as staffing_id, e.workspace_id, e.id as event_id, e.title as event_title, esi.title as staffing_title, esi.starts_at,
+		select esi.id as staffing_id, e.workspace_id, e.id as event_id, e.title as event_title, esi.title as staffing_title, esi.starts_at, e.time_zone,
 		       esi.assigned_person_id, esi.assigned_application_id, false as has_claims
 		from event_staffing_items esi
 		join events e on e.id = esi.event_id
@@ -285,7 +288,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 		  and esi.starts_at >= $2
 		  and esi.starts_at <= $3
 		union all
-		select esi.id as staffing_id, e.workspace_id, e.id as event_id, e.title as event_title, esi.title as staffing_title, esi.starts_at,
+		select esi.id as staffing_id, e.workspace_id, e.id as event_id, e.title as event_title, esi.title as staffing_title, esi.starts_at, e.time_zone,
 		       esi.assigned_person_id, esi.assigned_application_id,
 		       exists (select 1 from event_staffing_claims c where c.staffing_item_id = esi.id and c.status = 'active') as has_claims
 		from event_staffing_items esi
@@ -312,7 +315,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 
 	for staffingRows.Next() {
 		var row staffingReminderRow
-		if err := staffingRows.Scan(&row.ID, &row.WorkspaceID, &row.EventID, &row.EventTitle, &row.Title, &row.StartsAt, &row.AssignedPersonID, &row.AssignedApplicationID, &row.HasClaims); err != nil {
+		if err := staffingRows.Scan(&row.ID, &row.WorkspaceID, &row.EventID, &row.EventTitle, &row.Title, &row.StartsAt, &row.TimeZone, &row.AssignedPersonID, &row.AssignedApplicationID, &row.HasClaims); err != nil {
 			return reminderSweepResult{}, err
 		}
 		staffingReminderRows = append(staffingReminderRows, row)
@@ -333,7 +336,7 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 			continue
 		}
 
-		subject, preview, body := staffingReminderCopy(row.EventTitle, row.Title, row.StartsAt)
+		subject, preview, body := staffingReminderCopy(row.EventTitle, row.Title, eventEmailTime(row.StartsAt, showLocation(row.TimeZone, time.UTC)))
 		for _, recipient := range recipients {
 			reminderType := "staffing.unassigned"
 			idempotencyPrefix := "staffing_unassigned"
@@ -635,19 +638,17 @@ func (a *App) staffingReminderRecipients(ctx context.Context, tx pgx.Tx, row sta
 	return recipients, nil
 }
 
-func commitmentReminderCopy(title string, dueAt time.Time) (string, string, string) {
-	due := dueAt.UTC().Format(time.RFC3339)
-	subject := fmt.Sprintf("Commitment due: %s at %s", title, due)
+func commitmentReminderCopy(title, due string) (string, string, string) {
+	subject := fmt.Sprintf("Commitment due: %s on %s", title, due)
 	preview := fmt.Sprintf("%s due %s", title, due)
-	body := fmt.Sprintf("Commitment %q is due at %s.", title, due)
+	body := fmt.Sprintf("Commitment %q is due on %s.", title, due)
 	return subject, preview, body
 }
 
-func staffingReminderCopy(eventTitle, staffingTitle string, startsAt time.Time) (string, string, string) {
-	start := startsAt.UTC().Format(time.RFC3339)
+func staffingReminderCopy(eventTitle, staffingTitle, start string) (string, string, string) {
 	subject := fmt.Sprintf("Staffing reminder: %s — %s", eventTitle, staffingTitle)
-	preview := fmt.Sprintf("%s for %s starts %s", staffingTitle, eventTitle, start)
-	body := fmt.Sprintf("Staffing item %q for %q starts at %s.", staffingTitle, eventTitle, start)
+	preview := fmt.Sprintf("%s for %s starts on %s", staffingTitle, eventTitle, start)
+	body := fmt.Sprintf("Staffing item %q for %q starts on %s.", staffingTitle, eventTitle, start)
 	return subject, preview, body
 }
 

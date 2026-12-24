@@ -4,6 +4,7 @@ import type { EventDTO, EventRoleApplicationDTO, EventRoleApplicationStatus, Eve
 export interface EventWritePayload {
   title: string;
   startsAt: string;
+  timeZone?: string;
   publicDescription: string;
   locationDisplay: string;
   imageUrl?: string;

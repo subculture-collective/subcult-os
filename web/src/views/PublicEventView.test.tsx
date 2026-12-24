@@ -8,12 +8,12 @@ import { role } from '../test/eventEditorApi';
 import { PublicEventView } from './PublicEventView';
 
 const paid: PublicEventDTO = {
-  id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', movedFrom: null, endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
+  id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: 'Pacific/Auckland', movedFrom: null, endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
   imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', refundPolicy: 'The refund rules.', status: 'published', publicSlug: 'night-market',
   publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
 };
 const closedShow: PublicClosedShowDTO = {
-  title: 'Night Market', startsAt: paid.startsAt, publicSlug: 'night-market',
+  title: 'Night Market', startsAt: paid.startsAt, timeZone: paid.timeZone, publicSlug: 'night-market',
   moneySummary: {
     currencies: [{
       currency: 'usd', in: [{ category: 'tickets', amountCents: 64000 }],
@@ -53,8 +53,13 @@ describe('public event', () => {
 
   it('says that the date is new and what it was', async () => {
     await open({ ...paid, movedFrom: '2026-05-30T23:00:00Z' });
-    const before = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(new Date('2026-05-30T23:00:00Z'));
-    expect(pageText()).toContain(`New date. It was planned for ${before}.`);
+    for (const said of ['Jun 14, 2026, 11:00 AM GMT+12', 'New date. It was planned for May 31, 2026, 11:00 AM GMT+12.']) expect(pageText()).toContain(said);
+  });
+
+  it('names the zone of the viewer for a show without one', async () => {
+    await open({ ...paid, timeZone: null });
+    const zone = new Intl.DateTimeFormat([], { timeZoneName: 'short' }).formatToParts(new Date(paid.startsAt)).find(({ type }) => type === 'timeZoneName')!.value;
+    expect(screen.getByText('Date & time').nextElementSibling?.textContent).toMatch(new RegExp(`^Jun 1[34], 2026, .+ ${zone.replace('+', '\\+')}$`));
   });
 
   it('says that a show is cancelled and offers nothing', async () => {
@@ -70,9 +75,8 @@ describe('public event', () => {
 
   it('says that a show is postponed and sells nothing until it has a date', async () => {
     const server = await open({ ...paid, status: 'postponed', movedFrom: '2026-05-30T23:00:00Z', remainingTickets: 0, isFull: true });
-    const planned = new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(paid.startsAt));
     expect(screen.getByRole('heading', { name: 'This show is postponed' })).toBeTruthy();
-    for (const shown of ['No new date yet', `It was planned for ${planned}.`, 'Tickets stay valid for the new date.', 'ask the organizer for a full refund', 'Not on sale']) expect(pageText()).toContain(shown);
+    for (const shown of ['No new date yet', 'It was planned for Jun 14, 2026, 11:00 AM GMT+12.', 'Tickets stay valid for the new date.', 'ask the organizer for a full refund', 'Not on sale']) expect(pageText()).toContain(shown);
     for (const shown of ['Buy ticket', 'Sold out', 'Secure checkout', 'Apply to participate', 'New date.', 'cancelled']) expect(pageText()).not.toContain(shown);
     expect(screen.getByText('Lost your ticket?')).toBeTruthy();
     expect(server.sent('GET /api/public/events/night-market/roles')).toHaveLength(0);

@@ -183,6 +183,7 @@ export default function EventEditScreen() {
 					<Text style={styles.sectionTitle}>Public basics</Text>
 					<Field label="Title" value={form.title} onChangeText={(value) => updateField('title', value)} placeholder="Warehouse Frequencies" />
 					<Field label="Starts at" value={form.startsAt} onChangeText={(value) => updateField('startsAt', value)} placeholder="2026-06-19 21:00" />
+					<Text style={styles.previewText}>{form.timeZone ? `The start is in the time zone ${form.timeZone.replaceAll('_', ' ')}. ${event ? 'You can change that on the website.' : 'You can change that on the website after you save.'}` : 'The start is in the time zone of this phone. Choose the zone where the show happens on the website.'}</Text>
 					<Field label="Location" value={form.locationDisplay} onChangeText={(value) => updateField('locationDisplay', value)} placeholder="Pilsen, Chicago" />
 					<View style={styles.imagePickerBlock}>
 						{form.imageUrl ? <Image source={{ uri: form.imageUrl }} style={styles.imagePreview} resizeMode="cover" /> : <View style={styles.imagePlaceholder}><Text style={styles.imagePlaceholderText}>No hero image</Text></View>}

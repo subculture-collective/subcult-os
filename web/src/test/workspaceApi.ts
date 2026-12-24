@@ -7,7 +7,7 @@ export const contact: ContactDTO = {
   notes: 'Prefers late load-in', tags: ['door', 'trusted'], createdAt: '2026-06-13T20:00:00Z', updatedAt: '2026-06-13T20:10:00Z',
 };
 export const archiveSummary: WorkspaceArchiveSummaryDTO = {
-  id: 'archive-1', eventId: 'event-1', title: 'Night Market', startsAt: closedEvent.startsAt, locationDisplay: 'The Hall', noteCount: 1,
+  id: 'archive-1', eventId: 'event-1', title: 'Night Market', startsAt: closedEvent.startsAt, timeZone: null, locationDisplay: 'The Hall', noteCount: 1,
   reportId: 'report-1', settlementId: 'settlement-1', createdAt: '2026-06-14T03:00:00Z', updatedAt: '2026-06-14T03:10:00Z',
 };
 
