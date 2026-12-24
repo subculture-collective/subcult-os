@@ -336,6 +336,14 @@ func TestDiscoveryHandoffResolvesLocalReservationAndNeverCrossesEvents(t *testin
 	if handoffA["eventSlug"] == handoffB["eventSlug"] {
 		t.Fatalf("two distinct occurrences sharing a title must never resolve to the same event slug")
 	}
+
+	if _, err := RunEventHide(ctx, fx.app.db, slugA, "Reported."); err != nil {
+		t.Fatal(err)
+	}
+	hidden := mustObject(t, getJSON(t, fx.app, nil, "/api/public/discovery/occurrences/"+occURIA[len("at://"):], http.StatusOK).JSON)
+	if handoff := mustObject(t, hidden["handoff"]); handoff["kind"] != "none" {
+		t.Fatalf("a hidden event still takes reservations: %v", handoff)
+	}
 }
 
 func TestDiscoveryRoutesNeverLeakPrivacySentinels(t *testing.T) {

@@ -18,7 +18,7 @@ import (
 
 const (
 	migrationLockID      int64 = 0x53554243554c54
-	minimumSchemaVersion       = 52
+	minimumSchemaVersion       = 53
 )
 
 var migrationFilename = regexp.MustCompile(`^(\d{6})_([a-z0-9_]+)\.sql$`)

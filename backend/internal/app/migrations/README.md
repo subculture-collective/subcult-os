@@ -228,3 +228,8 @@ Version 47 adds `events.refund_note`, the organizer's note on refunds, and
 existing rows. A version-46 binary refuses this schema, so a rollback needs a database
 restore. See
 [ticket-refunds.md](../../../../docs/development/ticket-refunds.md#what-guests-are-promised).
+
+Version 53 adds `events.hidden_reason`, which is set while the person who runs the site keeps
+an event's public page hidden (#262). No existing event changes. A version-52 binary refuses
+this schema, so a rollback needs a database restore, and that binary would show hidden pages
+again. See [reported-pages.md](../../../../docs/runbooks/reported-pages.md).

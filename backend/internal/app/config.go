@@ -3,6 +3,7 @@ package app
 import (
 	"errors"
 	"fmt"
+	"net/mail"
 	"net/url"
 	"os"
 	"strconv"
@@ -57,6 +58,7 @@ type Config struct {
 	ResendWebhookSecret    string
 	MailFrom               string
 	MailReplyTo            string
+	ReportEmail            string
 	LexiconContractDir     string
 	ATProjectionEnabled    bool
 	atProjectionEnabledRaw string
@@ -136,6 +138,7 @@ func LoadConfig() Config {
 		ResendWebhookSecret:           env("RESEND_WEBHOOK_SECRET", ""),
 		MailFrom:                      env("MAIL_FROM", ""),
 		MailReplyTo:                   env("MAIL_REPLY_TO", ""),
+		ReportEmail:                   env("REPORT_EMAIL", ""),
 		AppEnv:                        appEnv,
 		DatabaseURL:                   env("DATABASE_URL", ""),
 		SessionSecret:                 env("SESSION_SECRET", "dev-session-secret-change-me"),
@@ -239,6 +242,9 @@ func (c Config) Validate() error {
 		if c.MailReplyTo != "" && !mailprovider.ValidAddress(c.MailReplyTo) {
 			problems = append(problems, "MAIL_REPLY_TO must be a valid address")
 		}
+	}
+	if address, err := mail.ParseAddress(c.ReportEmail); c.ReportEmail != "" && (err != nil || address.Address != c.ReportEmail) {
+		problems = append(problems, "REPORT_EMAIL must be an address without a name")
 	}
 	if raw := strings.TrimSpace(c.atProtoOAuthEnabledRaw); raw != "" {
 		if _, err := strconv.ParseBool(raw); err != nil {

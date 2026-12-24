@@ -27,3 +27,13 @@ func TestLoadedConfigRequiresAKnownEnvironment(t *testing.T) {
 		}
 	}
 }
+
+func TestLoadedConfigTakesOnlyAPlainReportAddress(t *testing.T) {
+	t.Setenv("APP_ENV", "development")
+	for value, valid := range map[string]bool{"": true, "report@example.test": true, "Reports <report@example.test>": false, "example.test": false} {
+		t.Setenv("REPORT_EMAIL", value)
+		if err := LoadConfig().Validate(); (err == nil) != valid {
+			t.Errorf("REPORT_EMAIL=%q: err = %v", value, err)
+		}
+	}
+}

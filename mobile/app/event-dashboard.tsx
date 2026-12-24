@@ -68,6 +68,7 @@ export default function EventDashboardScreen() {
           <Text style={styles.eventTitle}>{event?.title ?? 'No event loaded'}</Text>
           <Text style={styles.eventMeta}>{event ? `${formatShowDay(event.startsAt, event.timeZone)} • ${formatShowHour(event.startsAt, event.timeZone)} · ${event.locationDisplay}` : 'Open from Staff mode'}</Text>
           {event?.status === 'end_of_night' ? <Text style={styles.closeoutCue}>{mobileCloseoutStatusLabel(event.status)} · {mobileCloseoutHandoffCopy(event.status)}</Text> : null}
+          {event?.hiddenReason ? <Text style={styles.error}>The people who run this site have hidden the public page. Reason: {event.hiddenReason}</Text> : null}
           {event ? (
             <View style={styles.actionRow}>
               <Link href={{ pathname: '/event-edit', params: { eventId: event.id, workspaceId: event.workspaceId } }} style={styles.editButton}>

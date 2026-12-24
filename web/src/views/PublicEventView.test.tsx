@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react';
+import { cleanup, screen } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { PublicClosedShowDTO, PublicEventDTO } from '../domain';
@@ -10,7 +10,7 @@ import { PublicEventView } from './PublicEventView';
 const paid: PublicEventDTO = {
   id: 'event-1', title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: 'Pacific/Auckland', movedFrom: null, endsAt: null, publicDescription: 'A late set.', locationDisplay: 'The Hall',
   imageUrl: null, pricingMode: 'fixed', ticketPriceCents: 1800, ticketCurrency: 'usd', refundPolicy: 'The refund rules.', status: 'published', publicSlug: 'night-market',
-  publicUrl: '/e/night-market', remainingTickets: 88, isFull: false,
+  publicUrl: '/e/night-market', remainingTickets: 88, isFull: false, reportEmail: null,
 };
 const closedShow: PublicClosedShowDTO = {
   title: 'Night Market', startsAt: paid.startsAt, timeZone: paid.timeZone, publicSlug: 'night-market',
@@ -49,6 +49,15 @@ describe('public event', () => {
   it('promises nothing about refunds on a free event', async () => {
     await open(free);
     expect(screen.queryByText('Refunds')).toBeNull();
+  });
+
+  it('says where to report the page when the site has an address for that', async () => {
+    await open(paid);
+    expect(screen.queryByRole('link', { name: /Report it/ })).toBeNull();
+    cleanup();
+    await open({ ...paid, reportEmail: 'report@example.test', publicUrl: 'https://public.test/e/night-market' });
+    expect(screen.getByRole('link', { name: 'Report it to report@example.test' }).getAttribute('href'))
+      .toBe('mailto:report@example.test?subject=Report%3A%20https%3A%2F%2Fpublic.test%2Fe%2Fnight-market');
   });
 
   it('says that the date is new and what it was', async () => {

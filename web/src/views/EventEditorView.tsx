@@ -410,7 +410,15 @@ export function EventEditorView({ eventId }: { eventId: string }) {
             </div>
           </div>
 
-          <p className="mt-4 max-w-2xl text-sm leading-6 text-fg-secondary">{lifecycleSummary}</p>
+          {effective?.hiddenReason ? (
+            <div className="mt-4 max-w-2xl rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm leading-6 text-status-danger">
+              <p className="font-semibold">The people who run this site have hidden the public page.</p>
+              <p className="mt-1">Nobody can open it, get a ticket there or apply for a role. Tickets that guests already have stay valid. Publishing or editing the event does not bring the page back.</p>
+              <p className="mt-1 whitespace-pre-wrap [overflow-wrap:anywhere]">Reason: {effective.hiddenReason}</p>
+            </div>
+          ) : (
+            <p className="mt-4 max-w-2xl text-sm leading-6 text-fg-secondary">{lifecycleSummary}</p>
+          )}
 
           {effective ? (
             <div className="mt-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
@@ -420,7 +428,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               </div>
               <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
                 <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Public URL</p>
-                {effective.publicUrl ? (
+                {effective.hiddenReason ? (
+                  <p className="mt-2 text-sm font-medium text-fg-primary">Hidden</p>
+                ) : effective.publicUrl ? (
                   <a className="mt-2 block break-all text-sm text-fg-primary underline underline-offset-4" href={effective.publicUrl}>
                     {effective.publicUrl}
                   </a>

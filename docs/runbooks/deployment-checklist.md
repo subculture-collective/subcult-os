@@ -82,6 +82,9 @@ Do not commit real secrets to `.env`, `.env.example`, docs, or compose files.
 - `/app/ops-status` in the API image: mail, payments, refunds and announcements that are stuck.
   [Operator alerts](operator-alerts.md) says how to be told and what to do.
 
+`REPORT_EMAIL` is where guests can report a public page. [Reported pages](reported-pages.md)
+says how to answer a report and hide a page.
+
 Use `/api/ready` for load balancer or orchestrator readiness checks when available.
 
 ## Notification privacy and delivery

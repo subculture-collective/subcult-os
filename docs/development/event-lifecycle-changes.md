@@ -197,6 +197,21 @@ Each postponement can be emailed once per person. Once the show has a date again
 offers [the email about the new time](#emailing-people-about-the-new-time). The audit log
 records `event.postponement_emailed` with a count.
 
+## Hiding the public page
+
+The person who runs the site can hide one event's public page with the command `event-hide`
+in the API image (#262). [Reported pages](../runbooks/reported-pages.md) says when and how.
+
+- `events.hidden_reason` holds the reason. A page is hidden while there is one. It is not a
+  status: the event keeps its own, and every other action works as before.
+- Guests get the same answer as for an address that does not exist. `publicEventMatch` in
+  `tickets.go` leaves hidden events out of the public page, ticket sales, role applications,
+  lost tickets and the public money summary. Discover leaves them out too.
+- The workspace reads the reason in `hiddenReason` and gets no `publicUrl`. No route changes
+  the reason, so nothing the workspace does brings the page back.
+- Tickets, the door, refunds, reminders and emails do not look at it.
+- The audit log records `event.hidden` with the reason, and `event.shown`, without a person.
+
 ## State matrix
 
 Cancelling, moving and postponing the show, above, cover the operator part of a

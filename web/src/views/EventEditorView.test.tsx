@@ -56,6 +56,14 @@ describe('a new event', () => {
 });
 
 describe('event details', () => {
+  it('says why the public page is hidden, and links to it nowhere', async () => {
+    await open({ ...publishedEvent, publicUrl: null, hiddenReason: 'It copies another show.' }, 'owner');
+    for (const said of ['have hidden the public page', 'Reason: It copies another show.', 'Tickets that guests already have stay valid']) expect(text()).toContain(said);
+    expect(text()).not.toContain('The public page is up');
+    expect(screen.queryByRole('link', { name: /public page/i })).toBeNull();
+    expect(screen.getByRole('link', { name: 'Door' })).toBeTruthy();
+  });
+
   it.each([
     [event, 'Publish public page', 'Save your changes before publishing.'],
     [publishedEvent, 'End of night', 'Save your changes before ending the night.'],
