@@ -1,3 +1,6 @@
+import type { TicketShowDTO } from '@/api/types';
+import { formatShowTime } from '@/modules/showTime/showTime';
+
 export interface TicketWalletSnapshotInput {
 	code: string;
 	email: string;
@@ -14,6 +17,8 @@ export interface TicketWalletSnapshotInput {
 	paidBackOutside?: boolean;
 	/** Missing on tickets saved before. */
 	showTitle?: string;
+	/** When and where, for a phone without reception. Missing on tickets saved before. */
+	show?: Omit<TicketShowDTO, 'publicUrl'> | null;
 	ticketUrl?: string;
 	checkoutSessionId?: string;
 }
@@ -115,6 +120,12 @@ export function ticketJourneyDoorBadge(ticket: { status: string; admissionEligib
 	if (ticket.admissionEligible !== true) return 'Not eligible';
 	if (ticket.status === 'checked_in') return ticket.alreadyCheckedIn ? 'Already checked in' : 'Checked in';
 	return ticket.status === 'reserved' ? 'Ready' : 'Not eligible';
+}
+
+/** What the ticket page says when the server cannot be reached. */
+export function ticketOfflineNote(shown: boolean, savedAt?: string) {
+	if (!shown) return 'Subcult OS did not answer, and this ticket is not saved on this phone. Try again when you have a connection.';
+	return `Subcult OS did not answer, so this can be out of date.${savedAt ? ` This phone saved it on ${formatShowTime(savedAt, null)}.` : ''}`;
 }
 
 export function ticketLookupInput(value: string) {

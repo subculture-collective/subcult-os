@@ -1,4 +1,4 @@
-import { api, patchJSON, postForm, postJSON } from '@/api/client';
+import { api, ApiError, patchJSON, postForm, postJSON } from '@/api/client';
 import type { EventDTO, EventRoleApplicationDTO, EventRoleApplicationStatus, EventRoleDTO, EventStaffingItemDTO, TicketDTO } from '@/api/types';
 
 export interface EventWritePayload {
@@ -26,8 +26,14 @@ export function createEvent(workspaceID: string, body: EventWritePayload) {
   return postJSON<EventDTO>(`/api/workspaces/${encodeURIComponent(workspaceID)}/events`, body);
 }
 
-export function updateEvent(eventID: string, body: EventWritePayload) {
-  return patchJSON<EventDTO>(`/api/events/${encodeURIComponent(eventID)}`, body);
+/** The server refuses an update that changes nothing. A new picture or publishing can still follow it. */
+export async function updateEvent(eventID: string, body: EventWritePayload) {
+  try {
+    return await patchJSON<EventDTO>(`/api/events/${encodeURIComponent(eventID)}`, body);
+  } catch (caught) {
+    if (caught instanceof ApiError && caught.message === 'no changes provided') return getEvent(eventID);
+    throw caught;
+  }
 }
 
 export function publishEvent(eventID: string) {

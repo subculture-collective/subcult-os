@@ -11,6 +11,7 @@ import {
 	ticketJourneyShowsCode,
 	ticketJourneyTicketBadge,
 	ticketLookupInput,
+	ticketOfflineNote,
 	ticketState,
 	ticketWalletEmptyCopy,
 } from './ticketJourney';
@@ -103,6 +104,12 @@ describe('ticketJourney', () => {
 		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: true, alreadyCheckedIn: true })).toBe('Already checked in');
 		// Refunded, or its show cancelled, after the guest came in.
 		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: false })).toBe('Not eligible');
+	});
+
+	it('says what the page shows without a connection', () => {
+		expect(ticketOfflineNote(false)).toContain('not saved on this phone');
+		expect(ticketOfflineNote(true)).toBe('Subcult OS did not answer, so this can be out of date.');
+		expect(ticketOfflineNote(true, '2026-06-18T00:00:00.000Z')).toMatch(/out of date\. This phone saved it on .*2026/);
 	});
 
 	it('normalizes lookup input without changing internal spaces', () => {

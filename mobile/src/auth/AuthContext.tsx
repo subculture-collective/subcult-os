@@ -97,8 +97,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     setError(null);
     try {
       await authAPI.logout();
-      setUser(null);
+    } catch {
+      // The phone has forgotten its session either way. Without a connection the server
+      // keeps it until it expires, but this phone can no longer use it.
     } finally {
+      setUser(null);
       setLoading(false);
     }
   }
