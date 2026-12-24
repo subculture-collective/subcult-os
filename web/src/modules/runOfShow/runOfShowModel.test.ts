@@ -5,8 +5,12 @@ import {
 	buildCreateRunOfShowPayload,
 	buildUpdateRunOfShowPayload,
 	cancelStaffingQuestion,
+	editRunOfShowForm,
+	editedStaffingTimes,
 	emptyRunOfShowForm,
 	isRunOfShowTimeRangeValid,
+	movedStaffingNote,
+	reopenedStaffingStatus,
 	staffingKindLabel,
 	staffingStatusLabel,
 	staffingWindowLabel,
@@ -62,6 +66,35 @@ describe('run of show helpers', () => {
 		// Nobody is told about an item that has started or is completed.
 		expect(cancelStaffingQuestion({ ...doors, startsAt: '2026-06-18T12:00:00Z', filledCount: 2, claims: [claim, claim] }, now)).toBe('Cancel “Doors”? 2 people lose their place. Opening it again does not bring them back.');
 		expect(cancelStaffingQuestion({ ...doors, status: 'completed', filledCount: 1 }, now)).toBe('Cancel “Doors”? One person loses their place.');
+	});
+
+	it('says who is told that an item moves', () => {
+		const now = Date.parse('2026-06-18T12:00:00Z');
+		const doors = staffingItem({ status: 'assigned', startsAt: '2026-06-18T18:00:00Z', endsAt: '2026-06-18T21:00:00Z', filledCount: 1 });
+		const later = ['2026-06-18T19:00:00Z', '2026-06-18T21:00:00Z'] as const;
+		expect(movedStaffingNote(doors, ...later, now)).toBe('The person on it gets an email about the new time.');
+		expect(movedStaffingNote({ ...doors, filledCount: 3 }, '2026-06-18T18:00:00Z', null, now)).toBe('The 3 people on it get an email about the new time.');
+		expect(movedStaffingNote({ ...doors, startsAt: undefined, endsAt: undefined }, ...later, now)).toContain('gets an email');
+		// Nothing moves, nobody is on it, it is over, or it starts in the past.
+		expect(movedStaffingNote(doors, '2026-06-18T18:00:00Z', '2026-06-18T21:00:00Z', now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, filledCount: 0 }, ...later, now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, status: 'completed' }, ...later, now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, status: 'cancelled' }, ...later, now)).toBeNull();
+		expect(movedStaffingNote(doors, '2026-06-18T12:00:00Z', '2026-06-18T21:00:00Z', now)).toBeNull();
+	});
+
+	it('keeps a time that nobody typed over', () => {
+		// The clocks in New York pass 1:30 twice on this day. The second one is stored, with seconds.
+		const item = staffingItem({ startsAt: '2026-11-01T06:30:20Z', endsAt: '2026-11-01T09:00:00Z' });
+		const form = editRunOfShowForm(item, 'America/New_York');
+		expect(form).toMatchObject({ startsAt: '2026-11-01T01:30', endsAt: '2026-11-01T04:00' });
+		expect(editedStaffingTimes(form, item, 'America/New_York')).toEqual({ startsAt: item.startsAt, endsAt: item.endsAt });
+		expect(editedStaffingTimes({ startsAt: '2026-11-01T03:00', endsAt: '' }, item, 'America/New_York')).toEqual({ startsAt: '2026-11-01T08:00:00.000Z', endsAt: null });
+	});
+
+	it('opens an item again as full or not', () => {
+		expect(reopenedStaffingStatus({ capacity: 2, filledCount: 2 })).toBe('assigned');
+		expect(reopenedStaffingStatus({ capacity: 2, filledCount: 1 })).toBe('open');
 	});
 
 	it('sorts by status, start time, created time, then id', () => {

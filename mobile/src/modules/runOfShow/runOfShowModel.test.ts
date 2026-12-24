@@ -6,6 +6,7 @@ import {
 	buildUpdateRunOfShowPayload,
 	cancelStaffingQuestion,
 	isRunOfShowTimeRangeValid,
+	movedStaffingNote,
 	parseOptionalDateTime,
 	reopenedStaffingStatus,
 	sortRunOfShowItems,
@@ -23,6 +24,9 @@ describe('runOfShowModel', () => {
 		expect(parseOptionalDateTime(' ', 'America/New_York')).toBeNull();
 		expect(parseOptionalDateTime('not a date', 'America/New_York')).toBe(false);
 		expect(parseOptionalDateTime('2026-06-18 09:30', 'America/New_York')).toBe('2026-06-18T13:30:00.000Z');
+		// The second 1:30 of the night when the clocks go back, with seconds, stays what it is unless somebody types another time.
+		expect(parseOptionalDateTime('2026-11-01 01:30', 'America/New_York', '2026-11-01T06:30:20Z')).toBe('2026-11-01T06:30:20Z');
+		expect(parseOptionalDateTime('2026-11-01 03:00', 'America/New_York', '2026-11-01T06:30:20Z')).toBe('2026-11-01T08:00:00.000Z');
 		expect(parseOptionalDateTime('2026-06-18 09:30', null)).toBe(new Date('2026-06-18T09:30').toISOString());
 	});
 
@@ -65,6 +69,21 @@ describe('runOfShowModel', () => {
 		// Nobody is told about an item that has started or is completed.
 		expect(cancelStaffingQuestion({ ...doors, startsAt: '2026-06-18T12:00:00Z', filledCount: 2, claims: [claim, claim] }, now)).toBe('Cancel “Doors”? 2 people lose their place. Opening it again does not bring them back.');
 		expect(cancelStaffingQuestion({ ...doors, status: 'completed', filledCount: 1 }, now)).toBe('Cancel “Doors”? One person loses their place.');
+	});
+
+	it('says who is told that an item moves', () => {
+		const now = Date.parse('2026-06-18T12:00:00Z');
+		const doors = { status: 'assigned' as const, startsAt: '2026-06-18T18:00:00Z', endsAt: '2026-06-18T21:00:00Z', filledCount: 1 };
+		const later = ['2026-06-18T19:00:00Z', '2026-06-18T21:00:00Z'] as const;
+		expect(movedStaffingNote(doors, ...later, now)).toBe('The person on it gets an email about the new time.');
+		expect(movedStaffingNote({ ...doors, filledCount: 3 }, '2026-06-18T18:00:00Z', null, now)).toBe('The 3 people on it get an email about the new time.');
+		expect(movedStaffingNote({ ...doors, startsAt: undefined, endsAt: undefined }, ...later, now)).toContain('gets an email');
+		// Nothing moves, nobody is on it, it is over, or it starts in the past.
+		expect(movedStaffingNote(doors, '2026-06-18T18:00:00Z', '2026-06-18T21:00:00Z', now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, filledCount: 0 }, ...later, now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, status: 'completed' }, ...later, now)).toBeNull();
+		expect(movedStaffingNote({ ...doors, status: 'cancelled' }, ...later, now)).toBeNull();
+		expect(movedStaffingNote(doors, '2026-06-18T12:00:00Z', '2026-06-18T21:00:00Z', now)).toBeNull();
 	});
 
 	it('builds create and update payloads', () => {

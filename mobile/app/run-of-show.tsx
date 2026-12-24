@@ -23,6 +23,7 @@ import {
 	cancelStaffingQuestion,
 	emptyRunOfShowForm,
 	isRunOfShowTimeRangeValid,
+	movedStaffingNote,
 	parseOptionalDateTime,
 	reopenedStaffingStatus,
 	sortRunOfShowItems,
@@ -53,6 +54,7 @@ export default function RunOfShowScreen() {
   const [creating, setCreating] = useState(false);
   const [editingID, setEditingID] = useState<string | null>(null);
   const [form, setForm] = useState(emptyRunOfShowForm());
+  const editedItem = items.find((item) => item.id === editingID);
 
   function showSaved(saved: EventStaffingItemDTO) {
     change((current) => ({ ...current, items: withRunOfShowItem(current.items, saved) }));
@@ -72,6 +74,20 @@ export default function RunOfShowScreen() {
     }
   }
 
+  function typedTimes(timeZone: string | null) {
+    return {
+      startsAt: parseOptionalDateTime(form.startsAt, timeZone, editedItem?.startsAt),
+      endsAt: parseOptionalDateTime(form.endsAt, timeZone, editedItem?.endsAt),
+    };
+  }
+
+  /** Says who is told about the times in the form, unless they cannot be read yet. */
+  function movedNote() {
+    if (!event || !editedItem) return null;
+    const { startsAt, endsAt } = typedTimes(event.timeZone);
+    return startsAt === false || endsAt === false ? null : movedStaffingNote(editedItem, startsAt, endsAt);
+  }
+
   async function saveForm() {
     if (!event || creating) return;
     const title = form.title.trim();
@@ -79,8 +95,7 @@ export default function RunOfShowScreen() {
       setError('Title is required for a run-of-show item.');
       return;
     }
-    const startsAt = parseOptionalDateTime(form.startsAt, event.timeZone);
-    const endsAt = parseOptionalDateTime(form.endsAt, event.timeZone);
+    const { startsAt, endsAt } = typedTimes(event.timeZone);
     if (startsAt === false || endsAt === false) {
       setError('Use date/time like 2026-06-19 21:00, or leave it blank.');
       return;
@@ -124,6 +139,8 @@ export default function RunOfShowScreen() {
     setForm(emptyRunOfShowForm());
   }
 
+  const note = movedNote();
+
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
@@ -147,12 +164,13 @@ export default function RunOfShowScreen() {
             <Field
               value={form.title}
               onChangeText={(value) => setForm((current) => ({ ...current, title: value }))}
-              placeholder="Task or shift title"
+              label="Title"
             />
             <Field
               value={form.participantRequirements}
               onChangeText={(value) => setForm((current) => ({ ...current, participantRequirements: value }))}
-              placeholder="Participant requirements (shared with the assigned person through their participant portal)"
+              label="Participant requirements"
+              placeholder="Shared with the assigned person through their participant portal"
               multiline
               style={styles.notesInput}
             />
@@ -164,23 +182,24 @@ export default function RunOfShowScreen() {
               <Field
                 value={form.startsAt}
                 onChangeText={(value) => setForm((current) => ({ ...current, startsAt: value }))}
-                placeholder="Start time"
+                label="Starts at"
                 containerStyle={styles.timeInput}
               />
               <Field
                 value={form.endsAt}
                 onChangeText={(value) => setForm((current) => ({ ...current, endsAt: value }))}
-                placeholder="End time"
+                label="Ends at"
                 containerStyle={styles.timeInput}
               />
             </View>
             <Field
               value={form.notes}
               onChangeText={(value) => setForm((current) => ({ ...current, notes: value }))}
-              placeholder="Notes"
+              label="Operator notes"
               multiline
               style={styles.notesInput}
             />
+            {note ? <SpokenText style={styles.noteText}>{note}</SpokenText> : null}
             <PrimaryButton busy={creating} disabled={!event} onPress={() => void saveForm()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingID ? 'Save changes' : 'Add item'} />
             <Text style={styles.helpText}>{editingID ? 'Kind cannot be changed after creation yet. ' : ''}Times are optional. Write them like 2026-06-19 21:00, in {event?.timeZone ? `the show's time zone, ${event.timeZone.replaceAll('_', ' ')}` : 'the time zone of this phone'}.</Text>
           </View>
@@ -269,6 +288,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   kindButtonTextActive: { color: tokens.color.text.inverse },
   timeInputsRow: { flexDirection: 'row', gap: 10 },
   timeInput: { flex: 1 },
+  noteText: { color: tokens.color.text.primary, fontWeight: '700', lineHeight: 20 },
   helpText: { color: tokens.color.text.muted, fontSize: tokens.type['label'], lineHeight: 18 },
   message: { color: tokens.color.text.muted, fontWeight: '700' },
   error: { color: tokens.color.status.danger, fontWeight: '700', lineHeight: 20 },
