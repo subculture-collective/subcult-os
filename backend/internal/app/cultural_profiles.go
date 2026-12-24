@@ -167,7 +167,7 @@ func (a *App) handleCreateCulturalProfile(w http.ResponseWriter, r *http.Request
 	}
 	displayName := strings.TrimSpace(req.DisplayName)
 	if displayName == "" || len(displayName) > 500 {
-		writeError(w, http.StatusBadRequest, "displayName is required and must be 1-500 characters")
+		writeError(w, http.StatusBadRequest, "Enter a name of at most 500 characters.")
 		return
 	}
 	description := strings.TrimSpace(req.Description)
@@ -238,7 +238,7 @@ func (a *App) handleUpdateCulturalProfile(w http.ResponseWriter, r *http.Request
 	if req.DisplayName != nil {
 		displayName = strings.TrimSpace(*req.DisplayName)
 		if displayName == "" || len(displayName) > 500 {
-			writeError(w, http.StatusBadRequest, "displayName must be 1-500 characters")
+			writeError(w, http.StatusBadRequest, "Enter a name of at most 500 characters.")
 			return
 		}
 	}

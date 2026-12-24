@@ -145,7 +145,7 @@ func (a *App) handleCreateSettlementAdjustment(w http.ResponseWriter, r *http.Re
 	label := strings.TrimSpace(req.Label)
 	reason := strings.TrimSpace(req.Reason)
 	if req.AmountCents == 0 {
-		writeError(w, http.StatusBadRequest, "amountCents must be non-zero")
+		writeError(w, http.StatusBadRequest, "Enter an amount other than zero.")
 		return
 	}
 	if label == "" {

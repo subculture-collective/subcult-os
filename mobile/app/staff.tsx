@@ -10,6 +10,7 @@ import { listWorkspaceEvents } from '@/api/staff';
 import type { WorkspaceSummaryDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { eventArtwork } from '@/data/eventArtwork';
+import { eventLifecycleLabel } from '@/events/eventLifecycle';
 import { clearSelectedEventID, loadStaffSelection, storeSelectedEventID, storeSelectedWorkspaceID } from '@/staff/selectionStore';
 import { canCoordinate, canRunDoor, nextSelectedEvent, operatorWorkspaces, selectedEventLabel, selectedWorkspaceLabel, staffSelectionEmptyCopy, staffSelectionReady } from '@/modules/staff/staffOperatorModel';
 import { useScreenData } from '@/navigation/useScreenData';
@@ -161,7 +162,7 @@ export default function StaffScreen() {
                   void storeSelectedEventID(event.id);
                 }} style={[styles.eventChip, selected && styles.eventChipActive]}>
                   <Text style={[styles.eventChipTitle, selected && styles.eventChipTitleActive]}>{event.title}</Text>
-                  <Text style={[styles.eventChipMeta, selected && styles.eventChipMetaActive]}>{formatShowDay(event.startsAt, event.timeZone)} · {event.status}</Text>
+                  <Text style={[styles.eventChipMeta, selected && styles.eventChipMetaActive]}>{formatShowDay(event.startsAt, event.timeZone)} · {eventLifecycleLabel(event.status)}</Text>
                 </Pressable>
               );
             })}

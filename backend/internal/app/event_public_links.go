@@ -158,17 +158,17 @@ type publicLinkPreviewDTO struct {
 func (a *App) resolvePublicLink(ctx context.Context, rawURI string) (publicLinkPreviewDTO, atprotocol.ResolvedRecord, error) {
 	trimmed := strings.TrimSpace(rawURI)
 	if trimmed == "" {
-		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("publicUri is required")
+		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("Enter the AT URI.")
 	}
 	ref, err := atprotocol.ParseRecordRef(trimmed)
 	if err != nil {
-		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("publicUri is not a valid AT URI")
+		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("This is not a valid AT URI.")
 	}
 	if ref.Authority.Kind != atprotocol.IdentifierDID {
-		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("publicUri authority must be a DID, not a handle")
+		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("The AT URI must name the account by its DID, not by its handle.")
 	}
 	if ref.Collection != publicLinkOccurrenceCollection {
-		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("publicUri must reference a " + publicLinkOccurrenceCollection + " record")
+		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errors.New("The AT URI must point to a " + publicLinkOccurrenceCollection + " record.")
 	}
 	if a.recordFetcher == nil {
 		return publicLinkPreviewDTO{}, atprotocol.ResolvedRecord{}, errPublicLinkFetcherUnavailable

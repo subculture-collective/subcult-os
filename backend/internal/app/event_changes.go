@@ -43,9 +43,9 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 		case !lifecycle.IsDraft():
 			return refuse(http.StatusConflict, "event is already published")
 		case !lifecycle.ReadyToPublish():
-			return refuse(http.StatusBadRequest, "event is incomplete")
+			return refuse(http.StatusBadRequest, "The show needs a title, a description, a location and a start time before you publish.")
 		default:
-			return refuse(http.StatusBadRequest, "ticketAllocation must be greater than zero")
+			return refuse(http.StatusBadRequest, "Enter how many tickets there are before you publish.")
 		}
 	}
 	if err := e.tx.QueryRow(ctx, `
@@ -131,7 +131,7 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 	case lifecycle.IsPostponed() && !lifecycle.CanChangeStartsAt(next.StartsAt):
 		return false, refuse(http.StatusConflict, "event is postponed; an owner can set its new date")
 	case !lifecycle.CanChangeStartsAt(next.StartsAt):
-		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist; an owner can move the show")
+		return false, refuse(http.StatusConflict, "Someone already has a ticket, so only an owner can give the show another time.")
 	case (endsAtChanged || zoneChanged) && !lifecycle.IsDraft():
 		return false, refuse(http.StatusConflict, "an owner can move a published show to another time")
 	case !lifecycle.CanChangeTicketAllocation(next.TicketAllocation):

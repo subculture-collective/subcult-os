@@ -793,7 +793,7 @@ func (a *App) handleAddStaffingClaim(w http.ResponseWriter, r *http.Request) {
 	}
 	targetID := strings.TrimSpace(req.PersonID)
 	if !validUUID(targetID) {
-		writeError(w, http.StatusBadRequest, "personId must be an active workspace member")
+		writeError(w, http.StatusBadRequest, "Choose someone who is in this workspace.")
 		return
 	}
 	ctx := r.Context()
@@ -826,7 +826,7 @@ func (a *App) handleAddStaffingClaim(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if _, err := lockActiveMembership(ctx, tx, place.WorkspaceID, targetID); err != nil {
-		writeError(w, http.StatusBadRequest, "personId must be an active workspace member")
+		writeError(w, http.StatusBadRequest, "Choose someone who is in this workspace.")
 		return
 	}
 	existingClaimID, err := activeStaffingClaimID(ctx, tx, place.ItemID, targetID)

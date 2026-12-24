@@ -4,6 +4,7 @@ import type { EventParticipantDTO } from '../domain';
 import { loadEventEditorParticipants } from '../modules/eventEditor/eventEditorLoaders';
 import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { plainWords } from '../modules/plainWords';
 
 type ParticipantRosterPanelProps = {
   eventId: string;
@@ -40,7 +41,7 @@ export function ParticipantRosterPanel({ eventId, notices, onLoaded }: Participa
                   <p className="mt-1 text-sm text-fg-secondary">{participant.applicantEmail}</p>
                 </div>
                 <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                  {participant.status}
+                  {plainWords(participant.status)}
                 </span>
               </div>
 

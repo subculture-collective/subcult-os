@@ -4,6 +4,7 @@ import type { EventArchiveDTO, EventDTO } from '../domain';
 import { loadEventEditorArchive } from '../modules/eventEditor/eventEditorLoaders';
 import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { plainWords } from '../modules/plainWords';
 import { staffingKindLabel, staffingStatusLabel } from '../modules/runOfShow/runOfShowModel';
 
 type EventArchivePanelProps = {
@@ -104,7 +105,7 @@ export function EventArchivePanel({ event, canManage, notices }: EventArchivePan
                         <p className="mt-1 text-sm text-fg-secondary">Role {participant.roleName}</p>
                       </div>
                       <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                        {participant.status}
+                        {plainWords(participant.status)}
                       </span>
                     </div>
                   </article>

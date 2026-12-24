@@ -53,6 +53,11 @@ describe('session refresh', () => {
     expect(stored.get(refreshKey)).toBe('old-refresh');
   });
 
+  it('says a refusal of one bare word in a sentence', async () => {
+    vi.stubGlobal('fetch', async () => Response.json({ error: 'forbidden' }, { status: 403 }));
+    await expect(api('/api/events/foreign')).rejects.toMatchObject({ status: 403, message: 'You do not have access to this.' });
+  });
+
   it('gives up when no answer comes', async () => {
     vi.useFakeTimers();
     try {

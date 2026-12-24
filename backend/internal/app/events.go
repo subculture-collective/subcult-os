@@ -215,11 +215,11 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if title == "" || publicDescription == "" || locationDisplay == "" {
-		writeError(w, http.StatusBadRequest, "title, publicDescription, and locationDisplay are required")
+		writeError(w, http.StatusBadRequest, "Enter a title, a description and a location.")
 		return
 	}
 	if req.TicketAllocation < 0 {
-		writeError(w, http.StatusBadRequest, "ticketAllocation must be non-negative")
+		writeError(w, http.StatusBadRequest, "The number of tickets cannot be negative.")
 		return
 	}
 	pricingMode, ticketPriceCents, ticketCurrency, err := normalizeEventPricing(req.PricingMode, req.TicketPriceCents, req.TicketCurrency)
@@ -491,12 +491,12 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 	}
 	if req.PublicDescription != nil {
 		if next.PublicDescription = strings.TrimSpace(*req.PublicDescription); next.PublicDescription == "" {
-			return refuse(http.StatusBadRequest, "publicDescription is required")
+			return refuse(http.StatusBadRequest, "Enter a description.")
 		}
 	}
 	if req.LocationDisplay != nil {
 		if next.LocationDisplay = strings.TrimSpace(*req.LocationDisplay); next.LocationDisplay == "" {
-			return refuse(http.StatusBadRequest, "locationDisplay is required")
+			return refuse(http.StatusBadRequest, "Enter a location.")
 		}
 	}
 	if req.ImageURL != nil {
@@ -524,7 +524,7 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 	}
 	if req.TicketAllocation != nil {
 		if *req.TicketAllocation < 0 {
-			return refuse(http.StatusBadRequest, "ticketAllocation must be non-negative")
+			return refuse(http.StatusBadRequest, "The number of tickets cannot be negative.")
 		}
 		next.TicketAllocation = *req.TicketAllocation
 	}
@@ -760,7 +760,7 @@ func parseEventTimeZone(requested *string, current sql.NullString) (sql.NullStri
 	}
 	name := strings.TrimSpace(*requested)
 	if !validTimeZone(name) {
-		return current, refuse(http.StatusBadRequest, "timeZone must be a valid IANA time zone")
+		return current, refuse(http.StatusBadRequest, "Choose a time zone from the list.")
 	}
 	return sql.NullString{String: name, Valid: true}, nil
 }
@@ -796,7 +796,7 @@ func normalizeEventPricing(pricingMode string, ticketPriceCents int, ticketCurre
 		return "free", 0, "usd", nil
 	case "fixed":
 		if ticketPriceCents < 50 {
-			return "", 0, "", fmt.Errorf("ticketPriceCents must be at least 50 for fixed events")
+			return "", 0, "", fmt.Errorf("The ticket price must be at least $0.50.")
 		}
 		// Stripe refuses a charge that is too large, and a price like that is a typing mistake.
 		if ticketPriceCents > 10_000_00 {

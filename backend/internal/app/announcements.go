@@ -230,7 +230,7 @@ func (a *App) handleScheduleAnnouncement(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if !scheduledFor.After(time.Now()) {
-		writeError(w, http.StatusBadRequest, "scheduledFor must be in the future")
+		writeError(w, http.StatusBadRequest, "Choose a time in the future.")
 		return
 	}
 

@@ -180,7 +180,7 @@ type updateOccurrenceRequest struct {
 
 func validateOccurrenceSchedule(startsAt time.Time, endsAt sql.NullTime, timezone sql.NullString) error {
 	if endsAt.Valid && !endsAt.Time.After(startsAt) {
-		return errors.New("endsAt must be after startsAt")
+		return errors.New("The end must be after the start.")
 	}
 	if timezone.Valid && !validTimeZone(timezone.String) {
 		return errors.New("timezone must be a valid IANA timezone")

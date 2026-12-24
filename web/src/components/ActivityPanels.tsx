@@ -3,6 +3,7 @@ import type { NotificationEventDTO, ReminderEventDTO } from '../domain';
 import { loadEventEditorNotifications, loadEventEditorReminders } from '../modules/eventEditor/eventEditorLoaders';
 import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { plainWords } from '../modules/plainWords';
 
 type Entry = { id: string; subject: string; recipientEmail: string; status: string };
 
@@ -40,7 +41,7 @@ function ActivityPanel<T extends Entry>({ noun, title, about, load, details, not
                   <p className="mt-1 text-sm text-fg-secondary">{entry.recipientEmail}</p>
                 </div>
                 <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                  {entry.status}
+                  {plainWords(entry.status)}
                 </span>
               </div>
 
@@ -67,7 +68,7 @@ export function NotificationActivityPanel({ eventId, notices }: EventActivityPro
       title="Notification"
       about="Recent notifications, logged without application messages, staffing notes or full email bodies."
       load={() => loadEventEditorNotifications(api, eventId)}
-      details={(entry) => [`Type ${entry.notificationType}`, `Preview ${entry.preview}`, `Created ${formatDateTime(entry.createdAt)}`]}
+      details={(entry) => [`Type ${plainWords(entry.notificationType)}`, `Preview ${entry.preview}`, `Created ${formatDateTime(entry.createdAt)}`]}
       notices={notices}
     />
   );
@@ -81,7 +82,7 @@ export function ReminderActivityPanel({ eventId, notices }: EventActivityProps) 
       title="Reminder"
       about="Reminder sweeps for this event, logged without commitment text, staffing notes or public copy."
       load={() => loadEventEditorReminders(api, eventId)}
-      details={(entry) => [`Type ${entry.reminderType}`, `Preview ${entry.preview}`, `Due ${formatDateTime(entry.dueAt)}`]}
+      details={(entry) => [`Type ${plainWords(entry.reminderType)}`, `Preview ${entry.preview}`, `Due ${formatDateTime(entry.dueAt)}`]}
       notices={notices}
     />
   );

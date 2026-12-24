@@ -59,23 +59,23 @@ func containsExternalTicketHost(allowed []string, host string) bool {
 
 func (a *App) validateExternalTicketHandoff(purchaseURL, providerLabel string) (string, string, error) {
 	if strings.IndexFunc(purchaseURL, unicode.IsControl) >= 0 || strings.IndexFunc(providerLabel, unicode.IsControl) >= 0 {
-		return "", "", errors.New("purchaseUrl and providerLabel must not contain control characters")
+		return "", "", errors.New("The link and the name of the seller must each be on one line.")
 	}
 	purchaseURL = strings.TrimSpace(purchaseURL)
 	providerLabel = strings.TrimSpace(providerLabel)
 	if providerLabel == "" || len(providerLabel) > 120 {
-		return "", "", errors.New("providerLabel must be 1-120 visible characters")
+		return "", "", errors.New("Enter the name of the seller, at most 120 characters.")
 	}
 	if purchaseURL == "" || len(purchaseURL) > 2000 {
-		return "", "", errors.New("purchaseUrl must be 1-2000 characters")
+		return "", "", errors.New("Enter the link to the tickets, at most 2000 characters.")
 	}
 	parsed, err := url.ParseRequestURI(purchaseURL)
 	if err != nil || parsed.Scheme != "https" || parsed.Hostname() == "" || parsed.User != nil || parsed.Port() != "" {
-		return "", "", errors.New("purchaseUrl must be an HTTPS URL without credentials")
+		return "", "", errors.New("The link must start with https:// and have no user name, password or port.")
 	}
 	host := strings.ToLower(parsed.Hostname())
 	if !containsExternalTicketHost(a.config.ExternalTicketAllowedHosts, host) {
-		return "", "", errors.New("purchaseUrl hostname is not allowed")
+		return "", "", errors.New("This server does not allow ticket links to that website.")
 	}
 	return parsed.String(), providerLabel, nil
 }

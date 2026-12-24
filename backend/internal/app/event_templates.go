@@ -142,23 +142,23 @@ func (a *App) handleCreateEventTemplate(w http.ResponseWriter, r *http.Request) 
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	publicDescription, err := normalizeEventTemplateText(req.PublicDescription, "publicDescription")
+	publicDescription, err := normalizeEventTemplateText(req.PublicDescription, "description")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	locationDisplay, err := normalizeEventTemplateText(req.LocationDisplay, "locationDisplay")
+	locationDisplay, err := normalizeEventTemplateText(req.LocationDisplay, "location")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
-	privateNotes, err := normalizeEventTemplateText(req.PrivateNotes, "privateNotes")
+	privateNotes, err := normalizeEventTemplateText(req.PrivateNotes, "private notes")
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
 	}
 	if req.TicketAllocation < 0 {
-		writeError(w, http.StatusBadRequest, "ticketAllocation must be non-negative")
+		writeError(w, http.StatusBadRequest, "The number of tickets cannot be negative.")
 		return
 	}
 	pricingMode, ticketPriceCents, ticketCurrency, err := normalizeEventPricing(req.PricingMode, req.TicketPriceCents, req.TicketCurrency)
@@ -289,7 +289,7 @@ func (a *App) handleUpdateEventTemplate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if req.PublicDescription != nil {
-		value, err := normalizeEventTemplateText(*req.PublicDescription, "publicDescription")
+		value, err := normalizeEventTemplateText(*req.PublicDescription, "description")
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -300,7 +300,7 @@ func (a *App) handleUpdateEventTemplate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if req.LocationDisplay != nil {
-		value, err := normalizeEventTemplateText(*req.LocationDisplay, "locationDisplay")
+		value, err := normalizeEventTemplateText(*req.LocationDisplay, "location")
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -311,7 +311,7 @@ func (a *App) handleUpdateEventTemplate(w http.ResponseWriter, r *http.Request) 
 		}
 	}
 	if req.PrivateNotes != nil {
-		value, err := normalizeEventTemplateText(*req.PrivateNotes, "privateNotes")
+		value, err := normalizeEventTemplateText(*req.PrivateNotes, "private notes")
 		if err != nil {
 			writeError(w, http.StatusBadRequest, err.Error())
 			return
@@ -323,7 +323,7 @@ func (a *App) handleUpdateEventTemplate(w http.ResponseWriter, r *http.Request) 
 	}
 	if req.TicketAllocation != nil {
 		if *req.TicketAllocation < 0 {
-			writeError(w, http.StatusBadRequest, "ticketAllocation must be non-negative")
+			writeError(w, http.StatusBadRequest, "The number of tickets cannot be negative.")
 			return
 		}
 		if *req.TicketAllocation != current.TicketAllocation {
@@ -569,7 +569,7 @@ func eventTemplateDTOFromRow(row eventTemplateRow) eventTemplateDTO {
 func normalizeEventTemplateRequiredString(value, field string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if trimmed == "" {
-		return "", fmt.Errorf("%s is required", field)
+		return "", fmt.Errorf("Enter a %s.", field)
 	}
 	return trimmed, nil
 }
@@ -577,7 +577,7 @@ func normalizeEventTemplateRequiredString(value, field string) (string, error) {
 func normalizeEventTemplateText(value, field string) (string, error) {
 	trimmed := strings.TrimSpace(value)
 	if utf8.RuneCountInString(trimmed) > 2000 {
-		return "", fmt.Errorf("%s must be 2000 characters or fewer", field)
+		return "", fmt.Errorf("The %s can have at most 2000 characters.", field)
 	}
 	return trimmed, nil
 }

@@ -41,9 +41,15 @@ async function request(path: string, options: RequestInit, refresh = false) {
   }
 }
 
+// The server answers some refusals with one bare word. People get a sentence.
+const refusals: Record<string, string> = {
+  forbidden: 'You do not have access to this.',
+  unauthorized: 'Sign in to continue.',
+};
+
 function errorFrom(response: Response, data: { error?: unknown } | null) {
   const message = typeof data?.error === 'string' ? data.error : `Request failed: ${response.status}`;
-  return new ApiError(response.status, message, data);
+  return new ApiError(response.status, refusals[message] ?? message, data);
 }
 
 // refreshSession returns false once the server says the refresh token is no
