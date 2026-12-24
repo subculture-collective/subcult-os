@@ -12,6 +12,20 @@ export function canCoordinate(workspace: WorkspaceSummaryDTO | null) {
 	return workspace?.role === 'owner' || workspace?.role === 'organizer';
 }
 
+// Only the door role and the owner may check in guests, and only an owner may change shifts
+// and roles or answer applications. The server refuses everybody else.
+export function canRunDoor(workspace: WorkspaceSummaryDTO | null) {
+	return workspace?.role === 'owner' || workspace?.role === 'door';
+}
+
+export function canManageCrew(workspace: WorkspaceSummaryDTO | null) {
+	return workspace?.role === 'owner';
+}
+
+export function workspaceOfEvent(workspaces: WorkspaceSummaryDTO[] | undefined, event: Pick<EventDTO, 'workspaceId'> | null) {
+	return workspaces?.find((workspace) => workspace.id === event?.workspaceId) ?? null;
+}
+
 export function selectedWorkspaceLabel(workspace: WorkspaceSummaryDTO | null) {
 	return workspace?.name ?? 'Select a Workspace';
 }

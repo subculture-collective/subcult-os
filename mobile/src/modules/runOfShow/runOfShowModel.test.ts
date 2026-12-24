@@ -2,15 +2,17 @@ import { describe, expect, it } from 'vitest';
 import type { EventStaffingItemDTO } from '@/api/types';
 
 import {
-	applyRunOfShowStatusUpdate,
 	buildCreateRunOfShowPayload,
 	buildUpdateRunOfShowPayload,
+	cancelStaffingQuestion,
 	isRunOfShowTimeRangeValid,
 	parseOptionalDateTime,
+	reopenedStaffingStatus,
 	sortRunOfShowItems,
 	staffingHolderLabel,
 	staffingKindLabel,
 	staffingStatusLabel,
+	withRunOfShowItem,
 } from './runOfShowModel';
 
 // What the server sends for an item with one place and nobody on it.
@@ -33,15 +35,29 @@ describe('runOfShowModel', () => {
 		expect(items.map((item) => item.id)).toEqual(['a', 'b']);
 	});
 
-	it('applies status updates and re-sorts staffing items', () => {
+	it('puts a saved item in its place, once', () => {
 		const items: EventStaffingItemDTO[] = [
 			{ id: 'late', eventId: 'event-1', title: 'Late', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T12:00:00.000Z', status: 'open', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
 			{ id: 'early', eventId: 'event-1', title: 'Early', kind: 'task', notes: '', participantRequirements: '', startsAt: '2026-06-18T10:00:00.000Z', status: 'assigned', createdAt: '2026-06-18T09:00:00.000Z', updatedAt: '2026-06-18T09:00:00.000Z', ...onePlace },
 		];
-		const updated = applyRunOfShowStatusUpdate(items, { ...items[0], status: 'completed', updatedAt: '2026-06-18T10:00:00.000Z' });
+		const updated = withRunOfShowItem(items, { ...items[0], status: 'completed', updatedAt: '2026-06-18T10:00:00.000Z' });
 
 		expect(updated.map((item) => item.id)).toEqual(['early', 'late']);
 		expect(updated[1].status).toBe('completed');
+		expect(withRunOfShowItem(updated, { ...items[0], id: 'new' }).map((item) => item.id)).toEqual(['new', 'early', 'late']);
+	});
+
+	it('opens an item again as full only when every place is held', () => {
+		expect(reopenedStaffingStatus({ capacity: 1, filledCount: 0 })).toBe('open');
+		expect(reopenedStaffingStatus({ capacity: 3, filledCount: 2 })).toBe('open');
+		expect(reopenedStaffingStatus({ capacity: 2, filledCount: 2 })).toBe('assigned');
+	});
+
+	it('says who loses a place before an item is cancelled', () => {
+		const claim = { id: 'c', personId: 'p', name: 'Ada', source: 'self' as const, createdAt: '2026-06-18T09:00:00.000Z' };
+		expect(cancelStaffingQuestion({ title: 'Doors', claims: [] })).toBe('Cancel “Doors”?');
+		expect(cancelStaffingQuestion({ title: 'Doors', claims: [claim] })).toBe('Cancel “Doors”? One person loses their place. Opening it again does not bring it back.');
+		expect(cancelStaffingQuestion({ title: 'Doors', claims: [claim, claim] })).toBe('Cancel “Doors”? 2 people lose their places. Opening it again does not bring them back.');
 	});
 
 	it('builds create and update payloads', () => {

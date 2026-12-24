@@ -7,36 +7,42 @@ import { Image, Pressable, ScrollView, StyleSheet, Text, View } from 'react-nati
 
 import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { listWorkspaceEvents } from '@/api/staff';
-import type { EventDTO, WorkspaceSummaryDTO } from '@/api/types';
+import type { WorkspaceSummaryDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { eventArtwork } from '@/data/eventArtwork';
 import { clearSelectedEventID, loadStaffSelection, storeSelectedEventID, storeSelectedWorkspaceID } from '@/staff/selectionStore';
-import { canCoordinate, nextSelectedEvent, operatorWorkspaces, selectedEventLabel, selectedWorkspaceLabel, staffSelectionEmptyCopy, staffSelectionReady } from '@/modules/staff/staffOperatorModel';
+import { canCoordinate, canRunDoor, nextSelectedEvent, operatorWorkspaces, selectedEventLabel, selectedWorkspaceLabel, staffSelectionEmptyCopy, staffSelectionReady } from '@/modules/staff/staffOperatorModel';
+import { useScreenData } from '@/navigation/useScreenData';
 import { AppChrome } from '@/ui/AppChrome';
+import { LoadProblem } from '@/ui/LoadProblem';
 
 export default function StaffScreen() {
   const tokens = useThemeTokens();
   const styles = useThemedStyles(createStyles);
 
-  const { user, loading: authLoading, signOut } = useAuth();
+  const { user, loading: authLoading, error: accountError, refresh, signOut } = useAuth();
   const [selectedWorkspaceID, setSelectedWorkspaceID] = useState<string | null>(null);
-  const [events, setEvents] = useState<EventDTO[]>([]);
   const [selectedEventID, setSelectedEventID] = useState<string | null>(null);
-  const [loadingEvents, setLoadingEvents] = useState(false);
   const [hydratingSelection, setHydratingSelection] = useState(true);
-  const [eventError, setEventError] = useState<string | null>(null);
 
   const staffWorkspaces = operatorWorkspaces(user?.workspaces ?? []);
   const workspaceKey = staffWorkspaces.map((workspace) => workspace.id).join('|');
   const workspace = selectedWorkspaceID ? staffWorkspaces.find((candidate) => candidate.id === selectedWorkspaceID) ?? null : null;
   const coordinator = canCoordinate(workspace);
+  const doorAllowed = canRunDoor(workspace);
+  const { data: loadedEvents, loadedAt, loading: loadingEvents, error: eventError, reload } = useScreenData(hydratingSelection ? '' : workspace?.id ?? '', async () => {
+    // The editor chooses the show that it just saved.
+    const { eventID } = await loadStaffSelection();
+    if (eventID) setSelectedEventID(eventID);
+    return listWorkspaceEvents(workspace?.id ?? '');
+  });
+  const events = loadedEvents ?? [];
 
   useEffect(() => {
     if (!user) {
       setHydratingSelection(false);
       setSelectedWorkspaceID(null);
       setSelectedEventID(null);
-      setEvents([]);
       return;
     }
 
@@ -63,55 +69,13 @@ export default function StaffScreen() {
     };
   }, [user?.id, workspaceKey]);
 
-  useEffect(() => {
-    if (hydratingSelection) return;
-    if (!workspace) {
-      setEvents([]);
-      setSelectedEventID(null);
-      setLoadingEvents(false);
-      return;
-    }
-    const workspaceID = workspace.id;
-    let cancelled = false;
-
-    async function loadEvents() {
-      setLoadingEvents(true);
-      setEventError(null);
-      try {
-        const loaded = await listWorkspaceEvents(workspaceID);
-        if (!cancelled) {
-          setEvents(loaded);
-          setSelectedEventID((current) => {
-            const nextID = nextSelectedEvent(current, loaded)?.id ?? null;
-            if (nextID) void storeSelectedEventID(nextID);
-            return nextID;
-          });
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          const message = caught instanceof Error ? caught.message : 'Unable to load workspace events';
-          setEventError(message.toLowerCase().includes('forbidden') ? 'Forbidden: this account cannot load events for the selected workspace. Try another workspace or sign in again.' : message);
-          setEvents([]);
-          setSelectedEventID(null);
-          void clearSelectedEventID();
-        }
-      } finally {
-        if (!cancelled) setLoadingEvents(false);
-      }
-    }
-
-    void loadEvents();
-    return () => {
-      cancelled = true;
-    };
-  }, [workspace?.id, hydratingSelection]);
-
   if (authLoading || hydratingSelection) return <CenteredStaffState title="Checking dashboard…" />;
 
   if (!user) {
     return (
       <AppChrome>
         <View style={styles.authGate}>
+          <LoadProblem error={accountError} loadedAt={null} onRetry={() => void refresh()} />
           <Text style={styles.emptyTitle}>Staff mode requires sign in</Text>
           <Text style={styles.emptyBody}>Sign in with a workspace account to use door and event operations.</Text>
           <Link href={{ pathname: '/login', params: { next: '/staff' } }} style={styles.authButton}>Sign in</Link>
@@ -133,9 +97,9 @@ export default function StaffScreen() {
     );
   }
 
-  const activeEvent = events.find((event) => event.id === selectedEventID) ?? null;
+  const activeEvent = nextSelectedEvent(selectedEventID, events);
   const selectionReady = staffSelectionReady(workspace, activeEvent);
-  const activeEventDate = activeEvent ? `${formatShowDay(activeEvent.startsAt, activeEvent.timeZone)} • ${formatShowHour(activeEvent.startsAt, activeEvent.timeZone)}` : eventError ?? 'Create an event to use door tools';
+  const activeEventDate = activeEvent ? `${formatShowDay(activeEvent.startsAt, activeEvent.timeZone)} • ${formatShowHour(activeEvent.startsAt, activeEvent.timeZone)}` : loadedEvents ? 'Create an event to use door tools' : '';
   const initials = (user.displayName || user.email).slice(0, 2).toUpperCase();
   const remainingTickets = activeEvent ? Math.max(activeEvent.ticketAllocation - activeEvent.reservedCount, 0) : null;
 
@@ -161,8 +125,6 @@ export default function StaffScreen() {
                 onPress={() => {
                   setSelectedWorkspaceID(candidate.id);
                   setSelectedEventID(null);
-                  setEvents([]);
-                  setEventError(null);
                   void storeSelectedWorkspaceID(candidate.id);
                   void clearSelectedEventID();
                 }}
@@ -177,11 +139,13 @@ export default function StaffScreen() {
           </ScrollView>
         </View>
 
+        {eventError ? <View style={styles.problem}><LoadProblem error={eventError} loadedAt={loadedAt} onRetry={reload} /></View> : null}
+
         <View style={styles.activeEvent}>
           {activeEvent ? <Image source={{ uri: activeEvent.imageUrl || eventArtwork(activeEvent.publicSlug ?? activeEvent.id) }} style={styles.activeImage} resizeMode="cover" /> : <View style={styles.activeImagePlaceholder} />}
           <View style={styles.activeEventCopy}>
             <Text style={styles.mutedTiny}>Active Event</Text>
-            <Text style={styles.activeTitle}>{activeEvent ? selectedEventLabel(activeEvent) : (loadingEvents ? 'Loading events…' : 'No workspace events')}</Text>
+            <Text style={styles.activeTitle}>{activeEvent ? selectedEventLabel(activeEvent) : (loadingEvents ? 'Loading events…' : loadedEvents ? 'No workspace events' : 'Events not loaded')}</Text>
             <Text style={styles.mutedTiny}>{activeEventDate}</Text>
           </View>
         </View>
@@ -201,18 +165,18 @@ export default function StaffScreen() {
                 </Pressable>
               );
             })}
-            {!loadingEvents && events.length === 0 ? <Text style={styles.emptyInline}>{staffSelectionEmptyCopy(staffWorkspaces, events)}</Text> : null}
+            {loadedEvents && events.length === 0 ? <Text style={styles.emptyInline}>{staffSelectionEmptyCopy(staffWorkspaces, events)}</Text> : null}
           </ScrollView>
         </View>
 
         <View style={styles.grid}>
           {coordinator ? <DashboardCard to={{ pathname: '/event-edit', params: { workspaceId: workspace.id } }} icon={<CalendarPlus size={24} color={tokens.color.text.inverse} />} title="Create Event" subtitle="Draft & publish" primary /> : null}
-          {coordinator ? <DashboardCard to={activeEvent ? { pathname: '/event-edit', params: { eventId: activeEvent.id, workspaceId: workspace.id } } : { pathname: '/event-edit', params: { workspaceId: workspace.id } }} icon={<Pencil size={24} color={tokens.color.text.primary} />} title="Edit Event" subtitle="Basics & tickets" /> : null}
+          {coordinator ? <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/event-edit', params: { eventId: activeEvent.id, workspaceId: workspace.id } } : '/staff'} icon={<Pencil size={24} color={tokens.color.text.primary} />} title="Edit Event" subtitle="Basics & tickets" /> : null}
           {coordinator ? <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/readiness', params: { eventId: activeEvent.id } } : '/staff'} icon={<ClipboardCheck size={24} color={tokens.color.text.inverse} />} title="Readiness" subtitle="Setup checklist" primary /> : null}
-          <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/scanner', params: { eventId: activeEvent.id } } : '/staff'} icon={<QrCode size={24} color={tokens.color.text.inverse} />} title="Scan Tickets" subtitle="Run the door" primary />
+          {doorAllowed ? <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/scanner', params: { eventId: activeEvent.id } } : '/staff'} icon={<QrCode size={24} color={tokens.color.text.inverse} />} title="Scan Tickets" subtitle="Run the door" primary /> : null}
           <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/run-of-show', params: { eventId: activeEvent.id } } : '/staff'} icon={<ListChecks size={24} color={tokens.color.text.primary} />} title="Run of Show" subtitle="Event timeline" />
           {coordinator ? <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/roles', params: { eventId: activeEvent.id } } : '/staff'} icon={<UserPlus size={24} color={tokens.color.text.primary} />} title="Roles" subtitle="Applicants" /> : null}
-          <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/door', params: { eventId: activeEvent.id } } : '/staff'} icon={<Users size={24} color={tokens.color.text.primary} />} title="Guest List" subtitle="VIP & Comp" />
+          {doorAllowed ? <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/door', params: { eventId: activeEvent.id } } : '/staff'} icon={<Users size={24} color={tokens.color.text.primary} />} title="Guest List" subtitle="VIP & Comp" /> : null}
           <DashboardCard disabled={!selectionReady} to={activeEvent ? { pathname: '/event-dashboard', params: { eventId: activeEvent.id } } : '/staff'} icon={<Mic2 size={24} color={tokens.color.text.primary} />} title="Live Event" subtitle="Counters" />
         </View>
 
@@ -225,7 +189,6 @@ export default function StaffScreen() {
             </View>
             <View style={styles.statPercent}><ShieldCheck size={16} color={tokens.color.status.success} /><Text style={styles.percentText}>{activeEvent ? activeEvent.status : '—'}</Text></View>
           </View>
-          {eventError ? <Text style={styles.error}>{eventError}</Text> : null}
           <Text onPress={() => void signOut()} style={styles.signOut}>Sign out {user.email}</Text>
         </View>
       </ScrollView>
@@ -286,6 +249,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   avatarText: { color: tokens.color.text.inverse, fontWeight: '700' },
   activeEvent: { backgroundColor: tokens.color.surface.inset, borderRadius: tokens.radius.panel, padding: 20, marginBottom: 24, flexDirection: 'row', gap: 16, alignItems: 'center' },
   activeEventCopy: { flex: 1 },
+  problem: { marginBottom: 24 },
   activeImage: { width: 64, height: 64, borderRadius: 16 },
   activeImagePlaceholder: { width: 64, height: 64, borderRadius: tokens.radius.control, backgroundColor: tokens.color.border.subtle },
   mutedTiny: { color: tokens.color.text.muted, fontSize: tokens.type['label'], fontWeight: '600', marginBottom: 4 },
@@ -327,6 +291,5 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   statTotal: { fontSize: 16, fontWeight: '400', color: tokens.color.text.muted },
   statPercent: { flexDirection: 'row', alignItems: 'center', gap: 4 },
   percentText: { color: tokens.color.status.success, fontWeight: '700', fontSize: 14 },
-  error: { color: tokens.color.status.danger, fontWeight: '700', lineHeight: 20, marginTop: 12 },
   signOut: { color: tokens.color.text.muted, fontWeight: '700', textAlign: 'center', marginTop: 18 },
 });

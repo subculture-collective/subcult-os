@@ -2,10 +2,11 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { router } from 'expo-router';
 import { Search, Ticket } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { loadSavedTickets, type SavedTicket } from '@/tickets/walletStore';
+import { useScreenData } from '@/navigation/useScreenData';
+import { loadSavedTickets } from '@/tickets/walletStore';
 import { AppChrome } from '@/ui/AppChrome';
 import { Field } from '@/ui/Field';
 import { Pill } from '@/ui/Pill';
@@ -17,25 +18,9 @@ export default function TicketsScreen() {
   const styles = useThemedStyles(createStyles);
 
   const [code, setCode] = useState('');
-  const [savedTickets, setSavedTickets] = useState<SavedTicket[]>([]);
-  const [loaded, setLoaded] = useState(false);
+  const { data, loading } = useScreenData('wallet', loadSavedTickets);
+  const savedTickets = data ?? [];
   const normalizedCode = code.trim();
-
-  useEffect(() => {
-    let cancelled = false;
-    async function loadWallet() {
-      try {
-        const loaded = await loadSavedTickets();
-        if (!cancelled) setSavedTickets(loaded);
-      } finally {
-        if (!cancelled) setLoaded(true);
-      }
-    }
-    void loadWallet();
-    return () => {
-      cancelled = true;
-    };
-  }, []);
 
   function openTicket() {
     if (!normalizedCode) {
@@ -68,8 +53,8 @@ export default function TicketsScreen() {
           {savedTickets.length === 0 ? (
             <View style={styles.emptyCard}>
               <View style={styles.emptyIcon}><Ticket size={30} color={tokens.color.text.primary} /></View>
-              <Text style={styles.emptyTitle}>{ticketWalletEmptyCopy(loaded)}</Text>
-              <Text style={styles.emptyBody}>{loaded ? 'Tickets you reserve or look up on this phone are kept here.' : 'Loading saved tickets…'}</Text>
+              <Text style={styles.emptyTitle}>{ticketWalletEmptyCopy(!loading)}</Text>
+              <Text style={styles.emptyBody}>{!loading ? 'Tickets you reserve or look up on this phone are kept here.' : 'Loading saved tickets…'}</Text>
             </View>
           ) : savedTickets.map((ticket) => (
             <Pressable key={ticket.code} onPress={() => router.push({ pathname: '/ticket', params: { code: ticket.code } })} style={styles.savedTicketCard}>

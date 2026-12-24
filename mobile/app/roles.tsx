@@ -2,21 +2,27 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, Plus, Users, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
-import { createEventRole, listEventRoleApplications, listEventRoles, reviewEventRoleApplication, updateEventRole } from '@/api/staff';
+import { createEventRole, getEvent, listEventRoleApplications, listEventRoles, reviewEventRoleApplication, updateEventRole } from '@/api/staff';
 import type { EventRoleApplicationDTO, EventRoleApplicationStatus, EventRoleDTO } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
+import { canManageCrew, workspaceOfEvent } from '@/modules/staff/staffOperatorModel';
 import { safeBack } from '@/navigation/safeBack';
+import { useScreenData } from '@/navigation/useScreenData';
+import { ConfirmAction } from '@/ui/ConfirmAction';
 import { Field } from '@/ui/Field';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 
-const reviewActions: { label: string; status: EventRoleApplicationStatus }[] = [
+// The applicant gets an email about the ones with an answer.
+const reviewActions: { label: string; status: EventRoleApplicationStatus; answer?: string }[] = [
   { label: 'Review', status: 'under_review' },
-  { label: 'Accept', status: 'accepted' },
-  { label: 'Waitlist', status: 'waitlisted' },
-  { label: 'Reject', status: 'rejected' },
+  { label: 'Accept', status: 'accepted', answer: 'was accepted' },
+  { label: 'Waitlist', status: 'waitlisted', answer: 'is on the waitlist' },
+  { label: 'Reject', status: 'rejected', answer: 'was rejected' },
   { label: 'Confirm', status: 'confirmed' },
 ];
 
@@ -26,9 +32,14 @@ export default function RolesScreen() {
 
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
-  const [roles, setRoles] = useState<EventRoleDTO[]>([]);
-  const [applications, setApplications] = useState<EventRoleApplicationDTO[]>([]);
-  const [loading, setLoading] = useState(Boolean(eventID));
+  const { user } = useAuth();
+  const { data, loadedAt, loading, error: loadError, reload, change } = useScreenData(eventID, async () => {
+    const [event, roles, applications] = await Promise.all([getEvent(eventID), listEventRoles(eventID), listEventRoleApplications(eventID)]);
+    return { event, roles, applications };
+  });
+  const roles = data?.roles ?? [];
+  const applications = data?.applications ?? [];
+  const canManage = canManageCrew(workspaceOfEvent(user?.workspaces, data?.event ?? null));
   const [error, setError] = useState<string | null>(eventID ? null : 'Missing event ID. Open Roles from Staff mode.');
   const [name, setName] = useState('');
   const [description, setDescription] = useState('');
@@ -38,30 +49,7 @@ export default function RolesScreen() {
   const [editingRoleID, setEditingRoleID] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [updatingID, setUpdatingID] = useState<string | null>(null);
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!eventID) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [loadedRoles, loadedApplications] = await Promise.all([listEventRoles(eventID), listEventRoleApplications(eventID)]);
-        if (!cancelled) {
-          setRoles(loadedRoles);
-          setApplications(loadedApplications);
-        }
-      } catch (caught) {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Unable to load roles');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [eventID]);
+  const [asking, setAsking] = useState<{ applicationID: string; status: EventRoleApplicationStatus } | null>(null);
 
   async function saveRole() {
     const trimmedName = name.trim();
@@ -79,11 +67,11 @@ export default function RolesScreen() {
     try {
       if (editingRoleID) {
         const updated = await updateEventRole(eventID, editingRoleID, { name: trimmedName, description: description.trim(), capacity: nextCapacity, public: isPublic, active: isActive });
-        setRoles((current) => current.map((role) => (role.id === updated.id ? updated : role)));
+        change((current) => ({ ...current, roles: current.roles.map((role) => (role.id === updated.id ? updated : role)) }));
         stopEditingRole();
       } else {
         const created = await createEventRole(eventID, { name: trimmedName, description: description.trim(), capacity: nextCapacity, public: isPublic });
-        setRoles((current) => [created, ...current]);
+        change((current) => ({ ...current, roles: [created, ...current.roles.filter((role) => role.id !== created.id)] }));
         resetRoleForm();
       }
     } catch (caught) {
@@ -122,7 +110,8 @@ export default function RolesScreen() {
     setError(null);
     try {
       const updated = await reviewEventRoleApplication(eventID, application.id, status);
-      setApplications((current) => current.map((candidate) => (candidate.id === updated.id ? updated : candidate)));
+      change((current) => ({ ...current, applications: current.applications.map((candidate) => (candidate.id === updated.id ? updated : candidate)) }));
+      setAsking(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to update application');
     } finally {
@@ -148,38 +137,42 @@ export default function RolesScreen() {
 
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {loading ? <Text style={styles.message}>Loading roles…</Text> : null}
+        <LoadProblem error={loadError} loadedAt={loadedAt} onRetry={reload} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
+        {data && !canManage ? <Text style={styles.message}>Only an owner of the workspace can change roles and answer applications.</Text> : null}
 
-        <View style={styles.panel}>
-          <View style={styles.panelHeaderRow}>
-            <Text style={styles.panelTitle}>{editingRoleID ? 'Edit role' : 'Create role'}</Text>
+        {canManage ? (
+          <View style={styles.panel}>
+            <View style={styles.panelHeaderRow}>
+              <Text style={styles.panelTitle}>{editingRoleID ? 'Edit role' : 'Create role'}</Text>
+              {editingRoleID ? (
+                <Pressable onPress={stopEditingRole} style={styles.cancelEditButton}><X size={16} color={tokens.color.text.muted} /></Pressable>
+              ) : null}
+            </View>
+            <Field value={name} onChangeText={setName} placeholder="Door volunteer, performer, vendor…" />
+            <Field value={capacity} onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))} placeholder="Capacity" keyboardType="number-pad" />
+            <View style={styles.visibilityRow}>
+              <VisibilityButton label="Public" selected={isPublic} onPress={() => setIsPublic(true)} />
+              <VisibilityButton label="Private" selected={!isPublic} onPress={() => setIsPublic(false)} />
+            </View>
+            <Text style={styles.helpText}>{isPublic ? 'Public roles can appear on the attendee-facing event page.' : 'Private roles stay internal for organizer planning.'}</Text>
             {editingRoleID ? (
-              <Pressable onPress={stopEditingRole} style={styles.cancelEditButton}><X size={16} color={tokens.color.text.muted} /></Pressable>
+              <>
+                <View style={styles.visibilityRow}>
+                  <VisibilityButton label="Active" selected={isActive} onPress={() => setIsActive(true)} />
+                  <VisibilityButton label="Inactive" selected={!isActive} onPress={() => setIsActive(false)} />
+                </View>
+                <Text style={styles.helpText}>{isActive ? 'Active roles can receive applications if public.' : 'Inactive roles stay in organizer history but are hidden from public application flow.'}</Text>
+              </>
             ) : null}
+            <Field value={description} onChangeText={setDescription} placeholder="What should applicants know?" multiline style={styles.textArea} />
+            <PrimaryButton busy={creating} onPress={() => void saveRole()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingRoleID ? 'Save role' : 'Create role'} />
           </View>
-          <Field value={name} onChangeText={setName} placeholder="Door volunteer, performer, vendor…" />
-          <Field value={capacity} onChangeText={(value) => setCapacity(value.replace(/[^0-9]/g, ''))} placeholder="Capacity" keyboardType="number-pad" />
-          <View style={styles.visibilityRow}>
-            <VisibilityButton label="Public" selected={isPublic} onPress={() => setIsPublic(true)} />
-            <VisibilityButton label="Private" selected={!isPublic} onPress={() => setIsPublic(false)} />
-          </View>
-          <Text style={styles.helpText}>{isPublic ? 'Public roles can appear on the attendee-facing event page.' : 'Private roles stay internal for organizer planning.'}</Text>
-          {editingRoleID ? (
-            <>
-              <View style={styles.visibilityRow}>
-                <VisibilityButton label="Active" selected={isActive} onPress={() => setIsActive(true)} />
-                <VisibilityButton label="Inactive" selected={!isActive} onPress={() => setIsActive(false)} />
-              </View>
-              <Text style={styles.helpText}>{isActive ? 'Active roles can receive applications if public.' : 'Inactive roles stay in organizer history but are hidden from public application flow.'}</Text>
-            </>
-          ) : null}
-          <Field value={description} onChangeText={setDescription} placeholder="What should applicants know?" multiline style={styles.textArea} />
-          <PrimaryButton busy={creating} onPress={() => void saveRole()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingRoleID ? 'Save role' : 'Create role'} />
-        </View>
+        ) : null}
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Open roles</Text>
-          {roles.length === 0 ? <Text style={styles.message}>No roles yet.</Text> : null}
+          {data && roles.length === 0 ? <Text style={styles.message}>No roles yet.</Text> : null}
           {roles.map((role) => (
             <View key={role.id} style={styles.roleCard}>
               <View style={styles.roleIcon}><Users size={18} color={tokens.color.text.primary} /></View>
@@ -187,7 +180,7 @@ export default function RolesScreen() {
                 <Text style={styles.roleName}>{role.name}</Text>
                 <Text style={styles.roleMeta}>{role.capacity > 0 ? `${role.capacity} spots` : 'No limit'} · {role.public ? 'public' : 'private'} · {role.active ? 'active' : 'inactive'}</Text>
                 {role.description ? <Text style={styles.roleDescription}>{role.description}</Text> : null}
-                <PrimaryButton variant="secondary" onPress={() => startEditingRole(role)} style={styles.editRoleButton} label="Edit role" />
+                {canManage ? <PrimaryButton variant="secondary" onPress={() => startEditingRole(role)} style={styles.editRoleButton} label="Edit role" /> : null}
               </View>
             </View>
           ))}
@@ -195,24 +188,32 @@ export default function RolesScreen() {
 
         <View style={styles.section}>
           <Text style={styles.sectionTitle}>Applications</Text>
-          {applications.length === 0 ? <Text style={styles.message}>No applications yet.</Text> : null}
-          {applications.map((application) => (
-            <View key={application.id} style={styles.applicationCard}>
-              <View style={styles.applicationHeader}>
-                <View style={styles.applicantCopy}>
-                  <Text style={styles.applicantName}>{application.applicantName}</Text>
-                  <Text style={styles.roleMeta}>{roleName(application.roleId)} · {application.applicantEmail}</Text>
+          {data && applications.length === 0 ? <Text style={styles.message}>No applications yet.</Text> : null}
+          {applications.map((application) => {
+            const asked = asking?.applicationID === application.id ? reviewActions.find((action) => action.status === asking.status) : undefined;
+            return (
+              <View key={application.id} style={styles.applicationCard}>
+                <View style={styles.applicationHeader}>
+                  <View style={styles.applicantCopy}>
+                    <Text style={styles.applicantName}>{application.applicantName}</Text>
+                    <Text style={styles.roleMeta}>{roleName(application.roleId)} · {application.applicantEmail}</Text>
+                  </View>
+                  <Pill tone="info">{application.status.replaceAll('_', ' ')}</Pill>
                 </View>
-                <Pill tone="info">{application.status}</Pill>
+                {application.message ? <Text style={styles.applicationMessage}>{application.message}</Text> : null}
+                {canManage ? (
+                  <View style={styles.actionsRow}>
+                    {reviewActions.map((action) => (
+                      <PrimaryButton key={action.status} variant="secondary" disabled={updatingID === application.id || application.status === action.status} onPress={() => (action.answer ? setAsking({ applicationID: application.id, status: action.status }) : void review(application, action.status))} label={updatingID === application.id ? 'Saving…' : action.label} />
+                    ))}
+                  </View>
+                ) : null}
+                {canManage && asked && asked.status !== application.status ? (
+                  <ConfirmAction question={`Email ${application.applicantName} (${application.applicantEmail}) that their application ${asked.answer}?`} action={asked.label} keep="Not now" busy={updatingID === application.id} onConfirm={() => void review(application, asked.status)} onKeep={() => setAsking(null)} />
+                ) : null}
               </View>
-              {application.message ? <Text style={styles.applicationMessage}>{application.message}</Text> : null}
-              <View style={styles.actionsRow}>
-                {reviewActions.map((action) => (
-                  <PrimaryButton key={action.status} variant="secondary" disabled={updatingID === application.id || application.status === action.status} onPress={() => void review(application, action.status)} label={updatingID === application.id ? 'Saving…' : action.label} />
-                ))}
-              </View>
-            </View>
-          ))}
+            );
+          })}
         </View>
       </ScrollView>
     </View>

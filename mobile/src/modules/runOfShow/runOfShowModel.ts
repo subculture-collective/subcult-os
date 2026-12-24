@@ -73,8 +73,21 @@ export function sortRunOfShowItems(items: EventStaffingItemDTO[]) {
 	return [...items].sort(compareRunOfShowItems);
 }
 
-export function applyRunOfShowStatusUpdate(items: EventStaffingItemDTO[], updatedItem: EventStaffingItemDTO) {
-	return sortRunOfShowItems(items.map((item) => (item.id === updatedItem.id ? updatedItem : item)));
+/** Puts an item that was just saved in its place, whether or not the list already has it. */
+export function withRunOfShowItem(items: EventStaffingItemDTO[], saved: EventStaffingItemDTO) {
+	return sortRunOfShowItems([...items.filter((item) => item.id !== saved.id), saved]);
+}
+
+/** What an item becomes when somebody opens it again. */
+export function reopenedStaffingStatus(item: Pick<EventStaffingItemDTO, 'capacity' | 'filledCount'>): EventStaffingItemDTO['status'] {
+	return item.filledCount >= item.capacity ? 'assigned' : 'open';
+}
+
+/** What cancelling an item does to the people who hold it. */
+export function cancelStaffingQuestion(item: Pick<EventStaffingItemDTO, 'title' | 'claims'>) {
+	const people = item.claims.length;
+	if (people === 0) return `Cancel “${item.title}”?`;
+	return `Cancel “${item.title}”? ${people === 1 ? 'One person loses their place' : `${people} people lose their places`}. Opening it again does not bring ${people === 1 ? 'it' : 'them'} back.`;
 }
 
 export function staffingStatusLabel(status: EventStaffingItemDTO['status']) {

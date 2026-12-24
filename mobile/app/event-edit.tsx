@@ -13,6 +13,7 @@ import { safeBack } from '@/navigation/safeBack';
 import { isDraftEvent } from '@/events/eventLifecycle';
 import { storeSelectedEventID } from '@/staff/selectionStore';
 import { Field } from '@/ui/Field';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
 	createEmptyEventEditForm,
@@ -48,6 +49,7 @@ export default function EventEditScreen() {
 	const [selectedImage, setSelectedImage] = useState<ImagePicker.ImagePickerAsset | null>(null);
 	const [error, setError] = useState<string | null>(null);
 	const [notice, setNotice] = useState<string | null>(null);
+	const [attempt, setAttempt] = useState(0);
 
 	const targetWorkspaceID = workspaceID || event?.workspaceId || user?.workspaces[0]?.id || '';
 	const workspace = user?.workspaces.find((candidate) => candidate.id === targetWorkspaceID) ?? user?.workspaces[0] ?? null;
@@ -79,7 +81,7 @@ export default function EventEditScreen() {
 		return () => {
 			cancelled = true;
 		};
-	}, [eventID]);
+	}, [eventID, attempt]);
 
 	function updateField<K extends keyof EventEditFormState>(key: K, value: EventEditFormState[K]) {
 		setForm((current) => ({ ...current, [key]: value }));
@@ -155,21 +157,35 @@ export default function EventEditScreen() {
 	if (!workspace) return <CenteredState title="No workspace found" body="Create or join a workspace before creating events." />;
 	if (!editing && !targetWorkspaceID) return <CenteredState title="Missing workspace" body="Open event creation from Staff mode." />;
 
-	return (
-		<KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
-			<View style={styles.header}>
-				<Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
-					<ChevronLeft size={24} color={tokens.color.text.primary} />
-				</Pressable>
-				<View style={styles.headerCopy}>
-					<Text style={styles.kicker}>{editing ? 'Edit event' : 'Create event'}</Text>
-					<Text style={styles.title}>{editing ? 'Event setup' : 'New event'}</Text>
-					<Text style={styles.subtitle}>{workspace.name}</Text>
+	const header = (
+		<View style={styles.header}>
+			<Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+				<ChevronLeft size={24} color={tokens.color.text.primary} />
+			</Pressable>
+			<View style={styles.headerCopy}>
+				<Text style={styles.kicker}>{editing ? 'Edit event' : 'Create event'}</Text>
+				<Text style={styles.title}>{editing ? 'Event setup' : 'New event'}</Text>
+				<Text style={styles.subtitle}>{workspace.name}</Text>
+			</View>
+		</View>
+	);
+	// An empty form would save over the show that did not load.
+	if (editing && event?.id !== eventID) {
+		return (
+			<View style={styles.screen}>
+				{header}
+				<View style={styles.content}>
+					{loading ? <Text style={styles.message}>Loading event…</Text> : <LoadProblem error={error} loadedAt={null} onRetry={() => setAttempt(attempt + 1)} />}
 				</View>
 			</View>
+		);
+	}
+
+	return (
+		<KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
+			{header}
 
 			<ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-				{loading ? <Text style={styles.message}>Loading event…</Text> : null}
 				{error ? <Text style={styles.error}>{error}</Text> : null}
 				{notice ? <Text style={styles.notice}>{notice}</Text> : null}
 

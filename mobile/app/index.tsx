@@ -7,13 +7,13 @@ import { Image, ScrollView, StyleSheet, Text, TextInput, View } from 'react-nati
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { listPublicEvents } from '@/api/events';
-import type { PublicEventSummaryDTO } from '@/api/types';
 import { eventArtwork } from '@/data/eventArtwork';
+import { useScreenData } from '@/navigation/useScreenData';
 import { AppChrome } from '@/ui/AppChrome';
+import { LoadProblem } from '@/ui/LoadProblem';
 import {
 	discoveryEmptyBody,
 	discoveryEmptyTitle,
-	discoveryErrorCopy,
 	discoveryLoadingCopy,
 	discoveryPricingLabel,
 	discoverySearchPlaceholder,
@@ -26,49 +26,23 @@ export default function DiscoveryFeedScreen() {
   const tokens = useThemeTokens();
   const styles = useThemedStyles(createStyles);
 
-	const [events, setEvents] = useState<PublicEventSummaryDTO[]>([]);
-	const [loading, setLoading] = useState(true);
-	const [error, setError] = useState<string | null>(null);
+	const [typed, setTyped] = useState('');
 	const [searchQuery, setSearchQuery] = useState('');
 	const [viewportHeight, setViewportHeight] = useState(0);
+	const { data: events, error, reload } = useScreenData(`search:${searchQuery}`, () => listPublicEvents(searchQuery));
 
+	// Not one request for every letter.
 	useEffect(() => {
-		let cancelled = false;
-
-		async function load() {
-			setLoading(true);
-			setError(null);
-
-			try {
-				const loaded = await listPublicEvents(searchQuery);
-				if (!cancelled) {
-					setEvents(loaded);
-				}
-			} catch (caught) {
-				if (!cancelled) {
-					setError(caught instanceof Error ? caught.message : 'Unable to load events');
-					setEvents([]);
-				}
-			} finally {
-				if (!cancelled) {
-					setLoading(false);
-				}
-			}
-		}
-
-		void load();
-
-		return () => {
-			cancelled = true;
-		};
-	}, [searchQuery]);
+		const timer = setTimeout(() => setSearchQuery(typed.trim()), 300);
+		return () => clearTimeout(timer);
+	}, [typed]);
 
 	const insets = useSafeAreaInsets();
 	const searchBar = (
 		<View style={[styles.searchWrap, { top: insets.top + 16 }]}>
 			<TextInput
-				value={searchQuery}
-				onChangeText={setSearchQuery}
+				value={typed}
+				onChangeText={setTyped}
 				placeholder={discoverySearchPlaceholder}
 				placeholderTextColor={tokens.color.text.muted}
 				style={styles.searchInput}
@@ -77,24 +51,12 @@ export default function DiscoveryFeedScreen() {
 		</View>
 	);
 
-	if (loading) {
+	if (!events) {
 		return (
 			<AppChrome>
 				{searchBar}
 				<View style={styles.centerState}>
-					<Text style={styles.centerTitle}>{discoveryLoadingCopy}</Text>
-				</View>
-			</AppChrome>
-		);
-	}
-
-	if (error) {
-		return (
-			<AppChrome>
-				{searchBar}
-				<View style={styles.centerState}>
-					<Text style={styles.centerTitle}>Could not load events</Text>
-					<Text style={styles.centerBody}>{discoveryErrorCopy(error)}</Text>
+					{error ? <LoadProblem error={error} loadedAt={null} onRetry={reload} /> : <Text style={styles.centerTitle}>{discoveryLoadingCopy}</Text>}
 				</View>
 			</AppChrome>
 		);

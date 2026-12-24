@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { canCoordinate, nextSelectedEvent, operatorWorkspaces, selectedEventLabel, selectedWorkspaceLabel, staffSelectionEmptyCopy, staffSelectionReady } from './staffOperatorModel';
+import { canCoordinate, canManageCrew, canRunDoor, nextSelectedEvent, operatorWorkspaces, selectedEventLabel, selectedWorkspaceLabel, staffSelectionEmptyCopy, staffSelectionReady, workspaceOfEvent } from './staffOperatorModel';
 
 describe('staffOperatorModel', () => {
 	const workspace = { id: 'workspace-1', name: 'Main Workspace', role: 'owner' } as const;
@@ -39,5 +39,16 @@ describe('staffOperatorModel', () => {
 		for (const role of ['owner', 'organizer'] as const) expect(canCoordinate({ id: 'w', name: 'W', role })).toBe(true);
 		for (const role of ['crew', 'member', 'door', 'finance', 'participant'] as const) expect(canCoordinate({ id: 'w', name: 'W', role })).toBe(false);
 		expect(canCoordinate(null)).toBe(false);
+	});
+	it('offers the door to its own role and the owner, and shifts and roles to the owner', () => {
+		const who = (allowed: typeof canRunDoor) => (['owner', 'organizer', 'finance', 'door', 'crew', 'member', 'participant'] as const).filter((role) => allowed({ id: 'w', name: 'W', role }));
+		expect(who(canRunDoor)).toEqual(['owner', 'door']);
+		expect(who(canManageCrew)).toEqual(['owner']);
+		expect(canRunDoor(null) || canManageCrew(null)).toBe(false);
+	});
+	it('knows which Workspace an Event belongs to', () => {
+		expect(workspaceOfEvent([workspace], { workspaceId: 'workspace-1' })).toBe(workspace);
+		expect(workspaceOfEvent([workspace], { workspaceId: 'another' })).toBeNull();
+		expect(workspaceOfEvent(undefined, null)).toBeNull();
 	});
 });

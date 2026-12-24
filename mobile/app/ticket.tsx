@@ -14,6 +14,7 @@ import { ApiError } from '@/api/client';
 import { getTicket } from '@/api/tickets';
 import type { TicketDTO } from '@/api/types';
 import { safeBack } from '@/navigation/safeBack';
+import { useAtFront } from '@/navigation/useScreenData';
 import { findSavedTicket, saveTicketToWallet, type SavedTicket } from '@/tickets/walletStore';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
@@ -45,7 +46,11 @@ export default function TicketScreen() {
   // The copy on this phone fills in while the server has not answered, or cannot be reached.
   const ticket = [loaded, saved].find((candidate) => candidate?.code === code) ?? null;
 
+  // A guest who comes back from paying looks at this screen again.
+  useAtFront(() => setAttempt((current) => current + 1));
+
   useEffect(() => {
+    if (attempt === 0) return;
     let cancelled = false;
 
     async function load() {
