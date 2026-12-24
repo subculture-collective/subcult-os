@@ -5,6 +5,8 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+
+	"github.com/stripe/stripe-go/v85"
 )
 
 type moneySummaryFixture struct {
@@ -169,4 +171,39 @@ func TestMoneySummaryAuthority(t *testing.T) {
 	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/members/"+memberID+"/revoke", map[string]any{}, http.StatusOK)
 	as(http.StatusForbidden)
 	doJSON(t, http.MethodPut, fx.app, nil, fx.path, request, http.StatusUnauthorized)
+}
+
+func TestMoneySummaryLeavesOutMoneyThatGuestsGotBack(t *testing.T) {
+	r := newRefundFixture(t)
+	event := "/api/events/" + r.eventID
+	r.inStripe(500)
+	r.send(r.notice(stripe.EventTypeChargeRefunded, r.paymentID))
+	postJSON(t, r.app, r.ownerCookie, event+"/end-of-night", map[string]any{}, http.StatusOK)
+	postJSON(t, r.app, r.ownerCookie, event+"/settlement/finalize", map[string]any{}, http.StatusOK)
+	draft := func() map[string]any {
+		return mustObject(t, getJSON(t, r.app, r.ownerCookie, event+"/money-summary", http.StatusOK).JSON)
+	}
+	public := func() map[string]any {
+		show := getJSON(t, r.app, nil, "/api/public/events/"+r.slug+"/money-summary", http.StatusOK)
+		return mustObject(t, mustObject(t, show.JSON)["moneySummary"])
+	}
+	first := draft()
+	if entry := mustObject(t, first["entries"].([]any)[0]); entry["amountCents"] != float64(1000) || entry["label"] != "Paid tickets, less refunds" {
+		t.Fatalf("tickets = %v", entry)
+	}
+	request := map[string]any{"revision": first["revision"], "categories": map[string]string{}, "remainder": "next_show"}
+	doJSON(t, http.MethodPut, r.app, r.ownerCookie, event+"/money-summary", request, http.StatusOK)
+	if summary := public(); summary["outOfDate"] != false {
+		t.Fatalf("public summary = %v", summary)
+	}
+
+	// The rest goes back after closing, which leaves the ticket and the report alone.
+	r.inStripe(1000)
+	r.send(r.notice(stripe.EventTypeChargeRefunded, r.paymentID))
+	if summary := public(); summary["outOfDate"] != true {
+		t.Fatalf("public summary = %v", summary)
+	}
+	if entries := draft()["entries"].([]any); len(entries) != 0 {
+		t.Fatalf("no ticket money is left, but the draft has %v", entries)
+	}
 }

@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"strings"
 	"testing"
 
 	"github.com/stripe/stripe-go/v85"
@@ -239,4 +240,41 @@ func TestSettledPaymentProblemIsNotRepeated(t *testing.T) {
 	if s.provider.ended != 1 || len(s.problems()) != 1 {
 		t.Fatalf("ended=%d problems=%v", s.provider.ended, s.problems())
 	}
+	// Nobody is paying any more, so the show can close.
+	report := postJSON(t, s.app, s.ownerCookie, "/api/events/"+s.eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+	if summary := mustObject(t, mustObject(t, report.JSON)["settlementSummary"]); summary["pendingTicketCount"] != float64(1) {
+		t.Fatalf("summary = %v", summary)
+	}
+}
+
+// The settlement can hear of a payment first, and Stripe's own notice can come much later.
+func TestLateNoticeAboutAPaidTicketIsNoProblem(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.buy(http.StatusOK)
+	s.provider.paid = true
+	s.later(true)
+	s.expect("paid", "fulfilled")
+	postJSON(t, s.app, s.ownerCookie, "/api/events/"+s.eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+	for _, request := range s.provider.sessions {
+		notice := checkoutAttemptEvent(t, testStripeEventID(t, "evt_late"), s.provider.id(request), request.TicketID, request.EventID, request.CheckoutAttemptID)
+		if err := s.app.processStripeWebhookEvent(t.Context(), notice); err != nil {
+			t.Fatal(err)
+		}
+	}
+	if problems := s.problems(); len(problems) != 0 {
+		t.Fatalf("a guest with a paid ticket is listed as a problem: %v", problems)
+	}
+}
+
+func TestOpenCheckoutDelaysClosingOnlyUntilItEnds(t *testing.T) {
+	s := newSettlementFixture(t)
+	s.buy(http.StatusOK)
+	closing := "/api/events/" + s.eventID + "/end-of-night"
+	if reply := postJSON(t, s.app, s.ownerCookie, closing, map[string]any{}, http.StatusConflict); !strings.Contains(reply.Body, "still paying") {
+		t.Fatal(reply.Body)
+	}
+	// The hold is over now instead of in 45 minutes, so the next settlement ends it.
+	s.later(false)
+	s.expect("cancelled", "expired")
+	postJSON(t, s.app, s.ownerCookie, closing, map[string]any{}, http.StatusOK)
 }

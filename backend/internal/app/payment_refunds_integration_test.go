@@ -265,3 +265,14 @@ func TestRefundNoticeIsRetriedWhenStripeCannotBeAsked(t *testing.T) {
 		t.Fatalf("ticket payment status after retry = %s", got)
 	}
 }
+
+func TestLateNoticeAboutARefundedTicketIsNoProblem(t *testing.T) {
+	r := newRefundFixture(t)
+	r.inStripe(1500)
+	r.send(r.notice(stripe.EventTypeChargeRefunded, r.paymentID))
+	event := checkoutAttemptEvent(t, testStripeEventID(t, "evt_late"), r.sessionID, r.ticketID, r.eventID, "")
+	r.send(event)
+	if outcome, reason := r.outcome(event); outcome != "ignored" || reason != "duplicate_completed" {
+		t.Fatalf("outcome=%s reason=%s", outcome, reason)
+	}
+}

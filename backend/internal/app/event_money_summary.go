@@ -86,8 +86,8 @@ type moneySummaryRequest struct {
 	Remainder  string            `json:"remainder"`
 }
 
-// moneySummaryEntries lists the money that moved: ticket sales, adjustments and
-// the current recorded payments. Budgets and bills are plans, so they are left
+// moneySummaryEntries lists the money that moved: ticket sales less refunds,
+// adjustments and the current recorded payments. Budgets and bills are plans, so they are left
 // out. An entry keeps its key when a payment is corrected.
 func moneySummaryEntries(snapshot eventSettlementExportSnapshot) []moneySummaryEntryDTO {
 	entries := []moneySummaryEntryDTO{}
@@ -99,7 +99,11 @@ func moneySummaryEntries(snapshot eventSettlementExportSnapshot) []moneySummaryE
 			entries = append(entries, moneySummaryEntryDTO{Key: key, Label: label, Direction: direction, AmountCents: amountCents, Currency: currency, Category: category})
 		}
 	}
-	add("tickets", "Paid tickets", "income", int64(snapshot.GrossPaidRevenueCents), snapshot.Currency, "tickets")
+	tickets := "Paid tickets"
+	if snapshot.RefundedCents > 0 {
+		tickets = "Paid tickets, less refunds"
+	}
+	add("tickets", tickets, "income", int64(snapshot.GrossPaidRevenueCents)-snapshot.RefundedCents, snapshot.Currency, "tickets")
 	for _, adjustment := range snapshot.Adjustments {
 		add("adjustment:"+adjustment.ID, adjustment.Label, "income", int64(adjustment.AmountCents), snapshot.Currency, "other_income")
 	}
@@ -339,7 +343,7 @@ func (a *App) handlePublishMoneySummary(w http.ResponseWriter, r *http.Request) 
 	var draft moneySummaryDraftDTO
 	if a.moneySummaryCommand(w, r, "could not publish the money summary", func(tx pgx.Tx, event *lockedEvent, actorID string) error {
 		if event.CancelledAt.Valid {
-			// Refunds after closing do not change these figures, so they could show ticket money that guests have back.
+			// Its guests are still getting their money back, so the figures would not hold.
 			return refuse(http.StatusConflict, "This show was cancelled, so it has no public money summary.")
 		}
 		ctx := r.Context()

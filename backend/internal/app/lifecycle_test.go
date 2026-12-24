@@ -931,6 +931,13 @@ func TestReminderSweepCommitments(t *testing.T) {
 			t.Fatalf("reminder leaked private text %q: subject=%q preview=%q body=%q", forbidden, subject, preview, body)
 		}
 	}
+
+	// With a new date it is due again.
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/commitments/"+openID, map[string]any{"dueAt": time.Now().UTC().Add(7 * 24 * time.Hour).Format(time.RFC3339)}, http.StatusOK)
+	moved := postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/reminders/sweep", map[string]any{"now": time.Now().UTC().Add(8 * 24 * time.Hour).Format(time.RFC3339)}, http.StatusOK)
+	if created := mustObject(t, moved.JSON)["createdCount"]; created != float64(1) {
+		t.Fatalf("reminders after the date moved = %v, want 1", created)
+	}
 }
 
 func TestReminderSweepStaffing(t *testing.T) {

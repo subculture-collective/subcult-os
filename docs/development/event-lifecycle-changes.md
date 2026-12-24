@@ -68,6 +68,16 @@ depends on somebody remembering to:
 
 Moving a published show to a later date puts it back on sale.
 
+## Closing the event
+
+End of Night counts the tickets for the report. After it the door admits nobody else, and
+no ticket can be added.
+
+An event does not close while a guest is still paying. The owner's request ends the open
+checkouts, normally within six minutes, and asks them to try again. A payment that needs
+[somebody's decision](ticket-refunds.md#who-is-told-about-a-payment-problem) does not stop
+the closing: its ticket stays pending in the report.
+
 ## Cancelling the show
 
 An owner can cancel a published or postponed show on its event page, or with

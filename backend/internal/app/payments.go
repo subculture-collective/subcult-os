@@ -352,9 +352,11 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 			return problem("missing_attempt", "")
 		}
 	}
+	// The same notice can arrive again after the show closed or the guest was refunded.
+	settled := ticket.StripeCheckoutSessionID == session.ID && (ticket.PaymentStatus == "paid" || ticket.PaymentStatus == "refunded")
 	// Validate the immutable payment tuple before a recovery callback is allowed
 	// to bind an unknown attempt to a provider session.
-	if eventStatusIsClosed(ticket.EventStatus) {
+	if !settled && eventStatusIsClosed(ticket.EventStatus) {
 		return problem("event_closed", "")
 	}
 	if string(session.PaymentStatus) != string(stripe.CheckoutSessionPaymentStatusPaid) {
@@ -394,7 +396,7 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 			ticket.StripeCheckoutSessionID = session.ID
 		}
 	}
-	if ticket.PaymentStatus == "paid" && ticket.StripeCheckoutSessionID == session.ID {
+	if settled {
 		return a.setStripeWebhookOutcomeLink(ctx, tx, event.ID, "ignored", "duplicate_completed", ticket.ID, attemptID)
 	}
 	if ticket.PaymentStatus == "cancelled" && ticket.StripeCheckoutSessionID == session.ID {

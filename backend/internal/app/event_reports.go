@@ -26,6 +26,8 @@ type eventReportDTO struct {
 	GeneratedByMemberEmail string                     `json:"generatedByMemberEmail"`
 }
 
+var errGuestsArePaying = refuse(http.StatusConflict, "Someone is still paying for a ticket. We are ending their checkout now. Try again in about five minutes.")
+
 func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 	if a.db == nil {
 		writeError(w, http.StatusInternalServerError, "database unavailable")
@@ -42,6 +44,14 @@ func (a *App) handleEndOfNight(w http.ResponseWriter, r *http.Request) {
 		report, err = a.closeOutEvent(r.Context(), tx, event, actorID)
 		return err
 	})
+	if errors.Is(err, errGuestsArePaying) {
+		// The refusal undid everything else, so this is a change of its own.
+		if endErr := pgx.BeginFunc(r.Context(), a.db, func(tx pgx.Tx) error {
+			return endOpenCheckouts(r.Context(), tx, event.ID)
+		}); endErr != nil {
+			err = endErr
+		}
+	}
 	if err != nil {
 		writeCommandError(w, err, "could not close event")
 		return
@@ -89,6 +99,7 @@ func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, 
 	}
 	generatedAt := time.Now().UTC()
 	var counts settlementTicketCounts
+	var paying int
 	if err := tx.QueryRow(ctx, `
 		select
 			coalesce(sum(case when payment_status = 'paid' then amount_cents else 0 end), 0),
@@ -97,14 +108,19 @@ func (a *App) closeOutEvent(ctx context.Context, tx pgx.Tx, event *lockedEvent, 
 			count(*) filter (where payment_status = 'cancelled'),
 			count(*) filter (where payment_status = 'free'),
 			count(*) filter (where payment_status not in ('cancelled', 'refunded')),
-			count(*) filter (where status = 'checked_in' and payment_status <> 'cancelled')
+			count(*) filter (where status = 'checked_in' and payment_status <> 'cancelled'),
+			count(*) filter (where status <> 'checked_in' and payment_status in ('paid', 'free')),
+			-- A checkout that ended with a payment problem waits for a person, not for the guest.
+			count(*) filter (where payment_status = 'pending' and not exists (
+			  select 1 from payment_checkout_attempts a join payment_webhook_events e on e.id = a.provider_session_id
+			  where a.ticket_id = tickets.id))
 		from tickets
 		where event_id = $1
-	`, event.ID).Scan(&counts.GrossPaidRevenueCents, &counts.PaidTicketCount, &counts.PendingTicketCount, &counts.CancelledTicketCount, &counts.FreeTicketCount, &counts.ReservedCount, &counts.CheckedInCount); err != nil {
+	`, event.ID).Scan(&counts.GrossPaidRevenueCents, &counts.PaidTicketCount, &counts.PendingTicketCount, &counts.CancelledTicketCount, &counts.FreeTicketCount, &counts.ReservedCount, &counts.CheckedInCount, &counts.NoShowCount, &paying); err != nil {
 		return report, err
 	}
-	if counts.PendingTicketCount > 0 {
-		return report, refuse(http.StatusConflict, "pending paid tickets must settle or expire before end of night")
+	if paying > 0 {
+		return report, errGuestsArePaying
 	}
 	report = settlementReportFromCounts(a.publicEventURL(a.publicSlugValue(event.eventRow)), event.eventRow, counts, generatedAt, actorEmail)
 	if event.CancelledAt.Valid {

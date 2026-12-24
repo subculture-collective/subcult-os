@@ -244,14 +244,15 @@ func (a *App) runWorkspaceReminderSweep(ctx context.Context, workspaceID, actorI
 
 		for _, recipient := range recipients {
 			created, err := a.createReminderAndNotification(ctx, tx, reminderActionParams{
-				WorkspaceID:       workspaceID,
-				EventID:           eventID,
-				SourceType:        "commitment",
-				SourceID:          row.ID,
-				ReminderType:      "commitment.due",
-				RecipientEmail:    recipient,
-				DueAt:             row.DueAt.UTC(),
-				IdempotencyKey:    "commitment_due:" + row.ID + ":" + recipient,
+				WorkspaceID:    workspaceID,
+				EventID:        eventID,
+				SourceType:     "commitment",
+				SourceID:       row.ID,
+				ReminderType:   "commitment.due",
+				RecipientEmail: recipient,
+				DueAt:          row.DueAt.UTC(),
+				// A commitment with a new date is due again.
+				IdempotencyKey:    "commitment_due:" + row.ID + ":" + recipient + ":" + row.DueAt.UTC().Format(time.RFC3339),
 				NotificationType:  "commitment.due",
 				RelatedType:       "commitment",
 				RelatedID:         row.ID,

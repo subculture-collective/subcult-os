@@ -369,3 +369,19 @@ func TestEventEditRechecksMembershipOnItsOwnConnection(t *testing.T) {
 		t.Fatalf("edit after losing membership status=%d, want 403", status)
 	}
 }
+
+// The report has counted who came, so nothing may change that afterwards.
+func TestClosedShowTakesNoCheckInAndNoTicket(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	eventID := mustString(t, createEvent(t, fx, "Free Show", 5), "id")
+	slug := mustString(t, publishEvent(t, fx, eventID), "publicSlug")
+	postJSON(t, fx.app, nil, "/api/public/events/"+slug+"/reservations", map[string]any{"email": fx.email("late")}, http.StatusOK)
+	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+
+	found := mustObject(t, getJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/door/tickets?query=late", http.StatusOK).JSON.([]any)[0])
+	if found["admissionEligible"] != false || found["refusal"] != "This event is closed, so nobody else can be checked in." {
+		t.Fatalf("door ticket = %v", found)
+	}
+	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/door/check-ins", map[string]any{"code": found["code"]}, http.StatusConflict)
+	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/test-ticket", map[string]any{}, http.StatusConflict)
+}

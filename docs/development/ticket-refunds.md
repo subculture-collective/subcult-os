@@ -52,7 +52,8 @@ newer one. A refund can fail after it succeeded. The ticket then stays `refunded
 because its place may have been sold.
 
 After an event has closed a guest can still be refunded, but the ticket, report and
-settlement keep their figures.
+settlement keep their figures. The [public money summary](money-summary.md) subtracts
+the refund.
 
 When a notice from Stripe brings a partial or failed refund, or one made in Stripe
 after the event closed, the event's payment problems list it as `partly_refunded`,

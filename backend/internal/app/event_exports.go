@@ -37,6 +37,8 @@ type eventSettlementExportSnapshot struct {
 	FinalizedByName       *string
 	Adjustments           []eventSettlementAdjustmentRow
 	FinanceLines          []eventFinanceExportRow
+	// RefundedCents is what guests got back of the revenue, before or after closing.
+	RefundedCents int64
 }
 
 // eventFinanceExportRow retains immutable history. IsCurrent is computed from
@@ -127,7 +129,10 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 		select r.id, s.id, e.id, e.title, e.starts_at, s.currency,
 		       s.gross_paid_revenue_cents, s.paid_ticket_count, s.pending_ticket_count,
 		       s.cancelled_ticket_count, s.free_ticket_count, s.reserved_count,
-		       s.status, s.generated_at, s.finalized_at, s.finalized_by_person_id, `+personNameSQL("s.finalized_by_person_id")+`
+		       s.status, s.generated_at, s.finalized_at, s.finalized_by_person_id, `+personNameSQL("s.finalized_by_person_id")+`,
+		       (select coalesce(sum(refund.amount_cents), 0)
+		        from ticket_refunds refund join tickets t on t.id = refund.ticket_id
+		        where t.event_id = e.id and t.payment_status = 'paid' and refund.status = 'succeeded')
 		from events e
 		join event_reports r on r.event_id = e.id
 		join event_settlements s on s.event_id = e.id
@@ -137,7 +142,7 @@ func readEventSettlementExport(ctx context.Context, tx pgx.Tx, eventID string) (
 		&snapshot.StartsAt, &snapshot.Currency, &snapshot.GrossPaidRevenueCents,
 		&snapshot.PaidTicketCount, &snapshot.PendingTicketCount, &snapshot.CancelledTicketCount,
 		&snapshot.FreeTicketCount, &snapshot.ReservedCount, &snapshot.Status, &snapshot.GeneratedAt,
-		&snapshot.FinalizedAt, &snapshot.FinalizedByPersonID, &snapshot.FinalizedByName,
+		&snapshot.FinalizedAt, &snapshot.FinalizedByPersonID, &snapshot.FinalizedByName, &snapshot.RefundedCents,
 	)
 	if err != nil {
 		return eventSettlementExportSnapshot{}, err
