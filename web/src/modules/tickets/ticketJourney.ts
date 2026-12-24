@@ -90,7 +90,7 @@ export function cancelledShowPaymentCopy(ticket: Pick<TicketDTO, 'paymentStatus'
 	return ticket.paymentStatus === 'refunded' ? 'Your payment has been refunded.' : '';
 }
 
-export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus' | 'refundFailed' | 'paidBackOutside'>) {
+export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus' | 'amountCents' | 'refundFailed' | 'paidBackOutside'>) {
 	if (ticket.refundFailed) return 'Refund failed';
 	if (ticket.paidBackOutside) return 'Paid back by the organizer';
 	switch (ticket.paymentStatus) {
@@ -101,7 +101,7 @@ export function ticketJourneyPaymentLabel(ticket: Pick<TicketDTO, 'paymentStatus
 		case 'paid':
 			return 'Paid ticket';
 		case 'cancelled':
-			return 'Payment cancelled';
+			return ticket.amountCents ? 'Payment cancelled' : 'Ticket cancelled';
 		case 'refunded':
 			return 'Payment refunded';
 		default:
@@ -151,7 +151,7 @@ export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStat
 		case 'pending':
 			return 'Checkout may still be processing. This ticket is not final until payment completes.';
 		case 'cancelled':
-			return 'Payment was cancelled. This ticket is not valid for entry. Contact the organizer if you need help.';
+			return `${ticket.amountCents ? 'Payment was cancelled.' : 'The organizer cancelled this ticket.'} This ticket is not valid for entry. Contact the organizer if you need help.`;
 		case 'refunded':
 			return 'Your payment was refunded. This ticket is no longer valid for entry. Contact the organizer if you need help.';
 		default:

@@ -31,7 +31,7 @@ func (a *App) handleResendTickets(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizeEmail(req.Email)
-	if !strings.Contains(email, "@") {
+	if !validEmail(email) {
 		writeError(w, http.StatusBadRequest, "email is required")
 		return
 	}

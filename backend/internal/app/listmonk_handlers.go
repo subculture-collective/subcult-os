@@ -321,7 +321,7 @@ func (a *App) handleImportKorkGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recipient := normalizeEmail(req.RecipientAddress)
-	if recipient == "" || !strings.Contains(recipient, "@") {
+	if !validEmail(recipient) {
 		writeError(w, http.StatusBadRequest, "recipientAddress is required")
 		return
 	}

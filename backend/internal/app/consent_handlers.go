@@ -14,6 +14,10 @@ import (
 // recipient agreed to.
 const consentDisclosureVersionMinLength = 1
 
+// maxDailyConfirmations is how many confirmation emails one address gets in a day, from
+// every workspace together. There is at least a minute between two.
+const maxDailyConfirmations = 5
+
 type createConsentGrantRequest struct {
 	Channel           string `json:"channel"`
 	RecipientAddress  string `json:"recipientAddress"`
@@ -68,7 +72,7 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	recipient := normalizeEmail(req.RecipientAddress)
-	if recipient == "" || !strings.Contains(recipient, "@") {
+	if !validEmail(recipient) {
 		writeError(w, http.StatusBadRequest, "recipientAddress is required")
 		return
 	}
@@ -117,6 +121,20 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "could not record consent grant")
+		return
+	}
+
+	var recent, lastMinute int
+	if err := tx.QueryRow(r.Context(), `
+		select count(*), count(*) filter (where created_at > now() - interval '1 minute')
+		from email_outbox
+		where related_type = 'consent_verification' and recipient_email = $1 and created_at > now() - interval '1 day'
+	`, recipient).Scan(&recent, &lastMinute); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check earlier confirmation emails")
+		return
+	}
+	if lastMinute > 0 || recent >= maxDailyConfirmations {
+		writeError(w, http.StatusTooManyRequests, "this address already got a confirmation email; try again later")
 		return
 	}
 

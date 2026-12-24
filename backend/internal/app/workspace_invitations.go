@@ -41,7 +41,7 @@ func (a *App) handleCreateInvitation(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizeEmail(req.Email)
-	if !strings.Contains(email, "@") {
+	if !validEmail(email) {
 		writeError(w, http.StatusBadRequest, "invalid email")
 		return
 	}

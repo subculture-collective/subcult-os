@@ -9,8 +9,10 @@ import (
 )
 
 const (
-	// The largest body read by a handler that does not take a file upload.
-	maxRequestBytes = culturalImportMaxRequestBytes
+	// The largest body read by a handler that takes neither a file nor a list of records.
+	maxRequestBytes = 256 << 10
+	// Imports and the notices of other services.
+	maxLargeRequestBytes = culturalImportMaxRequestBytes
 	// Upload handlers set their own, smaller limits.
 	maxUploadRequestBytes = maxEventImageBytes + (1 << 20)
 )
@@ -19,8 +21,11 @@ const (
 func (a *App) limitBody(next http.Handler) http.Handler {
 	return http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
 		limit, upload := int64(maxRequestBytes), strings.HasPrefix(strings.ToLower(r.Header.Get("Content-Type")), "multipart/form-data")
-		if upload {
+		switch {
+		case upload:
 			limit = maxUploadRequestBytes
+		case strings.Contains(r.URL.Path, "/cultural-imports/"), strings.HasSuffix(r.URL.Path, "/webhook"):
+			limit = maxLargeRequestBytes
 		}
 		if r.ContentLength > limit {
 			w.Header().Set("Connection", "close")

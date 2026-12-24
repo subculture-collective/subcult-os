@@ -68,6 +68,7 @@ var responseTypes = map[string]string{
 	"POST /api/events/{eventID}/occurrences/{occurrenceID}/credits":                                        "EventOccurrenceDTO",
 	"DELETE /api/events/{eventID}/occurrences/{occurrenceID}/credits/{profileID}":                          "EventOccurrenceDTO",
 	"GET /api/events/{eventID}/participants":                                                               "EventParticipantDTO[]",
+	"GET /api/events/{eventID}/free-tickets":                                                               "FreeTicketDTO[]",
 	"GET /api/events/{eventID}/paid-tickets":                                                               "PaidTicketDTO[]",
 	"POST /api/events/{eventID}/paid-tickets/{ticketID}/refund":                                            "PaidTicketDTO",
 	"POST /api/events/{eventID}/paid-tickets/{ticketID}/paid-back":                                         "PaidTicketDTO",

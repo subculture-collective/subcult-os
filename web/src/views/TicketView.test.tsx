@@ -34,6 +34,7 @@ describe('ticket', () => {
     ['paid', 1800, 'Paid ticket', '$18.00'],
     ['pending', 1800, 'Payment pending', 'Checkout may still be processing'],
     ['cancelled', 1800, 'Payment cancelled', 'This ticket is not valid for entry'],
+    ['cancelled', 0, 'Ticket cancelled', 'The organizer cancelled this ticket. This ticket is not valid for entry.'],
     ['refunded', 1800, 'Payment refunded', 'This ticket is no longer valid for entry'],
   ])('explains a %s ticket', async (paymentStatus, amountCents, banner, summary) => {
     await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents } });
