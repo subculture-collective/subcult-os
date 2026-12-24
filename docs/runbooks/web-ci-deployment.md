@@ -1,7 +1,8 @@
 # Web CI deployment
 
 The Gitea workflow runs the existing `make verify` checks and the disposable
-PostgreSQL `make test-db` gate before its web image job. Pull requests build and
+PostgreSQL `make test-db` gate before its web image job. That database does not
+sync to disk, because it is thrown away with the job. Pull requests build and
 check the web image. A verified Gitea `main` push then deploys that exact revision
 to the existing production server `web` service at `https://os.subcult.tv`. Manual dispatch
 can retry the current main commit, reusing an immutable image already accepted
