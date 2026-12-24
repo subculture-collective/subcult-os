@@ -47,7 +47,7 @@ export function PostponeShowPanel({ title, paid, disabled, onPostpone }: TakeOff
     <TakeOffPanel
       action="Postpone the show" keep="Keep the date" disabled={disabled} onConfirm={onPostpone}
       effect="For when there is no new date yet. Ticket sales stop, and tickets stay valid for the date you choose later."
-      question={<>Postpone {title}? The public page and each ticket say so, and the door admits nobody until you set a date. Nobody is emailed{paid ? ' or refunded' : ''}.</>}
+      question={<>Postpone {title}? The public page and each ticket say so, and the door admits nobody until you set a date. Nobody is emailed{paid ? ' or refunded' : ''} until you ask for it, which is the next step on this page.</>}
     />
   );
 }

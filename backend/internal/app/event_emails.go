@@ -10,8 +10,8 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// This file emails the guests and crew of a show that it is cancelled or has moved, once its
-// owner asks for it. notification_events holds who was told, so asking again reaches only
+// This file emails the guests and crew of a show that it is cancelled, postponed or has
+// moved, once its owner asks for it. notification_events holds who was told, so asking again reaches only
 // new people. See docs/development/event-lifecycle-changes.md.
 
 type eventEmailsDTO struct {
@@ -115,15 +115,44 @@ func (a *App) cancellationEmails(ctx context.Context, tx pgx.Tx, event eventRow,
 	toCrew := cancelled + " You were on its crew or had a role in it, and you are no longer needed for it."
 	out := eventEmails{
 		RelatedType: "event_cancellation", RelatedID: event.ID, AuditAction: "event.cancellation_emailed", Subject: "Cancelled: " + title,
-		Guests: eventEmailGroup{Kind: "event.cancelled.guest", Preview: toGuest + ticketLinkPreview},
-		Crew:   eventEmailGroup{Kind: "event.cancelled.crew", Preview: toCrew},
+		Guests: eventEmailGroup{Kind: "event.cancelled.guest"}, Crew: eventEmailGroup{Kind: "event.cancelled.crew"},
 	}
+	return a.emailEveryone(ctx, tx, event, out, toGuest, toCrew, "free", "paid", "refunded")
+}
 
+// postponementEmails tells everyone that a show is off its date and has no new one yet.
+func (a *App) postponementEmails(ctx context.Context, tx pgx.Tx, event eventRow, zone *time.Location) (eventEmails, error) {
+	if !lifecycleFromEventRow(event).IsPostponed() {
+		return eventEmails{}, refuse(http.StatusConflict, "event is not postponed")
+	}
+	title := eventEmailTitle(event)
+	postponed := title + " is postponed. It was planned for " + eventEmailTime(event.StartsAt, zone) + ", and there is no new date yet."
+	toGuest := postponed + " Your ticket stays valid for the new date.\n"
+	if event.PricingMode != "free" {
+		toGuest += "\nIf you paid and do not want to wait, you can ask the organizer for a full refund.\n"
+	}
+	toCrew := postponed + " You are on its crew or have a role in it, and you are not needed on that date."
+	out := eventEmails{
+		RelatedType: "event_postponement", AuditAction: "event.postponement_emailed", Subject: "Postponed: " + title,
+		Guests: eventEmailGroup{Kind: "event.postponed.guest"}, Crew: eventEmailGroup{Kind: "event.postponed.crew"},
+	}
+	if err := tx.QueryRow(ctx, `
+		select id from event_moves where event_id = $1 and to_starts_at is null order by moved_at desc limit 1
+	`, event.ID).Scan(&out.RelatedID); err != nil {
+		return out, err
+	}
+	return a.emailEveryone(ctx, tx, event, out, toGuest, toCrew, "free", "paid")
+}
+
+// emailEveryone addresses one message to each guest whose ticket has one of the payment
+// states, and one to each crew member.
+func (a *App) emailEveryone(ctx context.Context, tx pgx.Tx, event eventRow, out eventEmails, toGuest, toCrew string, paymentStatuses ...string) (eventEmails, error) {
+	out.Guests.Preview, out.Crew.Preview = toGuest+ticketLinkPreview, toCrew
 	rows, err := tx.Query(ctx, `
 		select lower(btrim(email)), array_agg(code order by created_at, id)
-		from tickets where event_id = $1 and payment_status in ('free', 'paid', 'refunded')
+		from tickets where event_id = $1 and payment_status = any($2)
 		group by 1 order by 1
-	`, event.ID)
+	`, event.ID, paymentStatuses)
 	if err != nil {
 		return out, err
 	}
@@ -147,31 +176,37 @@ func (a *App) cancellationEmails(ctx context.Context, tx pgx.Tx, event eventRow,
 	return out, err
 }
 
-// moveEmails tells everyone who knows another start of a show when it starts now.
+// moveEmails tells everyone who knows another start of a show, or knows it as postponed,
+// when it starts now.
 func (a *App) moveEmails(ctx context.Context, tx pgx.Tx, event eventRow, zone *time.Location) (eventEmails, error) {
 	if !lifecycleFromEventRow(event).IsPublished() {
 		return eventEmails{}, refuse(http.StatusConflict, "event must be published first")
 	}
 	title := eventEmailTitle(event)
-	moved := func(from string) string {
-		return title + " has moved. It was planned for " + from + ", and is now on " + eventEmailTime(event.StartsAt, zone) + "."
+	moved := func(was string) string {
+		return title + " " + was + ", and is now on " + eventEmailTime(event.StartsAt, zone) + "."
 	}
-	toGuest := func(from string) string {
-		body := moved(from) + " Your ticket is still valid.\n"
+	toGuest := func(was string) string {
+		body := moved(was) + " Your ticket is still valid.\n"
 		if event.PricingMode != "free" {
 			body += "\nIf you paid and cannot come at the new time, you can ask the organizer for a full refund before the show starts.\n"
 		}
 		return body
 	}
-	toCrew := func(from string) string {
-		return moved(from) + " You are on its crew or have a role in it. Check the times of your shifts, and tell the organizer if you cannot come at the new time."
+	toCrew := func(was string) string {
+		return moved(was) + " You are on its crew or have a role in it. Check the times of your shifts, and tell the organizer if you cannot come at the new time."
 	}
 	out := eventEmails{
 		RelatedType: "event_move", AuditAction: "event.move_emailed", Subject: "New date and time: " + title,
 		Guests: eventEmailGroup{Kind: "event.moved.guest"}, Crew: eventEmailGroup{Kind: "event.moved.crew"},
 	}
 	err := tx.QueryRow(ctx, `
-		select id from event_moves where event_id = $1 and from_starts_at <> to_starts_at order by moved_at desc limit 1
+		select m.id from event_moves m
+		where m.event_id = $1 and m.to_starts_at is not null and (m.from_starts_at <> m.to_starts_at or (
+			select previous.to_starts_at is null from event_moves previous
+			where previous.event_id = m.event_id and previous.moved_at < m.moved_at order by previous.moved_at desc limit 1
+		))
+		order by m.moved_at desc limit 1
 	`, event.ID).Scan(&out.RelatedID)
 	if errors.Is(err, pgx.ErrNoRows) || (err == nil && !event.StartsAt.After(a.currentTime())) {
 		return out, nil
@@ -182,29 +217,48 @@ func (a *App) moveEmails(ctx context.Context, tx pgx.Tx, event eventRow, zone *t
 
 	// Someone knows the start from when they got their ticket, or from the last of these
 	// emails. When crew joined is not recorded, so they count as here from the beginning.
+	// Whoever had a ticket or a role when the show was postponed knows it as postponed: its
+	// page said so, also if nobody was emailed.
 	knownSQL := func(kind, peopleSQL string) string {
 		return `
-			select * from (select person.email, person.codes, ` + movedFromSQL(`greatest(person.since, (
-				select max(told.moved_at) from notification_events n join event_moves told on told.id = n.related_id
-				where n.event_id = e.id and n.notification_type = '`+kind+`' and n.recipient_email = person.email
-			))`) + ` known from (` + peopleSQL + `) person join events e on e.id = $1) people
-			where known is not null order by email`
+			select * from (
+				select person.email, person.codes, ` + movedFromSQL("person.since") + ` known, exists (
+					select 1 from event_moves m where m.event_id = e.id and m.to_starts_at is null and m.moved_at > person.since
+				) postponed
+				from (
+					select everyone.email, everyone.codes, greatest(everyone.since, (
+						select max(told.moved_at) from notification_events n join event_moves told on told.id = n.related_id
+						where n.event_id = $1 and n.notification_type = '` + kind + `' and n.recipient_email = everyone.email
+					)) since from (` + peopleSQL + `) everyone
+				) person join events e on e.id = $1
+			) people
+			where known is not null or postponed order by email`
 	}
-	collect := func(rows pgx.Rows, group *eventEmailGroup, body func(from string) string) error {
+	const wasPostponed, plannedForAny = "was postponed", "has moved. It was planned for [the date they know]"
+	const postponedOrPlanned = "[was postponed, or was planned for the date they know]"
+	collect := func(rows pgx.Rows, group *eventEmailGroup, body func(was string) string) error {
 		var to string
 		var codes []string
-		var known time.Time
-		from := ""
-		_, err := pgx.ForEachRow(rows, []any{&to, &codes, &known}, func() error {
-			knew := eventEmailTime(known, zone)
-			group.Emails = append(group.Emails, eventEmail{to, body(knew) + a.ticketLinks(codes)})
-			if from != "" && from != knew {
-				knew = "[the date they know]"
+		var known *time.Time
+		var postponed bool
+		preview := ""
+		_, err := pgx.ForEachRow(rows, []any{&to, &codes, &known, &postponed}, func() error {
+			was := wasPostponed
+			if !postponed {
+				was = "has moved. It was planned for " + eventEmailTime(*known, zone)
 			}
-			from = knew
+			group.Emails = append(group.Emails, eventEmail{to, body(was) + a.ticketLinks(codes)})
+			switch {
+			case preview == "" || preview == was:
+				preview = was
+			case postponed || preview == wasPostponed || preview == postponedOrPlanned:
+				preview = postponedOrPlanned
+			default:
+				preview = plannedForAny
+			}
 			return nil
 		})
-		group.Preview = body(from)
+		group.Preview = body(preview)
 		return err
 	}
 	rows, err := tx.Query(ctx, knownSQL(out.Guests.Kind, `
@@ -224,7 +278,8 @@ func (a *App) moveEmails(ctx context.Context, tx pgx.Tx, event eventRow, zone *t
 	if err != nil {
 		return out, err
 	}
-	return out, collect(rows, &out.Crew, toCrew)
+	err = collect(rows, &out.Crew, toCrew)
+	return out, err
 }
 
 func eventEmailTitle(event eventRow) string {

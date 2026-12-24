@@ -5,7 +5,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
 import { toInputValue } from '../modules/eventEditor/eventEditorModel';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
-import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, postponedEvent, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
+import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, postponedEvent, postponementEmail, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
 
 async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<string, unknown> = {}) {
@@ -139,15 +139,21 @@ describe('event details', () => {
     }
   });
 
-  it('postpones a show, then puts it back on for the date it had', async () => {
+  it('postpones a show, then puts it back on for the date it had, and offers an email each time', async () => {
     vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
     try {
       const [postpone, move] = ['POST /api/events/event-1/postpone', 'POST /api/events/event-1/move'];
       const shown = { ...publishedEvent, reservedCount: 26 };
-      const server = await open(shown, 'owner', { [postpone]: postponedEvent, [move]: shown });
+      const told = `POST ${eventEmailPath('postponement')}`;
+      const { guests, crew } = postponementEmail;
+      const server = await open(shown, 'owner', {
+        [postpone]: postponedEvent, [move]: shown,
+        [told]: { guests: { ...guests, toSend: 0, waiting: 26 }, crew: { ...crew, toSend: 0, waiting: 1 } },
+        [`GET ${eventEmailPath('move')}`]: { ...moveEmail, guests: { ...moveEmail.guests, toSend: 26 } },
+      });
       await userEvent.click(await screen.findByRole('button', { name: 'Postpone the show…' }));
       const question = screen.getByRole('group', { name: 'Postpone the show' });
-      for (const said of ['Postpone Night Market?', 'the door admits nobody until you set a date', 'Nobody is emailed or refunded.']) expect(text(question)).toContain(said);
+      for (const said of ['Postpone Night Market?', 'the door admits nobody until you set a date', 'Nobody is emailed or refunded until you ask for it']) expect(text(question)).toContain(said);
       await userEvent.click(within(question).getByRole('button', { name: 'Keep the date' }));
       expect(server.sent(postpone)).toHaveLength(0);
 
@@ -161,15 +167,24 @@ describe('event details', () => {
       expect(screen.getByRole('button', { name: 'Cancel the show…' })).toBeTruthy();
       expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').disabled).toBe(true);
 
+      await panel('Nobody has been emailed about the postponement yet.');
+      await userEvent.click(screen.getByRole('button', { name: 'Email 26 guests and 1 crew member…' }));
+      const emails = screen.getByRole('group', { name: 'Email about the postponement' });
+      for (const said of ['Postponed: Night Market', 'Your ticket stays valid for the new date.', 'You are not needed on that date.']) expect(text(emails)).toContain(said);
+      expect(server.sent(told)).toHaveLength(0);
+      await userEvent.click(within(emails).getByRole('button', { name: 'Send 27 emails' }));
+      expect(text(await panel('Guests:'))).toContain('Guests: 26 waiting to be sent.');
+      expect(server.sent(told)).toHaveLength(1);
+
       const section = await panel('Set the new date');
       await userEvent.click(within(section).getByRole('button', { name: 'Set the new date…' }));
-      for (const said of ['Put Night Market back on for', 'Tickets stay valid and go on sale again.']) expect(text(section)).toContain(said);
-      expect(text(section)).not.toContain('until you ask for it');
+      for (const said of ['Put Night Market back on for', 'Tickets stay valid and go on sale again.', 'Nobody is emailed until you ask for it, and nobody is refunded.']) expect(text(section)).toContain(said);
       expect(text(section)).not.toContain('what the date was before');
       await userEvent.click(within(section).getByRole('button', { name: 'Set the new date' }));
       expect(await screen.findByText(/^The show is back on for /)).toBeTruthy();
       expect(server.sent(move)).toEqual([{ startsAt: shown.startsAt, endsAt: shown.endsAt, moveShifts: true }]);
       expect(screen.getByRole('button', { name: 'End of night' })).toBeTruthy();
+      await panel('Nobody has been emailed about the new time yet.');
     } finally {
       vi.useRealTimers();
     }

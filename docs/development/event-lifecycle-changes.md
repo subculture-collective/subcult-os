@@ -116,6 +116,10 @@ This works like [the emails about a cancellation](#emailing-guests-and-crew), at
   last of these emails. The email names that start and the new one, and says that the ticket
   is still valid. For a paid show it adds that the guest can ask for a full refund before
   the show starts.
+- **After a postponement** everyone who had a ticket or a role when the show was postponed is
+  offered this email, also when the show returns to the date it had. Its page told them that
+  there was no date, even if nobody emailed them. Their email says that the show was
+  postponed and when it is now.
 - **Crew** are the same people as for a cancellation. When someone joined the crew is not
   recorded, so a person who joined after the move is offered an email too.
 - Another move can be emailed again. A move that was undone before anyone was told needs no
@@ -147,11 +151,23 @@ owner [cancels it](#cancelling-the-show).
 | Reminders | Shift reminders stop. Reminders of commitments go on. |
 | Announcements, commitments and listings (`event_occurrences`) | Do not change. Change each of them yourself. |
 | Closing | Is refused until the show has a date or is cancelled. |
-| Guests and crew | Get no email, and the page offers none yet. |
+| Guests and crew | Get no email until an owner asks for it. The event page then offers [an email to each of them](#emailing-people-about-the-postponement). |
 
 `events.starts_at` keeps the date that the show was planned for. `event_moves` gets a row
 without a new start, and the audit log records `event.postponed`. The move that ends the
 postponement is recorded as `event.moved` with `wasPostponed`.
+
+### Emailing people about the postponement
+
+This works like [the emails about a cancellation](#emailing-guests-and-crew), at
+`/api/events/{eventID}/postponement-email`, while the show is postponed. Guests are the
+addresses with a free or paid ticket. Their email names the planned date and says that the
+ticket stays valid. For a paid show it adds that a guest who does not want to wait can ask
+for a full refund. The email to crew says that they are not needed on that date.
+
+Each postponement can be emailed once per person. Once the show has a date again, the page
+offers [the email about the new time](#emailing-people-about-the-new-time). The audit log
+records `event.postponement_emailed` with a count.
 
 ## State matrix
 
@@ -407,6 +423,7 @@ or assume a timeout means failure.
 | Invalid zone/interval and DST instants | `TestOccurrenceLifecycleValidatesSchedule`; `TestEventOccurrenceDSTChicagoRoundTrip` | Invalid inputs rejected; spring/fall instants preserved |
 | Moving the show | `TestMovingAShowKeepsItsTicketsAndSaysWhatChanged`; `TestOnlyAPublishedShowCanMove` | Tickets and payments stay; open shifts and their reminders follow; guests see the earlier date; no move after a check-in |
 | Postponing the show | `TestPostponingAShowKeepsItsTicketsForTheNewDate`; `TestOnlyAPublishedShowCanBePostponed`; `TestPostponingAShowEndsOpenCheckouts` | Sales, admission and open checkouts end; tickets and payments stay; the show returns to its date or gets a new one |
+| Emails about a postponement and the date after it | `TestOwnerEmailsPeopleAboutAPostponementAndTheDateAfterIt` | Each person gets one email per postponement and one about the new date, also when that is the old date |
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
 | Cancelling the show | `TestCancellingAShowStopsSalesAndAdmission`; `TestOnlyAPublishedShowCanBeCancelled`; `TestCancellingAShowEndsOpenCheckouts`; `TestAClosedCancelledShowStaysCancelled` | Sales, admission and open checkouts end; tickets and payments keep their state |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |
