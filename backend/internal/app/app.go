@@ -41,6 +41,7 @@ type App struct {
 	now    func() time.Time
 	mux    *http.ServeMux
 	logins *loginLimiter
+	public *publicLimiter
 }
 
 func New(config Config, db *pgxpool.Pool) *App {
@@ -80,7 +81,7 @@ func New(config Config, db *pgxpool.Pool) *App {
 	} else {
 		lexiconCatalog, lexiconErr = atprotocol.LoadEmbeddedLexiconCatalog()
 	}
-	a := &App{config: config, db: db, payments: newStripePaymentProvider(config.StripeSecretKey), media: media, mediaErr: mediaErr, discovery: newDiscoveryPolicy(), identity: identity, identityErr: identityErr, atprotoOAuth: atprotoOAuth, atprotoErr: atprotoErr, atprotoStore: atprotoStore, atprotoFlow: atprotoFlow, atprotoFlowErr: atprotoFlowErr, lexiconCatalog: lexiconCatalog, lexiconErr: lexiconErr, recordFetcher: atprotocol.NewIdentityRecordFetcher(), mux: http.NewServeMux(), logins: newLoginLimiter()}
+	a := &App{config: config, db: db, payments: newStripePaymentProvider(config.StripeSecretKey), media: media, mediaErr: mediaErr, discovery: newDiscoveryPolicy(), identity: identity, identityErr: identityErr, atprotoOAuth: atprotoOAuth, atprotoErr: atprotoErr, atprotoStore: atprotoStore, atprotoFlow: atprotoFlow, atprotoFlowErr: atprotoFlowErr, lexiconCatalog: lexiconCatalog, lexiconErr: lexiconErr, recordFetcher: atprotocol.NewIdentityRecordFetcher(), mux: http.NewServeMux(), logins: newLoginLimiter(), public: newPublicLimiter()}
 	a.routes()
 	return a
 }
@@ -118,7 +119,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /api/ready", a.handleReady)
 	a.mux.HandleFunc("GET /.well-known/apple-app-site-association", a.handleAppleAppSiteAssociation)
 	a.mux.HandleFunc("GET /.well-known/assetlinks.json", a.handleAndroidAssetLinks)
-	a.mux.HandleFunc("POST /api/auth/signup", a.handleSignup)
+	a.mux.HandleFunc("POST /api/auth/signup", a.limited(signupLimit, a.handleSignup))
 	a.mux.HandleFunc("POST /api/auth/verify-email", a.handleVerifyEmail)
 	a.mux.HandleFunc("POST /api/auth/request-verification", a.handleRequestVerification)
 	a.mux.HandleFunc("POST /api/auth/login", a.handleLogin)
@@ -127,7 +128,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/auth/logout-all", a.handleLogoutAll)
 	a.mux.HandleFunc("POST /api/auth/recovery/request", a.handleRequestRecovery)
 	a.mux.HandleFunc("POST /api/auth/recovery/complete", a.handleCompleteRecovery)
-	a.mux.HandleFunc("POST /api/mobile/auth/signup", a.handleSignup)
+	a.mux.HandleFunc("POST /api/mobile/auth/signup", a.limited(signupLimit, a.handleSignup))
 	a.mux.HandleFunc("POST /api/mobile/auth/verify-email", a.handleVerifyEmail)
 	a.mux.HandleFunc("POST /api/mobile/auth/request-verification", a.handleRequestVerification)
 	a.mux.HandleFunc("POST /api/mobile/auth/login", a.handleLogin)
@@ -298,9 +299,9 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /api/public/events/{slug}", a.handlePublicEvent)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/money-summary", a.handlePublicMoneySummary)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/roles", a.handleListPublicEventRoles)
-	a.mux.HandleFunc("POST /api/public/events/{slug}/role-applications", a.handleSubmitPublicRoleApplication)
-	a.mux.HandleFunc("POST /api/public/events/{slug}/reservations", a.handleReserveTicket)
-	a.mux.HandleFunc("POST /api/public/events/{slug}/paid-reservations", a.handleCreatePaidReservation)
+	a.mux.HandleFunc("POST /api/public/events/{slug}/role-applications", a.limited(applicationLimit, a.handleSubmitPublicRoleApplication))
+	a.mux.HandleFunc("POST /api/public/events/{slug}/reservations", a.limited(ticketLimit, a.handleReserveTicket))
+	a.mux.HandleFunc("POST /api/public/events/{slug}/paid-reservations", a.limited(ticketLimit, a.handleCreatePaidReservation))
 	a.mux.HandleFunc("POST /api/public/events/{slug}/ticket-emails", a.handleResendTickets)
 	a.mux.HandleFunc("POST /api/public/consent/{token}/confirm", a.handleConfirmConsentGrant)
 	a.mux.HandleFunc("POST /api/public/consent/{token}/withdraw", a.handleWithdrawConsentGrant)
