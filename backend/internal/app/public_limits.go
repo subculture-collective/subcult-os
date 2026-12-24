@@ -8,7 +8,7 @@ import (
 	"time"
 )
 
-// A publicLimit is how often one network may use a route that needs no sign-in.
+// A publicLimit is how often one network, or one signed-in person, may use a route.
 type publicLimit struct {
 	what   string
 	most   int
@@ -22,6 +22,10 @@ var (
 	signupLimit      = publicLimit{"sign-ups", 30, time.Hour}
 	applicationLimit = publicLimit{"applications", 30, time.Hour}
 )
+
+// lookupLimit stops one person from using this server to send requests to other people's
+// AT Protocol servers. Each lookup finds an account's server and asks it for something.
+var lookupLimit = publicLimit{"AT Protocol lookups", 60, time.Hour}
 
 // publicLimiter keeps its counts in memory, like loginLimiter.
 type publicLimiter struct {
@@ -56,11 +60,28 @@ func (a *App) limited(limit publicLimit, next http.HandlerFunc) http.HandlerFunc
 	return func(w http.ResponseWriter, r *http.Request) {
 		if address, public := clientNetwork(r); public {
 			if wait := a.public.take(limit, address); wait > 0 {
-				w.Header().Set("Retry-After", fmt.Sprintf("%.0f", math.Ceil(wait.Seconds())))
-				writeError(w, http.StatusTooManyRequests, fmt.Sprintf("too many %s from your network; try again in %.0f min", limit.what, math.Ceil(wait.Minutes())))
+				refuseUntil(w, wait, limit.what+" from your network")
 				return
 			}
 		}
 		next(w, r)
 	}
+}
+
+// limitedPerson refuses a signed-in person's requests past the limit, from any network.
+func (a *App) limitedPerson(limit publicLimit, next http.HandlerFunc) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		if personID, ok := a.requirePersonID(r); ok {
+			if wait := a.public.take(limit, personID); wait > 0 {
+				refuseUntil(w, wait, limit.what)
+				return
+			}
+		}
+		next(w, r)
+	}
+}
+
+func refuseUntil(w http.ResponseWriter, wait time.Duration, what string) {
+	w.Header().Set("Retry-After", fmt.Sprintf("%.0f", math.Ceil(wait.Seconds())))
+	writeError(w, http.StatusTooManyRequests, fmt.Sprintf("too many %s; try again in %.0f min", what, math.Ceil(wait.Minutes())))
 }
