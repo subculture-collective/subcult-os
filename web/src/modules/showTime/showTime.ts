@@ -81,6 +81,22 @@ export function fromInputValue(value: string, timeZone: TimeZone) {
   throw new Error('This local time does not exist because the clock changes. Choose another time.');
 }
 
+/** The instant in a date and time field. The field holds no seconds, so one that was not changed keeps the saved time. */
+export function readInputValue(value: string, saved: string | null | undefined, timeZone: TimeZone) {
+  return saved && value === toInputValue(saved, timeZone) ? saved : fromInputValue(value, timeZone);
+}
+
+/** The end, as the value of a field, that keeps a show as long as it was saved when it gets this start. */
+export function sameLengthEnd({ startsAt, endsAt }: { startsAt: string; endsAt?: string | null }, start: string, timeZone: TimeZone) {
+  if (!endsAt) return '';
+  try {
+    const moved = Date.parse(readInputValue(start, startsAt, timeZone)) + Date.parse(endsAt) - Date.parse(startsAt);
+    return toInputValue(new Date(moved).toISOString(), timeZone);
+  } catch {
+    return toInputValue(endsAt, timeZone);
+  }
+}
+
 /** The calendar file of a show. A phone offers to add it when somebody opens this address. */
 export function showCalendarPath(eventId: string) {
   return `/api/public/events/${encodeURIComponent(eventId)}/calendar.ics`;

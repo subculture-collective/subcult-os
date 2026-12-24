@@ -22,7 +22,8 @@ A known value requires a bounded source reference, source kind and review time.
 Source kinds are organizer assertion, external reference and either
 venue observation or event-specific observation, according to worksheet scope. These labels describe the recorded provenance; none is
 independent certification. Text topics also require conditions/details. Review
-and optional review-by fields use UTC, preserving an unchanged hydrated instant.
+and optional review-by fields use the time zone of the browser, preserving an unchanged
+instant to the second.
 Future review times are rejected. A review-by deadline must follow its review.
 
 An elapsed explicit deadline makes the effective value Unknown and marks the

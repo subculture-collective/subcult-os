@@ -1,9 +1,7 @@
 # Cancellation and rescheduling (LIFE-01)
 
-Issue #50 was promoted for development by the owner on 2026-09-24 as part of
-the #50–71 expansion. This document specifies the coordinated workflow and
-identifies what the current code actually enforces. It does not enable refunds,
-send notices or publish remote records.
+This document says what happens to a show, its public listings, tickets, money and crew
+when it is cancelled, moved or postponed (#55), and which test covers each rule.
 
 ## Current boundaries
 
@@ -181,8 +179,9 @@ correction of a published show without tickets. A request that does not change t
 moves nothing and emails nobody.
 
 The event page and the phone app offer this once the start differs from the saved one,
-switched on. The phone has no field for the end of a show, so the end of a draft moves with
-its start there. The audit entry `event.updated` has the number of shifts that moved.
+switched on. The end of a draft follows a changed start, so the show stays as long as it was;
+on the website, until somebody types another end. The phone has no field for the end. The
+audit entry `event.updated` has the number of shifts that moved.
 
 When there is no new date yet, [postpone the show](#postponing-the-show).
 
@@ -276,11 +275,9 @@ The command `workspace-block` does this for all events of a workspace, also late
 
 ## State matrix
 
-Cancelling, moving and postponing the show, above, cover the operator part of a
-coordinated cancellation, reschedule or postponement.
-The other coordinated actions below are a specification for later implementation.
-Occurrence safeguards, the private worklist and notice previews are implemented
-as described below.
+The sections above cover the event itself: its plan, tickets, money and crew. A public
+listing is changed separately, with the safeguards described below, and nothing changes
+both at once. The rows for a listing hold for any later code that does.
 
 | Requested change | Public listing | Operator plan and admission | Provider tickets and money | Crew/participant notices | Private archive |
 | --- | --- | --- | --- | --- | --- |
@@ -314,7 +311,7 @@ racing between read and write cannot overwrite the winner. Clients without
 preconditions retain their existing API shape, but cannot detect an edit made
 before their request began. New preview/approval flows must provide both values
 and reload/re-preview after 409. Publication will additionally require the
-remote repository's conditional-write check under #19/#20.
+remote repository's conditional-write check under #24 and #25.
 
 The update advances `updatedAt` by at least one microsecond, even if the database
 clock repeats or moves backward. It therefore serves as a monotonic edit cursor
@@ -332,7 +329,7 @@ Times remain RFC3339 absolute instants with explicit offsets, rendered in the
 selected zone. They are not parsed as naive wall times. A future wall-time
 editor must reject spring-forward gaps and require an offset choice for repeated
 fall-back times. It must not silently normalize either case. All-day date-only
-calendar export semantics remain part of #22/#59.
+calendar export semantics remain part of #27.
 
 Changing start/end automatically marks a scheduled occurrence as rescheduled;
 clearing an existing end also counts as a schedule change. Changing dates on a
@@ -511,12 +508,12 @@ unfinished; this log records follow-up work without resolving that uncertainty.
 
 ## Refund gate
 
-Automatic refunds stay unavailable until #53 supplies provider test-mode
-evidence and an explicit operator-approved policy covering eligibility,
-amount/currency, fees, partial refunds, timing, disputes and responsibility.
-An event status edit never issues a refund. Preserve payment, cancellation and
-refund as separate facts. Do not mark a refund complete from a queued request
-or assume a timeout means failure.
+Changing the state of an event never refunds anybody. An owner or finance member asks for
+each refund, or for all of them at once, as [ticket refunds](ticket-refunds.md) describes.
+Payment, cancellation and refund stay separate facts: a refund counts once Stripe reports it
+as paid out, and an answer that does not arrive is asked for again and never read as a
+refusal. Refunds were tried in Stripe's sandbox. Real charges need the owner's decision
+(#58).
 
 ## Acceptance evidence and remaining work
 
@@ -534,14 +531,14 @@ or assume a timeout means failure.
 | Listing cancellation isolation | `TestOccurrenceLifecycleCancellationPreservesPrivateState` | Private event/ticket rows and email queue unchanged; date correction stays cancelled |
 | Cancelling the show | `TestCancellingAShowStopsSalesAndAdmission`; `TestOnlyAPublishedShowCanBeCancelled`; `TestCancellingAShowEndsOpenCheckouts`; `TestAClosedCancelledShowStaysCancelled` | Sales, admission and open checkouts end; tickets and payments keep their state |
 | Listing reschedule isolation | `TestEventOccurrenceRescheduleDoesNotChangeTickets` | Existing ticket identity/admission state retained |
-| Actual remote stale CID | Future #19/#20 conditional-write test | Not implemented |
+| A remote record that changed meanwhile | None | Nothing publishes remote records yet (#25) |
 | Upgrades keep the ledger tables and leave old actions as drafts | `TestLifecycleActionMigrationUpgradesVersionFifteen`; `TestLifecycleDispatchMigrationKeepsExistingActionsDraftOnly` | Disposable DB; no code carries out an action |
 | Owner worklist revision/CID, idempotency, authorization and unsent supersession | `TestLifecycleIntentHTTPIsOwnerOnlyFencedAndDraftOnly`; `TestLifecycleIntentSupersedeOnlyStopsUnsentActions` | Owner-only draft visibility; stale revision/CID and changed/replayed decision keys are rejected, while `running` work stays visible for reconciliation |
 | Listing notice content, audience, digest, access and revision checks | `TestLifecycleNoticePreviewRecipientsPrivacyAndDigest`; `TestLifecycleNoticePreviewAuthorityRevisionAndLimits`; `TestLifecycleNoticePreviewAssignedCrewAndSavedStatus` | Real handlers against disposable DB; preview does not enqueue or dispatch |
 | Notice approval, replay, concurrent requests, rollback and upgrade | `TestLifecycleNoticeApprovalReplaySuppressionAndStaleDigest`; `TestLifecycleNoticeConcurrentApprovalHasOneBatch`; `TestLifecycleNoticeApprovalRollsBackEveryQueueRow`; `TestLifecycleNoticeMigrationPreservesLegacyMailAndDrafts` | Atomic local queue; exact replay; one batch per revision; retained legacy rows |
 | Notice worker authority, ticket/crew relationship checks, stable retries and feedback | `TestLifecycleNoticeDeliveryWithholdsChangedAuthority`; `TestLifecycleNoticeDeliveryRechecksCrewRelationships`; `TestLifecycleNoticeDeliveryRetryAndFeedbackStaySeparate` | Synthetic provider calls only; no live delivery proof |
-| Actual operational notice delivery/reconciliation | Future approved-recipient provider journey and reconciliation workflow | Live provider qualification and operator reconciliation controls remain open |
-| Payment/refund ambiguity | Future #53 provider test-mode journey | Not qualified |
+| Refunds, refusals and lost answers | `TestRepeatedRefundRequestsMakeOneRefund`; `TestRefundIsFoundWhenOnlyItsAnswerWasLost`; `TestHeldRefundKeepsTheTicketUntilTheMoneyMoves`; `TestRefusedRefundSaysWhy` | One refund for repeated requests; a lost answer is looked up; the ticket changes once the money moves |
+| Delivery of a listing notice to a real mailbox | None | The mail provider was only tried with fakes for these notices |
 
 Focused commands, inside the installed disposable database test environment:
 
@@ -556,5 +553,4 @@ Migrations 000016, 000023 and 000025 are required for the private action ledger,
 stable decision-key retries and the unused dispatch approval flag. This owner
 worklist records draft, unexecuted
 intents; approved listing notices have their separate local queue and mail
-worker route. It does not change a public record, issue a refund or cancel the show. #50 remains open for live provider
-qualification, reconciliation controls and the wider coordinated workflow.
+worker route. It does not change a public record, issue a refund or cancel the show.

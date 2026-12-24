@@ -8,6 +8,7 @@ import {
 	buildStaffingCounts,
 	buildStaffingGroups,
 	buildCommitmentCounts,
+	chooseStart,
 	chooseTimeZone,
 	emptyForm,
 	formFromEvent,
@@ -285,5 +286,15 @@ describe('optional event end', () => {
     expect(buildPayload({ ...form, title: 'Updated' }).endsAt).toBe(event.endsAt);
     expect(formsMatch(form, { ...form, endsAt: '' })).toBe(false);
     expect(buildPayload({ ...form, endsAt: '' }).endsAt).toBe('');
+  });
+
+  it('keeps the length of the show when it starts at another time', () => {
+    const form = formFromEvent({ title: 'Night', startsAt: '2026-06-14T01:00:00Z', endsAt: '2026-06-14T05:00:00Z', timeZone: 'America/Chicago' } as EventDTO);
+    // A field has no value while somebody types a date.
+    const later = chooseStart(chooseStart(form, ''), '2026-06-20T21:30');
+    expect(later).toMatchObject({ startsAt: '2026-06-20T21:30', endsAt: '2026-06-21T01:30' });
+    expect(chooseStart({ ...later, endsAt: '2026-06-21T03:00' }, '2026-06-21T20:00').endsAt).toBe('2026-06-21T03:00');
+    expect(chooseStart({ ...form, endsAt: '' }, '2026-06-20T21:30').endsAt).toBe('');
+    expect(chooseStart({ ...emptyForm(), endsAt: '2026-06-21T03:00' }, '2026-06-20T21:30').endsAt).toBe('2026-06-21T03:00');
   });
 });
