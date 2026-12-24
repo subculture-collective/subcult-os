@@ -16,6 +16,7 @@ import { isPublishedEvent } from '@/events/eventLifecycle';
 import { saveTicketToWallet } from '@/tickets/walletStore';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 type ChecklistItem = {
   key: string;
@@ -69,7 +70,7 @@ export default function ReadinessScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <View style={styles.headerCopy}>
@@ -82,8 +83,8 @@ export default function ReadinessScreen() {
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? <Text style={styles.message}>Loading checklist…</Text> : null}
         {eventID ? <LoadProblem error={error} loadedAt={loadedAt} onRetry={reload} /> : <Text style={styles.error}>Missing event ID. Open readiness from Staff mode.</Text>}
-        {ticketError ? <Text style={styles.error}>{ticketError}</Text> : null}
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        {ticketError ? <SpokenText style={styles.error}>{ticketError}</SpokenText> : null}
+        {notice ? <SpokenText style={styles.notice}>{notice}</SpokenText> : null}
 
         {event ? (
           <>

@@ -11,6 +11,7 @@ import { safeBack } from '@/navigation/safeBack';
 import { storeSelectedWorkspaceID } from '@/staff/selectionStore';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 export default function WorkspaceCreateScreen() {
   const tokens = useThemeTokens();
@@ -54,7 +55,7 @@ export default function WorkspaceCreateScreen() {
   return (
     <KeyboardAvoidingView style={styles.screen} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <View style={styles.headerCopy}>
@@ -75,7 +76,7 @@ export default function WorkspaceCreateScreen() {
             accessibilityLabel="Workspace name"
           />
           <Text style={styles.helper}>Use the collective, venue, crew, or organizer name attendees and collaborators recognize.</Text>
-          {error ? <Text style={styles.error}>{error}</Text> : null}
+          {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
         </View>
 
         <PrimaryButton busy={saving} onPress={() => void submit()} label={saving ? 'Creating…' : 'Create workspace'} />

@@ -72,7 +72,7 @@ export function WorkspaceInvitationsPanel({ workspaceId, invitations, canCancel,
               ) : null}
 
               {canCancel && !accepted ? (
-                <Button className="mt-3" variant="ghost" busy={busy} aria-label={`Cancel the invitation for ${invitation.email}`} onClick={() => void cancel(invitation)}>Cancel invitation</Button>
+                <Button className="mt-3" variant="ghost" busy={busy} aria-label={`Cancel invitation: ${invitation.email}`} onClick={() => void cancel(invitation)}>Cancel invitation</Button>
               ) : null}
             </article>
           );

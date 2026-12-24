@@ -32,7 +32,7 @@ export default function EventDashboardScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <View>
@@ -63,7 +63,7 @@ export default function EventDashboardScreen() {
                 </>
               ) : null}
               {event.publicUrl ? (
-                <Pressable onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.lightButton}>
+                <Pressable accessibilityRole="link" onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.lightButton}>
                   <View style={styles.lightButtonInner}><ExternalLink size={16} color={tokens.color.status.info} /><Text style={styles.lightButtonText}>Preview</Text></View>
                 </Pressable>
               ) : null}

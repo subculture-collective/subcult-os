@@ -1,5 +1,5 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { DoorShowDTO, DoorTicketDTO } from '../domain';
@@ -21,7 +21,8 @@ describe('door', () => {
     expect(await screen.findByText('Night Market')).toBeTruthy();
     expect(pageText()).toContain('The Hall');
     expect(pageText()).not.toContain('event-1');
-    expect(document.title).toBe('Door: Night Market | Subcult OS');
+    // The title follows in an effect, after the page is drawn.
+    await waitFor(() => expect(document.title).toBe('Door: Night Market | Subcult OS'));
   });
 
   it('names the show to a volunteer with a link', async () => {

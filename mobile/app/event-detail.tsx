@@ -29,6 +29,7 @@ import { Field } from '@/ui/Field';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 export default function EventDetailScreen() {
   const tokens = useThemeTokens();
@@ -173,10 +174,10 @@ export default function EventDetailScreen() {
           <Image source={{ uri: event.imageUrl || eventArtwork(event.publicSlug ?? event.id) }} style={styles.heroImage} resizeMode="cover" />
           <View style={styles.heroOverlay} />
           <View style={styles.topBar}>
-            <Pressable onPress={() => safeBack('/')} style={styles.roundButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/')} style={styles.roundButton}>
               <ChevronLeft size={24} color={tokens.color.text.onImmersive} />
             </Pressable>
-            <Pressable onPress={() => void shareEvent()} style={styles.roundButton}>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share this show" onPress={() => void shareEvent()} style={styles.roundButton}>
               <Share2 size={20} color={tokens.color.text.onImmersive} />
             </Pressable>
           </View>
@@ -260,7 +261,7 @@ export default function EventDetailScreen() {
                         editable={!draft.submitting && !draft.submitted}
                       />
                       <PrimaryButton variant="secondary" disabled={!canSubmit} busy={draft.submitting} onPress={() => void handleRoleSubmit(role)} label={publicRoleApplicationButtonLabel(draft.submitting, draft.submitted)} />
-                      <Text style={draft.error ? styles.errorText : draft.submitted ? styles.successText : styles.formHelp}>{statusCopy}</Text>
+                      {draft.error || draft.submitted ? <SpokenText style={draft.error ? styles.errorText : styles.successText}>{statusCopy}</SpokenText> : <Text style={styles.formHelp}>{statusCopy}</Text>}
                     </View>
                   );
                 })}
@@ -293,7 +294,7 @@ export default function EventDetailScreen() {
               </>
             )}
             {event.refundPolicy ? <Text style={styles.formHelp}>Refunds: {event.refundPolicy}</Text> : null}
-            {error ? <Text style={styles.errorText}>{error}</Text> : null}
+            {error ? <SpokenText style={styles.errorText}>{error}</SpokenText> : null}
           </View>
           </>}
           {event.reportEmail ? (

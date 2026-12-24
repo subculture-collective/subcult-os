@@ -15,6 +15,7 @@ import { storeSelectedEventID } from '@/staff/selectionStore';
 import { Field } from '@/ui/Field';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import {
 	createEmptyEventEditForm,
 	createEventEditFormFromEvent,
@@ -159,7 +160,7 @@ export default function EventEditScreen() {
 
 	const header = (
 		<View style={styles.header}>
-			<Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+			<Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
 				<ChevronLeft size={24} color={tokens.color.text.primary} />
 			</Pressable>
 			<View style={styles.headerCopy}>
@@ -186,8 +187,8 @@ export default function EventEditScreen() {
 			{header}
 
 			<ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
-				{error ? <Text style={styles.error}>{error}</Text> : null}
-				{notice ? <Text style={styles.notice}>{notice}</Text> : null}
+				{error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
+				{notice ? <SpokenText style={styles.notice}>{notice}</SpokenText> : null}
 
 				{event ? (
 					<View style={styles.linkRow}>
@@ -196,7 +197,7 @@ export default function EventEditScreen() {
 						</Link>
 						{event.publicSlug ? <Link href={{ pathname: '/event-detail', params: { slug: event.publicSlug } }} style={styles.linkPill}>Mobile preview</Link> : null}
 						{event.publicUrl ? (
-							<Pressable onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.linkPillButton}>
+							<Pressable accessibilityRole="link" onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.linkPillButton}>
 								<ExternalLink size={15} color={tokens.color.status.info} /><Text style={styles.linkPillText}>Web preview</Text>
 							</Pressable>
 						) : null}
@@ -248,7 +249,7 @@ function SegmentButton({ label, selected, onPress }: { label: string; selected: 
   const styles = useThemedStyles(createStyles);
 
 	return (
-		<Pressable onPress={onPress} style={[styles.segmentButton, selected && styles.segmentButtonActive]}>
+		<Pressable accessibilityRole="radio" aria-checked={selected} onPress={onPress} style={[styles.segmentButton, selected && styles.segmentButtonActive]}>
 			<Text style={[styles.segmentButtonText, selected && styles.segmentButtonTextActive]}>{label}</Text>
 		</Pressable>
 	);

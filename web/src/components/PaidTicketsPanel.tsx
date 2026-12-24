@@ -204,11 +204,11 @@ export function PaidTicketsPanel({ eventId, paid, cancelledAt, closed, notices }
                     </div>
                   </div>
                 ) : status === 'held' ? (
-                  <Button variant="secondary" className="mt-3" aria-label={`Check the refund for ${name} with Stripe`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => settle(ticket, 'refund')}>
+                  <Button variant="secondary" className="mt-3" aria-label={`Check with Stripe: refund for ${name}`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => settle(ticket, 'refund')}>
                     {busy === ticket.id ? 'Checking…' : 'Check with Stripe'}
                   </Button>
                 ) : ticket.canMarkPaidBack ? (
-                  <Button variant="secondary" className="mt-3" aria-label={`I paid ${name} back`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>
+                  <Button variant="secondary" className="mt-3" aria-label={`I paid this guest back: ${name}`} busy={busy === ticket.id} disabled={busy !== null} onClick={() => setConfirming(ticket.id)}>
                     {busy === ticket.id ? 'Saving…' : 'I paid this guest back'}
                   </Button>
                 ) : ticket.canRefund ? (

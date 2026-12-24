@@ -18,7 +18,7 @@ function open(replies: Record<string, unknown> = {}, viewer: WorkspaceRole = 'ow
   return server;
 }
 const panel = async () => (await screen.findByRole('heading', { name: 'Free tickets' })).closest('section')!;
-const start = async () => userEvent.click(within(await panel()).getByRole('button', { name: 'Cancel the ticket of Alex Guest…' }));
+const start = async () => userEvent.click(within(await panel()).getByRole('button', { name: 'Cancel ticket: Alex Guest…' }));
 
 it('cancels a ticket only after it is confirmed', async () => {
   const server = open({ [cancel]: { ok: true } });

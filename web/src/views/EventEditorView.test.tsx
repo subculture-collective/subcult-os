@@ -90,7 +90,7 @@ describe('event details', () => {
     const names = [...document.querySelectorAll('a, button')].map((control) => control.textContent);
     const limited = ['Door', 'Open Door', 'Publish public page', 'End of night…'];
     expect(limited.filter((name) => names.includes(name))).toEqual(offered);
-    expect(document.title).toBe('Night Market | Subcult OS');
+    await waitFor(() => expect(document.title).toBe('Night Market | Subcult OS'));
   });
 
   it('locks the details while saving, then shows the saved event', async () => {

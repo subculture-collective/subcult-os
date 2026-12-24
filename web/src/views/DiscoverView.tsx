@@ -113,17 +113,15 @@ export function DiscoveryOccurrencesSection() {
 		}
 	}
 
-	function openDetail(uri: string) {
-		if (typeof document !== 'undefined' && (document.activeElement instanceof HTMLElement || document.activeElement instanceof SVGElement)) {
-			openerRef.current = document.activeElement;
-		}
+	function openDetail(uri: string, opener: HTMLElement | SVGElement) {
+		openerRef.current = opener;
 		setSelectedURI(uri);
 	}
 
-	function handleCardKeyDown(event: ReactKeyboardEvent<Element>, uri: string) {
+	function handlePointKeyDown(event: ReactKeyboardEvent<SVGElement>, uri: string) {
 		if (event.key === 'Enter' || event.key === ' ') {
 			event.preventDefault();
-			openDetail(uri);
+			openDetail(uri, event.currentTarget);
 		}
 	}
 
@@ -175,8 +173,8 @@ export function DiscoveryOccurrencesSection() {
 								role="button"
 								tabIndex={0}
 								aria-label={point.label}
-								onClick={() => openDetail(point.uri)}
-								onKeyDown={(event) => handleCardKeyDown(event, point.uri)}
+								onClick={(event) => openDetail(point.uri, event.currentTarget)}
+								onKeyDown={(event) => handlePointKeyDown(event, point.uri)}
 							/>
 						))}
 					</svg>
@@ -187,16 +185,12 @@ export function DiscoveryOccurrencesSection() {
 				<ul className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3">
 					{occurrences.map((occurrence) => (
 						<li key={occurrence.uri}>
-							<article
-								role="button"
-								tabIndex={0}
-								aria-label={occurrence.name}
-								className="flex h-full cursor-pointer flex-col gap-3 border border-stroke-subtle bg-surface-panel p-5 outline-none focus-visible:focus-ring"
-								onClick={() => openDetail(occurrence.uri)}
-								onKeyDown={(event) => handleCardKeyDown(event, occurrence.uri)}
-							>
+							<article className="relative flex h-full flex-col gap-3 border border-stroke-subtle bg-surface-panel p-5 has-[button:focus-visible]:focus-ring">
 								<p className={publicEyebrowClass}>{formatOccurrenceDateTime(occurrence.startsAt, occurrence.timezone)}</p>
-								<h3 className="text-xl font-bold leading-tight text-fg-primary">{occurrence.name}</h3>
+								<h3 className="text-xl font-bold leading-tight text-fg-primary">
+									{/* The button covers the whole card; the date, state and place stay text beside it. */}
+									<button type="button" className="cursor-pointer text-left outline-none! after:absolute after:inset-0" onClick={(event) => openDetail(occurrence.uri, event.currentTarget)}>{occurrence.name}</button>
+								</h3>
 								<span className={publicStatusPillClass(isOccurrenceUnavailable(occurrence) ? 'danger' : 'neutral')}>{occurrenceStatusLabel(occurrence)}</span>
 								<p className={publicMutedTextClass}>{occurrenceLocationSummary(occurrence.location)}</p>
 							</article>

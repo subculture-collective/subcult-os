@@ -18,6 +18,7 @@ import { useAtFront } from '@/navigation/useScreenData';
 import { findSavedTicket, saveTicketToWallet, type SavedTicket } from '@/tickets/walletStore';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import {
   ticketJourneyArrivalNotes,
   ticketJourneyShowsCode,
@@ -165,7 +166,7 @@ export default function TicketScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/tickets')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/tickets')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <Text style={styles.title}>Ticket</Text>
@@ -173,16 +174,16 @@ export default function TicketScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? <Text style={styles.stateText}>{ticket ? 'Checking for changes…' : 'Loading ticket…'}</Text> : null}
-        {offline ? <Text accessibilityLiveRegion="polite" style={ticket ? styles.stateText : styles.errorText}>{ticketOfflineNote(ticket !== null, saved?.savedAt)}</Text> : null}
-        {error ? <Text style={styles.errorText}>{error}</Text> : null}
-        {notice ? <Text style={styles.successText}>{notice}</Text> : null}
+        {offline ? <SpokenText style={ticket ? styles.stateText : styles.errorText}>{ticketOfflineNote(ticket !== null, saved?.savedAt)}</SpokenText> : null}
+        {error ? <SpokenText style={styles.errorText}>{error}</SpokenText> : null}
+        {notice ? <SpokenText style={styles.successText}>{notice}</SpokenText> : null}
         {checkoutState === 'success' ? <Text style={styles.successText}>Checkout complete. If payment still shows pending, refresh in a moment while Stripe confirms.</Text> : null}
         {checkoutState === 'cancelled' ? <Text style={styles.errorText}>Checkout was cancelled. Your ticket is not paid yet.</Text> : null}
 
         <View ref={passRef} collapsable={false} style={styles.ticketCard}>
           <View style={styles.cardHeader}>
             {ticket ? <Pill tone={ticketJourneyTone(ticket)}>{ticketJourneyTicketBadge(ticket)}</Pill> : <Pill>Ticket</Pill>}
-            <Pressable disabled={!ticket} onPress={openShareMenu} style={styles.circleBadge}><Share2 size={22} color={tokens.color.text.primary} /></Pressable>
+            <Pressable accessibilityRole="button" accessibilityLabel="Share this ticket" disabled={!ticket} onPress={openShareMenu} style={styles.circleBadge}><Share2 size={22} color={tokens.color.text.primary} /></Pressable>
           </View>
           <Text style={styles.eventTitle}>{ticket ? ticket.show?.title ?? `Ticket ${ticket.code}` : 'Ticket lookup'}</Text>
           <Text style={styles.subtitle}>{ticket?.displayName || ticket?.email || 'Load a ticket by code'}</Text>

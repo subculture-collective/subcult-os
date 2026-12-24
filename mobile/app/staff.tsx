@@ -111,7 +111,7 @@ export default function StaffScreen() {
             <Text style={styles.staffPill}>{selectedWorkspaceLabel(workspace)}</Text>
             <Text style={styles.title}>Dashboard</Text>
           </View>
-          <Link href="/profile" asChild><Pressable style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></Pressable></Link>
+          <Link href="/profile" asChild><Pressable accessibilityRole="link" accessibilityLabel={`Profile ${initials}`} style={styles.avatar}><Text style={styles.avatarText}>{initials}</Text></Pressable></Link>
         </View>
 
         <View style={styles.selectorSection}>
@@ -156,7 +156,7 @@ export default function StaffScreen() {
             {events.map((event) => {
               const selected = event.id === activeEvent?.id;
               return (
-                <Pressable key={event.id} onPress={() => {
+                <Pressable key={event.id} accessibilityRole="radio" aria-checked={selected} onPress={() => {
                   setSelectedEventID(event.id);
                   void storeSelectedEventID(event.id);
                 }} style={[styles.eventChip, selected && styles.eventChipActive]}>
@@ -201,7 +201,7 @@ function WorkspaceChip({ workspace, selected, onPress }: { workspace: WorkspaceS
   const styles = useThemedStyles(createStyles);
 
   return (
-    <Pressable onPress={onPress} style={[styles.workspaceChip, selected && styles.workspaceChipActive]}>
+    <Pressable accessibilityRole="radio" aria-checked={selected} onPress={onPress} style={[styles.workspaceChip, selected && styles.workspaceChipActive]}>
       <Text style={[styles.workspaceChipTitle, selected && styles.workspaceChipTitleActive]}>{workspace.name}</Text>
       <Text style={[styles.workspaceChipMeta, selected && styles.workspaceChipMetaActive]}>{workspace.role}</Text>
     </Pressable>
@@ -224,7 +224,7 @@ function DashboardCard({ to, icon, title, subtitle, primary, disabled }: { to: H
   const styles = useThemedStyles(createStyles);
 
   return (
-    <Pressable disabled={disabled} onPress={() => router.push(to)} style={[styles.dashboardCard, primary ? styles.dashboardCardPrimary : styles.dashboardCardNeutral, disabled && styles.dashboardCardDisabled]}>
+    <Pressable accessibilityRole="link" disabled={disabled} onPress={() => router.push(to)} style={[styles.dashboardCard, primary ? styles.dashboardCardPrimary : styles.dashboardCardNeutral, disabled && styles.dashboardCardDisabled]}>
       <View style={[styles.cardIcon, primary && styles.cardIconPrimary]}>{icon}</View>
       <View>
         <Text style={[styles.cardTitle, primary && styles.cardTitlePrimary, disabled && styles.cardTextDisabled]}>{title}</Text>

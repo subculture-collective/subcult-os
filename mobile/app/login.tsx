@@ -8,6 +8,7 @@ import { useAuth } from '@/auth/AuthContext';
 import { unverifiedEmailError } from '@/modules/auth/recoveryModel';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 import { VerificationLinkRequest } from '@/ui/VerificationLinkRequest';
 
 type Mode = 'login' | 'signup';
@@ -69,11 +70,11 @@ export default function LoginScreen() {
       <Text style={styles.title}>{mode === 'signup' ? 'Create account' : 'Sign in'}</Text>
       <Text style={styles.body}>Staff mode, door search and check-in need a workspace account.</Text>
 
-      <View style={styles.tabs}>
-        <Pressable onPress={() => setMode('login')} style={[styles.tab, mode === 'login' && styles.tabActive]}>
+      <View accessibilityRole="tablist" style={styles.tabs}>
+        <Pressable accessibilityRole="tab" aria-selected={mode === 'login'} onPress={() => setMode('login')} style={[styles.tab, mode === 'login' && styles.tabActive]}>
           <Text style={[styles.tabText, mode === 'login' && styles.tabTextActive]}>Sign in</Text>
         </Pressable>
-        <Pressable onPress={() => setMode('signup')} style={[styles.tab, mode === 'signup' && styles.tabActive]}>
+        <Pressable accessibilityRole="tab" aria-selected={mode === 'signup'} onPress={() => setMode('signup')} style={[styles.tab, mode === 'signup' && styles.tabActive]}>
           <Text style={[styles.tabText, mode === 'signup' && styles.tabTextActive]}>Create</Text>
         </Pressable>
       </View>
@@ -95,12 +96,12 @@ export default function LoginScreen() {
             placeholder="Password"
           />
         ) : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
-        {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+        {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
+        {notice ? <SpokenText style={styles.notice}>{notice}</SpokenText> : null}
         <PrimaryButton busy={loading} onPress={submit} style={styles.button} label={loading ? 'Working…' : mode === 'signup' ? 'Create account' : 'Sign in'} />
         {unverifiedEmail ? <VerificationLinkRequest key={unverifiedEmail} email={unverifiedEmail} /> : null}
         {mode === 'login' ? (
-          <Pressable onPress={() => router.push('/recover-password')}>
+          <Pressable accessibilityRole="link" onPress={() => router.push('/recover-password')}>
             <Text style={styles.link}>Forgot password?</Text>
           </Pressable>
         ) : null}

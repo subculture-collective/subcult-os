@@ -57,7 +57,7 @@ export default function TicketsScreen() {
               <Text style={styles.emptyBody}>{!loading ? 'Tickets you reserve or look up on this phone are kept here.' : 'Loading saved tickets…'}</Text>
             </View>
           ) : savedTickets.map((ticket) => (
-            <Pressable key={ticket.code} onPress={() => router.push({ pathname: '/ticket', params: { code: ticket.code } })} style={styles.savedTicketCard}>
+            <Pressable key={ticket.code} accessibilityRole="link" onPress={() => router.push({ pathname: '/ticket', params: { code: ticket.code } })} style={styles.savedTicketCard}>
               <View style={styles.savedTicketCopy}>
                 <Text style={styles.savedTicketName}>{ticket.showTitle || ticket.displayName || ticket.email}</Text>
                 <Text style={styles.savedTicketCode}>{ticket.code}</Text>

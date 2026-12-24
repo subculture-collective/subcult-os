@@ -7,6 +7,7 @@ import * as authAPI from '@/api/auth';
 import { verificationRequestNotice } from '@/modules/auth/recoveryModel';
 import { Field } from '@/ui/Field';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 // Asks for a new verification email. Without a known address, the person types it.
 export function VerificationLinkRequest({ email: knownEmail }: { email?: string }) {
@@ -52,8 +53,8 @@ export function VerificationLinkRequest({ email: knownEmail }: { email?: string 
         />
       ) : null}
       <PrimaryButton variant="secondary" busy={working} onPress={requestLink} label={working ? 'Working…' : 'Send me a new link'} />
-      {error ? <Text style={styles.error}>{error}</Text> : null}
-      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
+      {notice ? <SpokenText style={styles.notice}>{notice}</SpokenText> : null}
     </View>
   );
 }

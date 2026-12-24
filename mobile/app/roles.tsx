@@ -16,6 +16,7 @@ import { Field } from '@/ui/Field';
 import { LoadProblem } from '@/ui/LoadProblem';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
+import { SpokenText } from '@/ui/SpokenText';
 
 // The applicant gets an email about the ones with an answer.
 const reviewActions: { label: string; status: EventRoleApplicationStatus; answer?: string }[] = [
@@ -126,7 +127,7 @@ export default function RolesScreen() {
   return (
     <View style={styles.screen}>
       <View style={styles.header}>
-        <Pressable onPress={() => safeBack('/staff')} style={styles.backButton}>
+        <Pressable accessibilityRole="button" accessibilityLabel="Back" onPress={() => safeBack('/staff')} style={styles.backButton}>
           <ChevronLeft size={24} color={tokens.color.text.primary} />
         </Pressable>
         <View>
@@ -138,7 +139,7 @@ export default function RolesScreen() {
       <ScrollView contentContainerStyle={styles.content} keyboardShouldPersistTaps="handled">
         {loading ? <Text style={styles.message}>Loading roles…</Text> : null}
         <LoadProblem error={loadError} loadedAt={loadedAt} onRetry={reload} />
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {error ? <SpokenText style={styles.error}>{error}</SpokenText> : null}
         {data && !canManage ? <Text style={styles.message}>Only an owner of the workspace can change roles and answer applications.</Text> : null}
 
         {canManage ? (
@@ -146,7 +147,7 @@ export default function RolesScreen() {
             <View style={styles.panelHeaderRow}>
               <Text style={styles.panelTitle}>{editingRoleID ? 'Edit role' : 'Create role'}</Text>
               {editingRoleID ? (
-                <Pressable onPress={stopEditingRole} style={styles.cancelEditButton}><X size={16} color={tokens.color.text.muted} /></Pressable>
+                <Pressable accessibilityRole="button" accessibilityLabel="Stop editing" onPress={stopEditingRole} style={styles.cancelEditButton}><X size={16} color={tokens.color.text.muted} /></Pressable>
               ) : null}
             </View>
             <Field value={name} onChangeText={setName} placeholder="Door volunteer, performer, vendor…" />
@@ -180,7 +181,7 @@ export default function RolesScreen() {
                 <Text style={styles.roleName}>{role.name}</Text>
                 <Text style={styles.roleMeta}>{role.capacity > 0 ? `${role.capacity} spots` : 'No limit'} · {role.public ? 'public' : 'private'} · {role.active ? 'active' : 'inactive'}</Text>
                 {role.description ? <Text style={styles.roleDescription}>{role.description}</Text> : null}
-                {canManage ? <PrimaryButton variant="secondary" onPress={() => startEditingRole(role)} style={styles.editRoleButton} label="Edit role" /> : null}
+                {canManage ? <PrimaryButton variant="secondary" onPress={() => startEditingRole(role)} style={styles.editRoleButton} label="Edit role" accessibilityLabel={`Edit role ${role.name}`} /> : null}
               </View>
             </View>
           ))}
@@ -204,7 +205,7 @@ export default function RolesScreen() {
                 {canManage ? (
                   <View style={styles.actionsRow}>
                     {reviewActions.map((action) => (
-                      <PrimaryButton key={action.status} variant="secondary" disabled={updatingID === application.id || application.status === action.status} onPress={() => (action.answer ? setAsking({ applicationID: application.id, status: action.status }) : void review(application, action.status))} label={updatingID === application.id ? 'Saving…' : action.label} />
+                      <PrimaryButton key={action.status} variant="secondary" disabled={updatingID === application.id || application.status === action.status} onPress={() => (action.answer ? setAsking({ applicationID: application.id, status: action.status }) : void review(application, action.status))} label={updatingID === application.id ? 'Saving…' : action.label} accessibilityLabel={`${action.label} ${application.applicantName}`} />
                     ))}
                   </View>
                 ) : null}
@@ -225,7 +226,7 @@ function VisibilityButton({ label, selected, onPress }: { label: string; selecte
   const styles = useThemedStyles(createStyles);
 
   return (
-    <Pressable onPress={onPress} style={[styles.visibilityButton, selected && styles.visibilityButtonActive]}>
+    <Pressable accessibilityRole="radio" aria-checked={selected} onPress={onPress} style={[styles.visibilityButton, selected && styles.visibilityButtonActive]}>
       <Text style={[styles.visibilityButtonText, selected && styles.visibilityButtonTextActive]}>{label}</Text>
     </Pressable>
   );

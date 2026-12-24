@@ -8,6 +8,6 @@ export default defineConfig({
 	},
 	test: {
 		environment: 'node',
-		include: ['src/api/**/*.test.ts', 'src/modules/**/*.test.ts', 'src/tickets/**/*.test.ts', 'src/theme/**/*.test.ts'],
+		include: ['src/api/**/*.test.ts', 'src/modules/**/*.test.ts', 'src/tickets/**/*.test.ts', 'src/theme/**/*.test.ts', 'src/ui/**/*.test.ts'],
 	},
 });
