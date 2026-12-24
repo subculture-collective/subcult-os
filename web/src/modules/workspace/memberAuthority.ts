@@ -12,6 +12,10 @@ const hints: Record<WorkspaceRole, string> = {
   member: 'Help with event work; no door or finance permissions.',
   participant: 'See their own shifts and claim open places; no event, crew or contact data.',
 };
+/** What an invited person can do, said to them. */
+export function invitedAccess(role: string) {
+  return role === 'participant' ? 'You can see your own shifts and pick up open ones.' : 'You can see its events and your own shifts.';
+}
 export function roleLabel(role: string) {
   return Object.hasOwn(labels, role) ? labels[role as WorkspaceRole] : 'Unknown role';
 }

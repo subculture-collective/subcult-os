@@ -7,7 +7,7 @@ vi.mock('../../api', async () => ({...await vi.importActual('../../api'), api: v
 afterEach(() => vi.clearAllMocks());
 const selected = { id: 'chosen', name: 'Chosen room', role: 'owner', members: [], invitations: [] };
 const fallback = { ...selected, id: 'fallback', name: 'Fallback room' };
-const user = {id:'person',email:'synthetic@example.test',displayName:'Operator',workspaces:[fallback]} as CurrentUserDTO;
+const user = {id:'person',email:'synthetic@example.test',displayName:'Operator',workspaces:[fallback],invitations:[]} as CurrentUserDTO;
 const failure = (status: number) => new ApiError(status, `Synthetic ${status}`, {});
 
 describe('workspace selection', () => {

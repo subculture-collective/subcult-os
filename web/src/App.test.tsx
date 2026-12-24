@@ -21,7 +21,7 @@ describe('App routes', () => {
     ['/signup', ['New account', 'Create account']],
     ['/discover', ['What’s on', 'Search published events', 'Loading published events…']],
     ['/participant', ['Your event work']],
-    ['/invite/test-token', ['Accept your invite', 'Checking invitation…', 'test…oken', 'Next steps', 'Sign in', 'Create account']],
+    ['/invite/test-token', ['Accept your invitation', 'Checking the invitation…']],
     ['/door/event-1', ['Guest List', 'Door Mode', 'A full ticket code returns one guest']],
     ['/door', ['Guest List', 'Event ID: Missing']],
     ['/tickets/ticket-123', ['Your ticket', 'Your reservation is on this page']],

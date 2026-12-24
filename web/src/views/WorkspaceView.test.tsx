@@ -1,11 +1,11 @@
 // @vitest-environment jsdom
-import { screen, waitFor } from '@testing-library/react';
+import { screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { WorkspaceRole } from '../domain';
 import { pageText, refuse, renderAt } from '../test/dom';
-import { commitment, reminder, template } from '../test/eventEditorApi';
-import { workspaceApi } from '../test/workspaceApi';
+import { commitment, reminder, template, workspace } from '../test/eventEditorApi';
+import { user, workspaceApi } from '../test/workspaceApi';
 import { WorkspaceView } from './WorkspaceView';
 
 const ownerControls = ['Run reminder sweep', 'Add contact', 'Add commitment', 'Mark done', 'Add template', 'Edit', 'Delete', 'Seed next draft'];
@@ -124,9 +124,15 @@ describe('workspace selection', () => {
   });
 
   it('creates a first workspace', async () => {
+    const created = { id: 'workspace-3', name: 'New Room', role: 'owner' };
     const server = workspaceApi('owner', {
-      'GET /api/me': { id: 'person-1', email: 'viewer@example.com', displayName: null, workspaces: [] },
-      'POST /api/workspaces': { id: 'workspace-3', name: 'New Room', role: 'owner' },
+      'GET /api/me': { ...user('owner'), workspaces: [] },
+      'POST /api/workspaces': () => {
+        server.routes['GET /api/me'] = { ...user('owner'), workspaces: [created] };
+        return created;
+      },
+      'GET /api/workspaces/workspace-3': { ...workspace('owner'), ...created },
+      'GET /api/workspaces/workspace-3/events': [],
       'GET /api/workspaces/workspace-3/reminders': [],
       'GET /api/workspaces/workspace-3/archives': [],
       'GET /api/workspaces/workspace-3/event-templates': [],
@@ -139,5 +145,65 @@ describe('workspace selection', () => {
     expect(await screen.findByRole('heading', { name: 'New Room' })).toBeTruthy();
     expect(server.sent('POST /api/workspaces')).toEqual([{ name: 'New Room' }]);
     expect(window.location.search).toBe('?workspaceId=workspace-3');
+    // The person who made it is its first member.
+    expect(pageText()).toContain(workspace('owner').members[0]!.email);
+  });
+});
+
+describe('invitations', () => {
+  const invitation = { id: 'invitation-1', workspaceName: 'Main Room', role: 'participant', invitedBy: 'Robin' };
+  const invited = { ...user('participant'), workspaces: [], invitations: [invitation] };
+
+  it('lets someone without a workspace join the one they are invited to', async () => {
+    const server = workspaceApi('participant', {
+      'GET /api/me': invited,
+      'POST /api/me/invitations/invitation-1/accept': () => {
+        server.routes['GET /api/me'] = user('participant');
+        return { id: 'workspace-1', name: 'Main Room', role: 'participant' };
+      },
+    });
+    renderAt('/workspace', <WorkspaceView />);
+    expect(await screen.findByRole('heading', { name: 'Join Main Room' })).toBeTruthy();
+    expect(pageText()).toContain('Robin invited you.');
+    await userEvent.click(screen.getByRole('button', { name: 'Join' }));
+    expect(await screen.findByRole('link', { name: 'Open my shifts' })).toBeTruthy();
+    expect(pageText()).toContain('You joined Main Room.');
+    expect(screen.queryByRole('button', { name: 'Join' })).toBeNull();
+    expect(window.location.search).toBe('?workspaceId=workspace-1');
+  });
+
+  it('drops an invitation that was declined', async () => {
+    const server = workspaceApi('participant', { 'GET /api/me': invited, 'DELETE /api/me/invitations/invitation-1': {} });
+    renderAt('/workspace', <WorkspaceView />);
+    await userEvent.click(await screen.findByRole('button', { name: 'No thanks' }));
+    await waitFor(() => expect(screen.queryByRole('heading', { name: 'Join Main Room' })).toBeNull());
+    expect(server.sent('DELETE /api/me/invitations/invitation-1')).toHaveLength(1);
+    expect(screen.getByRole('button', { name: 'Create workspace' })).toBeTruthy();
+  });
+
+  it('keeps an invitation that could not be accepted', async () => {
+    workspaceApi('participant', { 'GET /api/me': invited, 'POST /api/me/invitations/invitation-1/accept': refuse(404, 'This invitation is no longer open.') });
+    renderAt('/workspace', <WorkspaceView />);
+    await userEvent.click(await screen.findByRole('button', { name: 'Join' }));
+    expect((await screen.findByRole('alert')).textContent).toContain('This invitation is no longer open.');
+    expect(screen.getByRole('button', { name: 'Join' })).toBeTruthy();
+  });
+
+  it('shows the owner the link to pass on, one open invitation for an address, and a way to cancel it', async () => {
+    let sent = 0;
+    const server = await open('owner', {
+      'POST /api/workspaces/workspace-1/invitations': (body: object) => ({ id: `invitation-${++sent}`, workspaceId: 'workspace-1', token: `token-${sent}`, ...body }),
+      'DELETE /api/workspaces/workspace-1/invitations/invitation-2': {},
+    });
+    const form = within(screen.getByRole('button', { name: 'Create invite' }).closest('form')!);
+    for (const link of ['/invite/token-1', '/invite/token-2']) {
+      await userEvent.type(form.getByLabelText('Email'), 'ada@example.com');
+      await userEvent.click(screen.getByRole('button', { name: 'Create invite' }));
+      expect(await screen.findByText(`${window.location.origin}${link}`)).toBeTruthy();
+    }
+    expect(pageText()).not.toContain('/invite/token-1');
+    await userEvent.click(screen.getByRole('button', { name: 'Cancel the invitation for ada@example.com' }));
+    await waitFor(() => expect(pageText()).not.toContain('/invite/token-2'));
+    expect(server.sent('DELETE /api/workspaces/workspace-1/invitations/invitation-2')).toHaveLength(1);
   });
 });

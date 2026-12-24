@@ -94,6 +94,8 @@ type CurrentUserDTO struct {
 	Email       string                `json:"email"`
 	DisplayName *string               `json:"displayName"`
 	Workspaces  []WorkspaceSummaryDTO `json:"workspaces"`
+	// Invitations are to workspaces this person can join.
+	Invitations []pendingInvitationDTO `json:"invitations"`
 }
 
 type WorkspaceSummaryDTO struct {
@@ -854,7 +856,11 @@ func (a *App) loadCurrentUser(ctx context.Context, personID string) (CurrentUser
 		}
 		result.Workspaces = append(result.Workspaces, WorkspaceSummaryDTO{ID: row.ID, Name: row.Name, Role: row.Role})
 	}
-	return result, rows.Err()
+	if err := rows.Err(); err != nil {
+		return CurrentUserDTO{}, err
+	}
+	result.Invitations, err = a.loadPendingInvitations(ctx, personID)
+	return result, err
 }
 
 func (a *App) cookieSecure() bool {

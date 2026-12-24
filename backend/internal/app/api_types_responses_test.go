@@ -143,6 +143,8 @@ var responseTypes = map[string]string{
 	"PATCH /api/workspaces/{workspaceID}/event-templates/{templateID}":                                     "EventTemplateDTO",
 	"GET /api/workspaces/{workspaceID}/events":                                                             "EventDTO[]",
 	"POST /api/workspaces/{workspaceID}/events":                                                            "EventDTO",
+	"POST /api/invitations/{token}/accept":                                                                 "WorkspaceDTO",
+	"POST /api/me/invitations/{invitationID}/accept":                                                       "WorkspaceDTO",
 	"POST /api/workspaces/{workspaceID}/invitations":                                                       "InvitationCreatedDTO",
 	"GET /api/workspaces/{workspaceID}/listmonk-bindings":                                                  "ListmonkBindingDTO[]",
 	"POST /api/workspaces/{workspaceID}/listmonk-bindings":                                                 "ListmonkBindingDTO",

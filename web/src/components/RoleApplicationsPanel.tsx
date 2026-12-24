@@ -14,6 +14,19 @@ type RoleApplicationsPanelProps = {
   onReviewed: () => void;
 };
 
+type Application = EventRoleApplicationDTO;
+
+const accessNotes: Record<NonNullable<Application['access']>, string> = {
+  none: 'not in this workspace',
+  invited: 'invited to this workspace',
+  member: 'in this workspace',
+};
+
+/** People accepted for a role need the workspace to see their shifts. */
+function canInvite(application: Application, status: Application['status']) {
+  return application.access !== 'member' && (status === 'accepted' || status === 'confirmed');
+}
+
 /** Applications for an event's roles. Render it with a key that names the event. */
 export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onReviewed }: RoleApplicationsPanelProps) {
   const { data: applications, setData, busy, change } = usePanel<EventRoleApplicationDTO[]>({
@@ -22,17 +35,23 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
     notices,
   });
   const [drafts, setDrafts] = useState<Record<string, EventRoleApplicationDTO['status']>>({});
+  const [invites, setInvites] = useState<Record<string, boolean>>({});
   const roleNameById = useMemo(() => buildRoleNameById(roles), [roles]);
 
   if (!applications) return null;
 
-  function review(applicationId: string, status: EventRoleApplicationDTO['status']) {
+  const wantsInvite = (application: Application) => invites[application.id] ?? application.access === 'none';
+
+  function review(application: Application, status: Application['status']) {
+    const applicationId = application.id;
+    const invite = canInvite(application, status) && wantsInvite(application);
     void change(applicationId, {
-      request: () => patchJSON<EventRoleApplicationDTO>(`/api/events/${eventId}/role-applications/${applicationId}`, { status }),
+      request: () => patchJSON<EventRoleApplicationDTO>(`/api/events/${eventId}/role-applications/${applicationId}`, invite ? { status, invite } : { status }),
       done: (updated) => {
         setData((current) => current?.map((application) => (application.id === applicationId ? updated : application)) ?? null);
         setDrafts((current) => ({ ...current, [applicationId]: updated.status }));
-        notices.setMessage('Application updated');
+        if (invite) setInvites((current) => ({ ...current, [applicationId]: false }));
+        notices.setMessage(invite ? `Application updated. The email to ${application.applicantEmail} invites them to the workspace.` : 'Application updated');
         onReviewed();
       },
       error: 'Unable to review application',
@@ -56,7 +75,7 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
                 <div className="flex flex-wrap items-start justify-between gap-3">
                   <div>
                     <p className="text-sm font-semibold text-fg-primary">{application.applicantName}</p>
-                    <p className="mt-1 text-sm text-fg-secondary">{application.applicantEmail}{application.accountLinked ? ' · signed-in account' : ''}</p>
+                    <p className="mt-1 text-sm text-fg-secondary">{application.applicantEmail}{application.access ? ` · ${accessNotes[application.access]}` : ''}</p>
                   </div>
                   <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
                     {application.status}
@@ -76,7 +95,7 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
                     className="mt-4 flex flex-wrap items-end gap-3"
                     onSubmit={(submitEvent) => {
                       submitEvent.preventDefault();
-                      review(application.id, selectedStatus);
+                      review(application, selectedStatus);
                     }}
                   >
                     <label className="block min-w-[min(11rem,100%)] space-y-2 text-sm">
@@ -99,6 +118,17 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
                         ))}
                       </select>
                     </label>
+
+                    {canInvite(application, selectedStatus) ? (
+                      <label className="flex basis-full items-start gap-3 text-sm">
+                        <input type="checkbox" className="mt-1" disabled={busy !== null} checked={wantsInvite(application)}
+                          onChange={(changeEvent) => { const wanted = changeEvent.target.checked; setInvites((current) => ({ ...current, [application.id]: wanted })); }} />
+                        <span>
+                          <span className="text-fg-primary">{application.access === 'invited' ? 'Send the workspace invitation again' : 'Invite them to this workspace as a participant'}</span>
+                          <span className="block text-fg-muted">They need it to see their shifts and pick up open ones.</span>
+                        </span>
+                      </label>
+                    ) : null}
 
                     <button
                       className="btn-primary px-4"

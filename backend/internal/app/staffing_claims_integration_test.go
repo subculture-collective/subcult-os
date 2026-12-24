@@ -274,8 +274,8 @@ func TestStaffingShiftClaimRequiresApprovedBoundRoleAndOpenEvent(t *testing.T) {
 		}
 	}
 
-	// An accepted application whose email merely matches the account, but
-	// that was submitted without that signed-in account, does not qualify.
+	// An application sent without signing in belongs to the member who verified its
+	// address once an owner reviews it. The form itself says nothing about that.
 	unbound := addClaimParticipant(t, fx, "unbound", fx.roleID, "")
 	anonymous := postJSON(t, fx.app, nil, "/api/public/events/"+fx.slug+"/role-applications", map[string]any{
 		"roleId": fx.roleID, "applicantName": unbound.name, "applicantEmail": unbound.email,
@@ -283,10 +283,13 @@ func TestStaffingShiftClaimRequiresApprovedBoundRoleAndOpenEvent(t *testing.T) {
 	if mustObject(t, anonymous.JSON)["accountLinked"] != false {
 		t.Fatalf("anonymous application was bound: %s", anonymous.Body)
 	}
-	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+fx.eventID+"/role-applications/"+mustString(t, anonymous.JSON, "id"), map[string]any{"status": "accepted"}, http.StatusOK)
 	postJSON(t, fx.app, unbound.cookie, claimPath(staffingID, "claim"), nil, http.StatusForbidden)
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+fx.eventID+"/role-applications/"+mustString(t, anonymous.JSON, "id"), map[string]any{"status": "accepted"}, http.StatusOK)
+	if _, listed := openShift(t, fx, unbound, staffingID); !listed {
+		t.Fatal("the member does not see the shift their application was accepted for")
+	}
 
-	// A signed-in application with a different email stays unbound too.
+	// An application with an email that no member verified stays unbound.
 	other := addClaimParticipant(t, fx, "otheremail", fx.roleID, "")
 	mismatched := postJSON(t, fx.app, other.cookie, "/api/public/events/"+fx.slug+"/role-applications", map[string]any{
 		"roleId": fx.roleID, "applicantName": other.name, "applicantEmail": "someone-else+" + fx.suffix + "@example.test",
@@ -294,6 +297,8 @@ func TestStaffingShiftClaimRequiresApprovedBoundRoleAndOpenEvent(t *testing.T) {
 	if mustObject(t, mismatched.JSON)["accountLinked"] != false {
 		t.Fatalf("application with another email was bound: %s", mismatched.Body)
 	}
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+fx.eventID+"/role-applications/"+mustString(t, mismatched.JSON, "id"), map[string]any{"status": "accepted"}, http.StatusOK)
+	postJSON(t, fx.app, other.cookie, claimPath(staffingID, "claim"), nil, http.StatusForbidden)
 
 	// An approved role that is not eligible for this shift does not qualify.
 	otherRole := postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+fx.eventID+"/roles", map[string]any{"name": "Performer", "capacity": 50, "public": true}, http.StatusOK)

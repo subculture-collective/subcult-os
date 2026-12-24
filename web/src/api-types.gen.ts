@@ -283,6 +283,7 @@ export interface CurrentUserDTO {
   email: string;
   displayName: string | null;
   workspaces: WorkspaceSummaryDTO[];
+  invitations: PendingInvitationDTO[];
 }
 
 export interface CurrentWorkspaceDTO {
@@ -508,6 +509,7 @@ export interface EventRoleApplicationDTO {
   createdAt: string;
   updatedAt: string;
   accountLinked: boolean;
+  access?: 'none' | 'invited' | 'member';
 }
 
 export interface EventRoleDTO {
@@ -911,6 +913,13 @@ export interface PaymentProblemTicketDTO {
   paymentStatus: 'free' | 'pending' | 'paid' | 'cancelled' | 'refunded';
   amountCents: number;
   currency: string;
+}
+
+export interface PendingInvitationDTO {
+  id: string;
+  workspaceName: string;
+  role: 'crew' | 'member' | 'participant';
+  invitedBy: string | null;
 }
 
 export interface PublicArchiveItemDTO {

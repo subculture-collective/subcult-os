@@ -65,9 +65,12 @@ type eventRoleApplicationDTO struct {
 	ReviewedAt         *string `json:"reviewedAt,omitempty"`
 	CreatedAt          string  `json:"createdAt"`
 	UpdatedAt          string  `json:"updatedAt"`
-	// AccountLinked reports that a signed-in account with this verified email
-	// submitted the application, so an approval can let it claim shifts.
+	// AccountLinked reports that the application belongs to an account with this
+	// verified email, so an approval lets that person claim shifts.
 	AccountLinked bool `json:"accountLinked"`
+	// Access says whether the applicant can use the workspace. The public form's
+	// reply leaves it out, because it would tell a stranger who is a member.
+	Access *string `json:"access,omitempty" enum:"none,invited,member"`
 }
 
 type eventParticipantDTO struct {
@@ -93,6 +96,7 @@ type eventRoleApplicationRow struct {
 	CreatedAt          time.Time
 	UpdatedAt          time.Time
 	ApplicantPersonID  sql.NullString
+	Access             sql.NullString
 }
 
 type submitPublicRoleApplicationRequest struct {
@@ -104,7 +108,21 @@ type submitPublicRoleApplicationRequest struct {
 
 type reviewEventRoleApplicationRequest struct {
 	Status string `json:"status"`
+	// Invite asks an accepted applicant into the workspace as a participant.
+	Invite bool `json:"invite"`
 }
+
+// applicantAccessSQL is eventRoleApplicationDTO.Access for application a to event e.
+const applicantAccessSQL = `case
+	when exists (
+		select 1 from workspace_members m join people p on p.id = m.person_id
+		where m.workspace_id = e.workspace_id and p.email = a.applicant_email and m.removed_at is null
+	) then 'member'
+	when exists (
+		select 1 from workspace_invitations i
+		where i.workspace_id = e.workspace_id and i.email = a.applicant_email and i.accepted_at is null
+	) then 'invited'
+	else 'none' end`
 
 var validReviewApplicationStatuses = map[string]struct{}{
 	"submitted":    {},
@@ -482,20 +500,22 @@ func (a *App) handleReviewEventRoleApplication(w http.ResponseWriter, r *http.Re
 
 	applicationID := r.PathValue("applicationID")
 	var workspaceID string
+	var workspaceName string
 	var eventTitle string
 	var roleID string
 	var roleName string
 	var capacity int
 	var applicantEmail string
 	if err := tx.QueryRow(r.Context(), `
-		select e.workspace_id, e.title, r.id, r.name, r.capacity, a.applicant_email
+		select e.workspace_id, w.name, e.title, r.id, r.name, r.capacity, a.applicant_email
 		from events e
+		join workspaces w on w.id = e.workspace_id
 		join event_roles r on r.event_id = e.id
 		join event_role_applications a on a.role_id = r.id and a.event_id = e.id
 		where e.id = $1
 		  and a.id = $2
 		for update of r, a
-	`, event.ID, applicationID).Scan(&workspaceID, &eventTitle, &roleID, &roleName, &capacity, &applicantEmail); err != nil {
+	`, event.ID, applicationID).Scan(&workspaceID, &workspaceName, &eventTitle, &roleID, &roleName, &capacity, &applicantEmail); err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			writeError(w, http.StatusNotFound, "application not found")
 			return
@@ -543,21 +563,49 @@ func (a *App) handleReviewEventRoleApplication(w http.ResponseWriter, r *http.Re
 		}
 	}
 
+	// An application sent without signing in belongs to the member who has verified the
+	// address it names.
 	now := time.Now().UTC()
 	if err := tx.QueryRow(r.Context(), `
 		update event_role_applications
 		set status = $1,
 		    reviewed_by_person_id = $2,
 		    reviewed_at = $3,
-		    updated_at = $3
+		    updated_at = $3,
+		    applicant_person_id = coalesce(applicant_person_id, (
+			select p.id from people p
+			join email_identities ei on ei.person_id = p.id and ei.verified_at is not null
+			join workspace_members m on m.person_id = p.id and m.workspace_id = $5 and m.removed_at is null
+			where p.email = applicant_email
+		    ))
 		where id = $4
 		returning id, event_id, role_id, applicant_name, applicant_email, message, status, reviewed_by_person_id, reviewed_at, created_at, updated_at, applicant_person_id
-	`, nextStatus, actorID, now, applicationID).Scan(&application.ID, &application.EventID, &application.RoleID, &application.ApplicantName, &application.ApplicantEmail, &application.Message, &application.Status, &application.ReviewedByPersonID, &application.ReviewedAt, &application.CreatedAt, &application.UpdatedAt, &application.ApplicantPersonID); err != nil {
+	`, nextStatus, actorID, now, applicationID, workspaceID).Scan(&application.ID, &application.EventID, &application.RoleID, &application.ApplicantName, &application.ApplicantEmail, &application.Message, &application.Status, &application.ReviewedByPersonID, &application.ReviewedAt, &application.CreatedAt, &application.UpdatedAt, &application.ApplicantPersonID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not review application")
 		return
 	}
 
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
+	joined, err := isWorkspaceMember(r.Context(), tx, workspaceID, applicantEmail)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check membership")
+		return
+	}
+	body := fmt.Sprintf("Your application for %s at %s was %s.", emailWords(roleName), emailWords(eventTitle), nextStatus)
+	var invitation *invitationCreatedDTO
+	if _, approved := capacityConsumingApplicationStatuses[nextStatus]; approved && joined {
+		body += "\n\nYour shifts, and the open ones you can pick up, are here:\n" + strings.TrimRight(a.config.PublicWebURL, "/") + "/participant"
+	} else if approved && req.Invite {
+		created, err := a.inviteToWorkspace(r.Context(), tx, workspaceID, actorID, applicantEmail, roleParticipant)
+		if err != nil {
+			writeCommandError(w, err, "could not invite the applicant")
+			return
+		}
+		invitation = &created
+		body += "\n\nNext, join " + emailWords(workspaceName) + " on Subcult OS. There you can see your own shifts and pick up open ones:\n" +
+			a.invitationURL(created.Token) + "\n\n" + signInWithInvitedAddress(applicantEmail)
+	}
+	notified := false
 	if isRoleApplicationOutcomeStatus(nextStatus) && previousStatus != nextStatus {
 		params := enqueueNotificationParams{
 			WorkspaceID:       workspaceID,
@@ -568,14 +616,26 @@ func (a *App) handleReviewEventRoleApplication(w http.ResponseWriter, r *http.Re
 			RelatedID:         application.ID,
 			IdempotencyKey:    "role_application:" + application.ID + ":" + nextStatus,
 			Subject:           fmt.Sprintf("%s: application update for %s", eventTitle, roleName),
-			Body:              fmt.Sprintf("Your application for %s at %s was %s.", roleName, eventTitle, nextStatus),
+			Body:              body,
 			Preview:           fmt.Sprintf("Application %s for %s", nextStatus, roleName),
 			CreatedByPersonID: actorID,
 		}
-		if _, err := a.enqueueNotification(txCtx, tx, params); err != nil {
+		if notified, err = a.enqueueNotification(txCtx, tx, params); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not enqueue notification")
 			return
 		}
+	}
+	if invitation != nil && !notified {
+		if err := a.sendInvitation(r.Context(), tx, *invitation, actorID); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not send the invitation")
+			return
+		}
+	}
+	if err := tx.QueryRow(r.Context(), `
+		select `+applicantAccessSQL+` from event_role_applications a join events e on e.id = a.event_id where a.id = $1
+	`, application.ID).Scan(&application.Access); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check membership")
+		return
 	}
 	if err := a.audit(txCtx, actorID, "role_application.reviewed", "event_role_application", application.ID, map[string]any{
 		"eventId":        application.EventID,
@@ -752,10 +812,11 @@ func (a *App) loadPublicActiveEventRole(ctx context.Context, eventID, roleID str
 
 func (a *App) loadEventRoleApplications(ctx context.Context, eventID string) ([]eventRoleApplicationRow, error) {
 	rows, err := a.db.Query(ctx, `
-		select id, event_id, role_id, applicant_name, applicant_email, message, status, reviewed_by_person_id, reviewed_at, created_at, updated_at, applicant_person_id
-		from event_role_applications
-		where event_id = $1
-		order by created_at asc, id asc
+		select a.id, a.event_id, a.role_id, a.applicant_name, a.applicant_email, a.message, a.status, a.reviewed_by_person_id, a.reviewed_at, a.created_at, a.updated_at, a.applicant_person_id, `+applicantAccessSQL+`
+		from event_role_applications a
+		join events e on e.id = a.event_id
+		where a.event_id = $1
+		order by a.created_at asc, a.id asc
 	`, eventID)
 	if err != nil {
 		return nil, err
@@ -765,7 +826,7 @@ func (a *App) loadEventRoleApplications(ctx context.Context, eventID string) ([]
 	applications := make([]eventRoleApplicationRow, 0)
 	for rows.Next() {
 		var application eventRoleApplicationRow
-		if err := rows.Scan(&application.ID, &application.EventID, &application.RoleID, &application.ApplicantName, &application.ApplicantEmail, &application.Message, &application.Status, &application.ReviewedByPersonID, &application.ReviewedAt, &application.CreatedAt, &application.UpdatedAt, &application.ApplicantPersonID); err != nil {
+		if err := rows.Scan(&application.ID, &application.EventID, &application.RoleID, &application.ApplicantName, &application.ApplicantEmail, &application.Message, &application.Status, &application.ReviewedByPersonID, &application.ReviewedAt, &application.CreatedAt, &application.UpdatedAt, &application.ApplicantPersonID, &application.Access); err != nil {
 			return nil, err
 		}
 		applications = append(applications, application)
@@ -840,6 +901,7 @@ func eventRoleApplicationDTOFromRow(row eventRoleApplicationRow) eventRoleApplic
 		CreatedAt:          row.CreatedAt.UTC().Format(time.RFC3339Nano),
 		UpdatedAt:          row.UpdatedAt.UTC().Format(time.RFC3339Nano),
 		AccountLinked:      row.ApplicantPersonID.Valid,
+		Access:             nullableString(row.Access),
 	}
 }
 

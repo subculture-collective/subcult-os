@@ -50,3 +50,27 @@ it('drops the applications when a review shows that access was lost', async () =
   expect(screen.queryByText('Bring a keyboard.')).toBeNull();
   expect(screen.getByText('forbidden')).toBeTruthy();
 });
+
+it('invites an accepted applicant only when that is wanted and needed', async () => {
+  const accepted = (body: object) => ({ ...application, ...body, access: 'invited' });
+  const server = open({ [review]: accepted });
+  const panel = (await screen.findByText('Private review')).closest('section')!;
+  const invite = () => within(panel).queryByRole('checkbox');
+  expect(panel.textContent).toContain('not in this workspace');
+  expect(invite()).toBeNull();
+  await userEvent.selectOptions(within(panel).getByLabelText('Status'), 'accepted');
+  expect(invite()).toHaveProperty('checked', true);
+  await userEvent.click(invite()!);
+  await userEvent.click(within(panel).getByRole('button', { name: 'Update status' }));
+  await waitFor(() => expect(server.sent(review)).toEqual([{ status: 'accepted' }]));
+  // Someone who was invited already does not get a second invitation by default.
+  await waitFor(() => expect(panel.textContent).toContain('invited to this workspace'));
+  expect(within(panel).getByLabelText(/Send the workspace invitation again/)).toHaveProperty('checked', false);
+});
+
+it('does not offer to invite a member', async () => {
+  open({ [read]: [{ ...application, status: 'accepted', access: 'member' }] });
+  const panel = (await screen.findByText('Private review')).closest('section')!;
+  expect(panel.textContent).toContain('in this workspace');
+  expect(within(panel).queryByRole('checkbox')).toBeNull();
+});
