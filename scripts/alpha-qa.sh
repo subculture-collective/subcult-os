@@ -59,9 +59,9 @@ json_get() {
 echo "Alpha QA against ${api_url}"
 
 curl -fsS -c "${owner_cookie}" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"${owner}\",\"password\":\"secret1234\",\"displayName\":\"Owner\"}" \
+  -d "{\"email\":\"${owner}\"}" \
   "${api_url}/api/auth/signup" >/dev/null
-qa_verify_signup "$owner_cookie" "$owner"
+qa_verify_signup "$owner_cookie" "$owner" Owner
 
 workspace_json="$(curl -fsS -b "${owner_cookie}" -H 'Content-Type: application/json' \
   -d '{"name":"Alpha QA Collective"}' \
@@ -77,9 +77,9 @@ outbox_json="$(curl -fsS -b "${owner_cookie}" "${api_url}/api/dev/email-outbox")
 INVITE_TOKEN="${invite_token}" python -c 'import json,os,sys; data=json.load(sys.stdin); token=os.environ["INVITE_TOKEN"]; assert any(token in msg.get("body", "") for msg in data), "invitation missing from development outbox"; print("✓ dev outbox contains invite link")' <<<"${outbox_json}"
 
 curl -fsS -c "${member_cookie}" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"${member}\",\"password\":\"secret1234\",\"displayName\":\"Door\"}" \
+  -d "{\"email\":\"${member}\"}" \
   "${api_url}/api/auth/signup" >/dev/null
-qa_verify_signup "$member_cookie" "$member"
+qa_verify_signup "$member_cookie" "$member" Door
 
 curl -fsS -b "${member_cookie}" -H 'Content-Type: application/json' \
   -d '{}' \

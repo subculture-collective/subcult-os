@@ -289,14 +289,7 @@ func (a *App) handleUpdateEventRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	var membershipRole string
-	if err := tx.QueryRow(r.Context(), `
-		select role
-		from workspace_members
-		where workspace_id = $1
-		  and person_id = $2
-		  and removed_at is null
-	`, workspaceID, actorID).Scan(&membershipRole); err != nil || membershipRole != "owner" {
+	if _, _, ok := a.requireWorkspaceRoleWith(r, tx, workspaceID, roleOwner); !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}

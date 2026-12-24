@@ -27,26 +27,26 @@ func TestIdentityVerificationAndProtectedLookup(t *testing.T) {
 	app := newIdentityTestApp(t)
 	email := "Person+Verify@Example.TEST"
 
-	signup := authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{
-		"email": email, "password": "secret1234", "displayName": "Person",
-	}, nil, http.StatusAccepted)
+	signup := authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, http.StatusAccepted)
 	if signup.AccessToken != "" || signup.RefreshToken != "" || signup.AccessCookie != nil {
 		t.Fatal("signup issued a session before email verification")
 	}
-	authJSON(t, app, http.MethodPost, "/api/auth/login", map[string]any{
-		"email": email, "password": "secret1234",
-	}, nil, http.StatusForbidden)
-
 	var body string
 	if err := app.db.QueryRow(t.Context(), `select body from email_outbox where related_type = 'identity_verification'`).Scan(&body); err != nil || !strings.Contains(body, "works once, within 30 minutes") {
 		t.Fatalf("verification email = %q, %v", body, err)
 	}
 	token := latestIdentityToken(t, app, "identity_verification")
-	verified := authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token}, nil, http.StatusOK)
+	for _, password := range []string{"", "short", strings.Repeat("long", 19)} {
+		authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": password}, nil, http.StatusBadRequest)
+	}
+	verified := authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234", "displayName": " Person "}, nil, http.StatusOK)
+	if mustString(t, verified.JSON, "displayName") != "Person" {
+		t.Fatalf("verified account = %#v", verified.JSON)
+	}
 	if verified.AccessToken == "" || verified.RefreshToken == "" || verified.AccessCookie == nil {
 		t.Fatal("verification did not issue both session credentials")
 	}
-	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token}, nil, http.StatusUnauthorized)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234"}, nil, http.StatusUnauthorized)
 
 	request := httptest.NewRequest(http.MethodGet, "/api/me", nil)
 	request.Header.Set(authTokenHeader, verified.AccessToken)
@@ -65,15 +65,64 @@ func TestIdentityVerificationAndProtectedLookup(t *testing.T) {
 	}
 }
 
+// Whoever opens the link from the email chooses the password. One that was stored before
+// the address was confirmed, as sign-up did until this was changed, does not count.
+func TestTheLinkInTheEmailDecidesThePassword(t *testing.T) {
+	app := newIdentityTestApp(t)
+	email := "reader@example.test"
+	signUp := func(want int) {
+		t.Helper()
+		authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, want)
+	}
+	logIn := func(password string, want int) {
+		t.Helper()
+		authJSON(t, app, http.MethodPost, "/api/auth/login", map[string]any{"email": email, "password": password}, nil, want)
+	}
+	signUp(http.StatusAccepted)
+	logIn("secret1234", http.StatusUnauthorized)
+	earlier, err := hashPassword("typed-earlier")
+	if err != nil {
+		t.Fatal(err)
+	}
+	if _, err := app.db.Exec(t.Context(), `update people set password_hash = $1, display_name = 'Somebody'`, earlier); err != nil {
+		t.Fatal(err)
+	}
+	logIn("typed-earlier", http.StatusForbidden)
+
+	// Signing up again sends another link, no more often than asking for one does.
+	signUp(http.StatusAccepted)
+	assertIdentityEmails(t, app, "identity_verification", 1)
+	ageIdentityChallenges(t, app, "61 seconds")
+	signUp(http.StatusAccepted)
+	assertIdentityEmails(t, app, "identity_verification", 2)
+
+	token := latestIdentityToken(t, app, "identity_verification")
+	verified := authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234"}, nil, http.StatusOK)
+	if name := mustObject(t, verified.JSON)["displayName"]; name != nil {
+		t.Errorf("the account kept the name %v from before", name)
+	}
+	logIn("typed-earlier", http.StatusUnauthorized)
+	logIn("secret1234", http.StatusOK)
+	signUp(http.StatusConflict)
+	assertIdentityEmails(t, app, "identity_verification", 2)
+}
+
+func TestSignupNeedsAnAddressThatMailCanReach(t *testing.T) {
+	app := newIdentityTestApp(t)
+	for _, email := range []string{"", "nobody", "Name <a@example.test>", "a@example.test, b@example.test", strings.Repeat("a", 250) + "@example.test"} {
+		authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, http.StatusBadRequest)
+	}
+}
+
 // Someone whose link expired asks for another, and the reply never says whether
 // the address has an account.
 func TestRequestingANewVerificationLink(t *testing.T) {
 	app := newIdentityTestApp(t)
 	email := "late@example.test"
-	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234"}, nil, http.StatusAccepted)
+	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, http.StatusAccepted)
 	expired := latestIdentityToken(t, app, "identity_verification")
 	ageIdentityChallenges(t, app, "31 minutes")
-	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired}, nil, http.StatusUnauthorized)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired, "password": "secret1234"}, nil, http.StatusUnauthorized)
 
 	unknown := authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": "nobody@example.test"}, nil, http.StatusAccepted)
 	known := authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": " LATE@example.test "}, nil, http.StatusAccepted)
@@ -82,8 +131,8 @@ func TestRequestingANewVerificationLink(t *testing.T) {
 	}
 	assertIdentityEmails(t, app, "identity_verification", 2)
 	fresh := latestIdentityToken(t, app, "identity_verification")
-	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired}, nil, http.StatusUnauthorized)
-	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": fresh}, nil, http.StatusOK)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": expired, "password": "secret1234"}, nil, http.StatusUnauthorized)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": fresh, "password": "secret1234"}, nil, http.StatusOK)
 
 	ageIdentityChallenges(t, app, "31 minutes")
 	authJSON(t, app, http.MethodPost, "/api/auth/request-verification", map[string]any{"email": email}, nil, http.StatusAccepted)
@@ -107,7 +156,7 @@ func TestIdentityEmailsAreLimitedPerAddress(t *testing.T) {
 				signupAndVerifyIdentity(t, app, email)
 				ask()
 			} else {
-				authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234"}, nil, http.StatusAccepted)
+				authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, http.StatusAccepted)
 			}
 			ask()
 			assertIdentityEmails(t, app, link.purpose, 1)
@@ -124,6 +173,8 @@ func TestIdentityEmailsAreLimitedPerAddress(t *testing.T) {
 			body := map[string]any{"token": latestIdentityToken(t, app, link.purpose)}
 			if link.purpose == "identity_recovery" {
 				body["newPassword"] = "new-secret-1234"
+			} else {
+				body["password"] = "secret1234"
 			}
 			authJSON(t, app, http.MethodPost, link.use, body, nil, http.StatusOK)
 		})
@@ -272,7 +323,7 @@ func TestIdentityDoesNotMergeMatchingEmailOrDID(t *testing.T) {
 	first := signupAndVerifyIdentity(t, app, "unique@example.test")
 	_ = first
 	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{
-		"email": "  UNIQUE@EXAMPLE.TEST ", "password": "different1234",
+		"email": "  UNIQUE@EXAMPLE.TEST ",
 	}, nil, http.StatusConflict)
 	second := signupAndVerifyIdentity(t, app, "second@example.test")
 
@@ -380,11 +431,9 @@ func newIdentityTestApp(t *testing.T) *App {
 
 func signupAndVerifyIdentity(t *testing.T, app *App, email string) authTestResult {
 	t.Helper()
-	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{
-		"email": email, "password": "secret1234", "displayName": "Identity Test",
-	}, nil, http.StatusAccepted)
+	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{"email": email}, nil, http.StatusAccepted)
 	token := latestIdentityTokenForRecipient(t, app, "identity_verification", email)
-	return authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token}, nil, http.StatusOK)
+	return authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234", "displayName": "Identity Test"}, nil, http.StatusOK)
 }
 
 func latestIdentityToken(t *testing.T, app *App, relatedType string) string {
@@ -484,11 +533,11 @@ func authRequest(t *testing.T, app *App, request *http.Request, wantStatus int) 
 func TestIdentityChallengeExpiry(t *testing.T) {
 	app := newIdentityTestApp(t)
 	authJSON(t, app, http.MethodPost, "/api/auth/signup", map[string]any{
-		"email": "expired@example.test", "password": "secret1234",
+		"email": "expired@example.test",
 	}, nil, http.StatusAccepted)
 	token := latestIdentityToken(t, app, "identity_verification")
 	if _, err := app.db.Exec(t.Context(), `update identity_challenges set expires_at = $1`, time.Now().UTC().Add(-time.Second)); err != nil {
 		t.Fatal(err)
 	}
-	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token}, nil, http.StatusUnauthorized)
+	authJSON(t, app, http.MethodPost, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234"}, nil, http.StatusUnauthorized)
 }

@@ -11,8 +11,8 @@ type AuthContextValue = {
   error: string | null;
   refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
-  signUp: (email: string, password: string, displayName?: string) => Promise<SignupResultDTO>;
-  verifyEmail: (token: string) => Promise<void>;
+  signUp: (email: string) => Promise<SignupResultDTO>;
+  verifyEmail: (token: string, password: string, displayName?: string) => Promise<void>;
   completeRecovery: (token: string, newPassword: string) => Promise<void>;
   signOut: () => Promise<void>;
 };
@@ -53,11 +53,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }
 
-  async function signUp(email: string, password: string, displayName?: string) {
+  async function signUp(email: string) {
     setLoading(true);
     setError(null);
     try {
-      return await authAPI.signup({ email, password, displayName });
+      return await authAPI.signup({ email });
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Unable to create account';
       setError(message);
@@ -67,11 +67,11 @@ export function AuthProvider({ children }: PropsWithChildren) {
     }
   }
 
-  async function verifyEmail(token: string) {
+  async function verifyEmail(token: string, password: string, displayName?: string) {
     setLoading(true);
     setError(null);
     try {
-      setUser(await authAPI.verifyEmail(token));
+      setUser(await authAPI.verifyEmail({ token, password, displayName }));
     } catch (caught) {
       const message = caught instanceof Error ? caught.message : 'Unable to verify email';
       setError(message);

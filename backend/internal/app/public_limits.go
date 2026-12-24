@@ -21,6 +21,8 @@ var (
 	ticketLimit      = publicLimit{"tickets", 60, 10 * time.Minute}
 	signupLimit      = publicLimit{"sign-ups", 30, time.Hour}
 	applicationLimit = publicLimit{"applications", 30, time.Hour}
+	// Signing in, and everything that needs or sends a link from an email.
+	accountLimit = publicLimit{"sign-in attempts", 100, 10 * time.Minute}
 )
 
 // lookupLimit stops one person from using this server to send requests to other people's

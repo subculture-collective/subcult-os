@@ -368,11 +368,14 @@ func (a *App) handleUpdateCommitment(w http.ResponseWriter, r *http.Request) {
 			}
 			return err
 		}
-		if err := ensureCommitmentWorkspaceOwner(ctx, tx, workspaceID, requestedOwnerPersonID); err != nil {
-			if errors.Is(err, pgx.ErrNoRows) {
-				return refuse(http.StatusBadRequest, "ownerPersonId must belong to workspace")
+		// Somebody whose access ended keeps what they had, and gets nothing new.
+		if requestedOwnerPersonID != nil && *requestedOwnerPersonID != current.OwnerPersonID.String {
+			if err := ensureCommitmentWorkspaceOwner(ctx, tx, workspaceID, requestedOwnerPersonID); err != nil {
+				if errors.Is(err, pgx.ErrNoRows) {
+					return refuse(http.StatusBadRequest, "ownerPersonId must belong to workspace")
+				}
+				return err
 			}
-			return err
 		}
 
 		newRow := current
@@ -600,5 +603,7 @@ func ensureCommitmentWorkspaceOwner(ctx context.Context, q commitmentRowQuerier,
 		where workspace_id = $1
 		  and person_id = $2
 		  and removed_at is null
+		  and revoked_at is null
+		  and (expires_at is null or expires_at > clock_timestamp())
 	`, workspaceID, *ownerPersonID).Scan(&id)
 }

@@ -7,6 +7,7 @@ the code; none is a setting.
 | --- | --- | --- | --- |
 | Tickets, free and paid | 60 in 10 minutes | the network | memory |
 | Sign-ups | 30 in an hour | the network | memory |
+| Signing in, confirming an email and recovering an account, together | 100 in 10 minutes | the network | memory |
 | Applications for a role | 30 in an hour | the network | memory |
 | Wrong passwords | 5 in 5 minutes | the email and the network | memory |
 | Wrong passwords from networks where that person has not signed in | 30 in an hour | the email | memory |
@@ -30,7 +31,7 @@ the tickets on the event page.
 
 The API takes the address from `X-Forwarded-For`, and only the part that a proxy added. So each proxy
 in front of it must add the address that it saw. Requests without a public address count towards no
-limit on tickets, sign-ups or applications. Otherwise a proxy that leaves the address out would make
+limit that is counted for the network. Otherwise a proxy that leaves the address out would make
 all guests share one limit. Check this after a change to the proxies: the limits on tickets then
 silently stop working.
 

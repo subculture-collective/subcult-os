@@ -56,3 +56,13 @@ func TestConcurrentLoginsCannotShareAGuess(t *testing.T) {
 		t.Fatalf("%d passwords were checked, want %d", checked, maxLoginFailures)
 	}
 }
+
+func TestLoginKeepsNoAddressThatNoAccountCanHave(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	if code := loginFrom(fx.app, "203.0.113.9", strings.Repeat("a", maxEmailBytes)+"@example.test", "wrong-password"); code != http.StatusBadRequest {
+		t.Fatalf("login answered %d", code)
+	}
+	if kept := len(fx.app.logins.byAccount) + len(fx.app.logins.byAddress); kept != 0 {
+		t.Fatalf("the limiter kept %d entries", kept)
+	}
+}

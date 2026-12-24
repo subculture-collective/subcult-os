@@ -10,35 +10,48 @@ const requestRecovery = 'POST /api/auth/recovery/request';
 const requestVerification = 'POST /api/auth/request-verification';
 
 describe('email verification', () => {
+  const choosePassword = () => userEvent.type(screen.getByLabelText(/^Password/), 'my-own-password');
+
   it('waits for a click, sends the token once and leaves its address on success', async () => {
     const held = heldReply();
     const server = fakeApi({ [verify]: held.reply });
     renderAt('/verify-email?token=test-one-use', <IdentityActionView action="verify" />);
     const replace = vi.fn();
     vi.stubGlobal('location', { search: '?token=test-one-use', replace });
+    await userEvent.type(screen.getByLabelText('Your name'), ' Ama ');
+    await choosePassword();
     expect(server.sent(verify)).toHaveLength(0);
     const form = document.querySelector('form');
     form?.requestSubmit();
     form?.requestSubmit();
-    await waitFor(() => expect(server.sent(verify)).toEqual([{ token: 'test-one-use' }]));
+    await waitFor(() => expect(server.sent(verify)).toEqual([{ token: 'test-one-use', password: 'my-own-password', displayName: 'Ama' }]));
     expect(replace).not.toHaveBeenCalled();
     held.send({});
     await waitFor(() => expect(replace).toHaveBeenCalledExactlyOnceWith('/workspace'));
     expect(server.sent(verify)).toHaveLength(1);
   });
 
-  it('does not send a missing token', async () => {
-    const server = fakeApi({});
+  it('asks for no password when the token is missing', async () => {
+    fakeApi({});
     renderAt('/verify-email', <IdentityActionView action="verify" />);
-    await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('This verification link is missing its token.');
-    expect(server.sent(verify)).toHaveLength(0);
+    expect(screen.getByRole('alert').textContent).toBe('This verification link is missing its token.');
+    expect(screen.queryByRole('button', { name: 'Verify email and sign in' })).toBeNull();
     expect(screen.getByRole('button', { name: 'Send me a new link' })).toBeTruthy();
+  });
+
+  it('keeps the link when the password is too short', async () => {
+    const server = fakeApi({});
+    renderAt('/verify-email?token=good', <IdentityActionView action="verify" />);
+    await userEvent.type(screen.getByLabelText(/^Password/), 'short');
+    await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
+    expect((await screen.findByRole('alert')).textContent).toBe('Password must be at least 8 characters.');
+    expect(server.sent(verify)).toHaveLength(0);
   });
 
   it('offers a new link when the old one has expired', async () => {
     const server = fakeApi({ [verify]: refuse(401, 'invalid or expired verification'), [requestVerification]: { ok: true } });
     renderAt('/verify-email?token=old', <IdentityActionView action="verify" />);
+    await choosePassword();
     await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
     expect((await screen.findByRole('alert')).textContent).toBe('This link has expired or was already used.');
     expect(screen.queryByRole('button', { name: 'Verify email and sign in' })).toBeNull();
@@ -51,6 +64,7 @@ describe('email verification', () => {
   it('keeps the link usable when the server is down', async () => {
     fakeApi({ [verify]: refuse(500, 'could not start transaction') });
     renderAt('/verify-email?token=good', <IdentityActionView action="verify" />);
+    await choosePassword();
     await userEvent.click(screen.getByRole('button', { name: 'Verify email and sign in' }));
     expect((await screen.findByRole('alert')).textContent).toBe('could not start transaction');
     expect(screen.getByRole('button', { name: 'Verify email and sign in' })).toBeTruthy();

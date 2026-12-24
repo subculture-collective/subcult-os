@@ -14,12 +14,12 @@ export async function login(body: { email: string; password: string }) {
   return postJSON<CurrentUserDTO>('/api/mobile/auth/login', body);
 }
 
-export async function signup(body: { email: string; password: string; displayName?: string }) {
+export async function signup(body: { email: string }) {
   return postJSON<SignupResultDTO>('/api/mobile/auth/signup', body);
 }
 
-export function verifyEmail(token: string) {
-  return postJSON<CurrentUserDTO>('/api/mobile/auth/verify-email', { token });
+export function verifyEmail(body: { token: string; password: string; displayName?: string }) {
+  return postJSON<CurrentUserDTO>('/api/mobile/auth/verify-email', body);
 }
 
 export function requestVerification(email: string) {

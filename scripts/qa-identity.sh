@@ -23,8 +23,9 @@ try {
 JS
 }
 
+# Opens the link that sign-up sent, and chooses the name and the password "secret1234".
 qa_verify_signup() {
-  local cookie="$1" recipient="$2" body payload
+  local cookie="$1" recipient="$2" name="$3" body payload
   qa_require_disposable_target || return 1
   if [[ ! "$recipient" =~ ^[a-zA-Z0-9+._-]+@example\.test$ ]]; then
     echo 'Rehearsal verification only accepts synthetic example.test recipients.' >&2
@@ -39,14 +40,14 @@ where o.recipient_email = :'recipient' and o.related_type = 'identity_verificati
 order by o.created_at desc limit 1;
 SQL
   )" || return 1
-  payload="$(printf '%s' "$body" | node -e '
+  payload="$(printf '%s' "$body" | DISPLAY_NAME="$name" node -e '
 let body=""; process.stdin.on("data", chunk => body += chunk); process.stdin.on("end", () => {
   try {
     const links=body.split(/\s+/).filter(part=>part.startsWith("http://"));
     if(links.length!==1) throw new Error();
     const url=new URL(links[0]); const token=url.searchParams.get("token");
     if(!["localhost","127.0.0.1","[::1]"].includes(url.hostname) || url.pathname!=="/verify-email" || !token) throw new Error();
-    process.stdout.write(JSON.stringify({token}));
+    process.stdout.write(JSON.stringify({token,password:"secret1234",displayName:process.env.DISPLAY_NAME}));
   } catch { console.error("No valid local verification message for synthetic account."); process.exitCode=1; }
 });')" || return 1
   # The normal endpoint consumes the challenge and issues the session; no DB writes.

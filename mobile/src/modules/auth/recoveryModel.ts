@@ -1,4 +1,4 @@
-// Matches the API minimum in handleCompleteRecovery.
+// Matches the API minimum in passwordProblem.
 export const minimumPasswordLength = 8;
 
 export function newPasswordProblem(password: string, confirmation: string): string | null {

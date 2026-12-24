@@ -120,23 +120,23 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /.well-known/apple-app-site-association", a.handleAppleAppSiteAssociation)
 	a.mux.HandleFunc("GET /.well-known/assetlinks.json", a.handleAndroidAssetLinks)
 	a.mux.HandleFunc("POST /api/auth/signup", a.limited(signupLimit, a.handleSignup))
-	a.mux.HandleFunc("POST /api/auth/verify-email", a.handleVerifyEmail)
-	a.mux.HandleFunc("POST /api/auth/request-verification", a.handleRequestVerification)
-	a.mux.HandleFunc("POST /api/auth/login", a.handleLogin)
+	a.mux.HandleFunc("POST /api/auth/verify-email", a.limited(accountLimit, a.handleVerifyEmail))
+	a.mux.HandleFunc("POST /api/auth/request-verification", a.limited(accountLimit, a.handleRequestVerification))
+	a.mux.HandleFunc("POST /api/auth/login", a.limited(accountLimit, a.handleLogin))
 	a.mux.HandleFunc("POST /api/auth/refresh", a.handleRefreshSession)
 	a.mux.HandleFunc("POST /api/auth/logout", a.handleLogout)
 	a.mux.HandleFunc("POST /api/auth/logout-all", a.handleLogoutAll)
-	a.mux.HandleFunc("POST /api/auth/recovery/request", a.handleRequestRecovery)
-	a.mux.HandleFunc("POST /api/auth/recovery/complete", a.handleCompleteRecovery)
+	a.mux.HandleFunc("POST /api/auth/recovery/request", a.limited(accountLimit, a.handleRequestRecovery))
+	a.mux.HandleFunc("POST /api/auth/recovery/complete", a.limited(accountLimit, a.handleCompleteRecovery))
 	a.mux.HandleFunc("POST /api/mobile/auth/signup", a.limited(signupLimit, a.handleSignup))
-	a.mux.HandleFunc("POST /api/mobile/auth/verify-email", a.handleVerifyEmail)
-	a.mux.HandleFunc("POST /api/mobile/auth/request-verification", a.handleRequestVerification)
-	a.mux.HandleFunc("POST /api/mobile/auth/login", a.handleLogin)
+	a.mux.HandleFunc("POST /api/mobile/auth/verify-email", a.limited(accountLimit, a.handleVerifyEmail))
+	a.mux.HandleFunc("POST /api/mobile/auth/request-verification", a.limited(accountLimit, a.handleRequestVerification))
+	a.mux.HandleFunc("POST /api/mobile/auth/login", a.limited(accountLimit, a.handleLogin))
 	a.mux.HandleFunc("POST /api/mobile/auth/refresh", a.handleRefreshSession)
 	a.mux.HandleFunc("POST /api/mobile/auth/logout", a.handleLogout)
 	a.mux.HandleFunc("POST /api/mobile/auth/logout-all", a.handleLogoutAll)
-	a.mux.HandleFunc("POST /api/mobile/auth/recovery/request", a.handleRequestRecovery)
-	a.mux.HandleFunc("POST /api/mobile/auth/recovery/complete", a.handleCompleteRecovery)
+	a.mux.HandleFunc("POST /api/mobile/auth/recovery/request", a.limited(accountLimit, a.handleRequestRecovery))
+	a.mux.HandleFunc("POST /api/mobile/auth/recovery/complete", a.limited(accountLimit, a.handleCompleteRecovery))
 	a.mux.HandleFunc("GET /api/me", a.handleMe)
 	a.mux.HandleFunc("GET /api/me/participant-portal", a.handleGetParticipantPortal)
 	a.mux.HandleFunc("GET /api/me/participant-portal/shifts.ics", a.handleGetParticipantShiftCalendar)
@@ -428,11 +428,6 @@ func (a *App) requestLogger(next http.Handler) http.Handler {
 
 func requestNeedsOriginCheck(r *http.Request) bool {
 	if r.Method == http.MethodGet || r.Method == http.MethodHead || r.Method == http.MethodOptions {
-		return false
-	}
-	_, accessCookieErr := r.Cookie(authCookieName)
-	_, refreshCookieErr := r.Cookie(refreshCookieName)
-	if accessCookieErr != nil && refreshCookieErr != nil && strings.TrimSpace(r.Header.Get(authTokenHeader)) == "" && strings.TrimSpace(r.Header.Get(refreshTokenHeader)) == "" && strings.TrimSpace(r.Header.Get("Authorization")) == "" {
 		return false
 	}
 	return r.Header.Get("Origin") != ""
