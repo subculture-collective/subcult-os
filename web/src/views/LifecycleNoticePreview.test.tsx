@@ -57,7 +57,7 @@ describe('listing notice', () => {
     await screen.findByText(preview.subject);
     server.routes[`POST ${path}/notice`] = refuse(403, 'forbidden');
     await userEvent.click(screen.getByRole('button', { name: 'Approve and queue this notice' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('forbidden');
+    expect((await screen.findByRole('alert')).textContent).toBe('You do not have access to this.');
     expect(pageText()).not.toContain('guest@example.test');
     expect(onAuthorizationLoss).toHaveBeenCalledOnce();
   });

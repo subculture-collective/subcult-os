@@ -63,5 +63,5 @@ it('drops the contacts when a change shows that access was lost', async () => {
   await userEvent.click(list.getByRole('button', { name: 'Edit' }));
   await userEvent.click(list.getByRole('button', { name: 'Save contact' }));
   await waitFor(() => expect(screen.queryByText('Mira Door')).toBeNull());
-  expect(screen.getByRole('alert').textContent).toContain('forbidden');
+  expect(screen.getByRole('alert').textContent).toContain('You do not have access to this.');
 });

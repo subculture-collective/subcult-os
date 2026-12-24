@@ -36,6 +36,7 @@ export function EventArchivePanel({ event, canManage, notices }: EventArchivePan
         setData(() => updated);
         setBody('');
       },
+      success: () => 'Added the lesson.',
       error: 'Unable to add lesson',
     });
   }

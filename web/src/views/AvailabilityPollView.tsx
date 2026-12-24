@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { PollOptionTime, PollResults } from '../components/AvailabilityPollsPanel';
+import { usePageTitle } from '../pageTitle';
 import type { AvailabilityPoll, PollAnswer, PollResponse } from '../modules/availabilityPolls/model';
 import { pollEditCapability, pollRequest } from '../modules/availabilityPolls/model';
 
@@ -8,6 +9,7 @@ export function AvailabilityPollView({ pollId }: { pollId: string }) {
   const token = typeof window === 'undefined' ? '' : window.location.hash?.slice(1) ?? '';
   const [edit] = useState(() => typeof window === 'undefined' ? { token: '', retained: false } : pollEditCapability(pollId));
   const [poll, setPoll] = useState<AvailabilityPoll | null>(null);
+  usePageTitle(poll?.prompt);
   const [form, setForm] = useState<PollResponse>({ displayName: '', privateNote: '', answers: {} });
   const [busy, setBusy] = useState(false);
   const [notice, setNotice] = useState<string | null>(null);

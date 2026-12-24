@@ -90,5 +90,5 @@ it('drops the board when a change shows that access was lost', async () => {
   server.routes[read] = refuse(403, 'forbidden');
   await userEvent.click(within(board).getByRole('button', { name: 'Mark completed' }));
   await waitFor(() => expect(screen.queryByText('Staffing board')).toBeNull());
-  expect(screen.getByText('forbidden')).toBeTruthy();
+  expect(screen.getByText('You do not have access to this.')).toBeTruthy();
 });

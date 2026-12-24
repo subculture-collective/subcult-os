@@ -39,5 +39,5 @@ it.each(panels)('leaves out %s the viewer may not read', async (route, heading) 
   open(route, refuse(403, 'forbidden'));
   await screen.findByText('Load in');
   await waitFor(() => expect(screen.queryByText(heading)).toBeNull());
-  expect(screen.queryByText('forbidden')).toBeNull();
+  expect(screen.queryByText('You do not have access to this.')).toBeNull();
 });

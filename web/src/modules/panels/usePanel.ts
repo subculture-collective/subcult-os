@@ -19,6 +19,8 @@ type Change<R> = {
   request: () => Promise<R>;
   /** Runs only if the panel is still on the page. */
   done?: (result: R) => void;
+  /** Says what changed, for people who cannot see it. The panel shows the change itself. */
+  success?: (result: R) => string;
   /** Shown when the request fails without a server message. */
   error: string;
 };
@@ -83,7 +85,7 @@ export function usePanel<T>({ load, loadError, notices }: PanelOptions<T>) {
   }, []);
 
   /** Runs one change at a time. `name` is in `busy` until it ends. */
-  async function change<R>(name: string, { request, done, error }: Change<R>) {
+  async function change<R>(name: string, { request, done, success, error }: Change<R>) {
     if (busyNow.current) return;
     busyNow.current = true;
     setBusy(name);
@@ -91,7 +93,9 @@ export function usePanel<T>({ load, loadError, notices }: PanelOptions<T>) {
     notices.setError(null);
     try {
       const result = await request();
-      if (live.current) done?.(result);
+      if (!live.current) return;
+      done?.(result);
+      if (success) notices.setMessage(success(result));
     } catch (caught) {
       if (!live.current) return;
       notices.setError(errorText(caught, error));

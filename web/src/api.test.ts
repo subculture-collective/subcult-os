@@ -21,7 +21,7 @@ describe('api session refresh', () => {
   it('does not refresh or retry a real permission denial', async () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response('{"error":"forbidden"}', { status: 403 }));
     vi.stubGlobal('fetch', fetchMock);
-    await expect(api('/api/events/foreign')).rejects.toMatchObject({ status: 403 });
+    await expect(api('/api/events/foreign')).rejects.toMatchObject({ status: 403, message: 'You do not have access to this.' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
   it('rotates an expired browser session once and retries the request', async () => {
@@ -76,7 +76,7 @@ describe('api session refresh', () => {
     const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify({ error: 'forbidden' }), { status: 403 }));
     vi.stubGlobal('fetch', fetchMock);
 
-    await expect(apiBlob('/api/events/event-1/exports/settlement.csv')).rejects.toMatchObject({ status: 403, message: 'forbidden' });
+    await expect(apiBlob('/api/events/event-1/exports/settlement.csv')).rejects.toMatchObject({ status: 403, message: 'You do not have access to this.' });
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 });

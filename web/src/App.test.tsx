@@ -23,7 +23,7 @@ describe('App routes', () => {
     ['/participant', ['Your event work']],
     ['/invite/test-token', ['Accept your invitation', 'Checking the invitation…']],
     ['/door/event-1', ['Guest List', 'Door Mode', 'A full ticket code returns one guest']],
-    ['/door', ['Guest List', 'Event ID: Missing']],
+    ['/door', ['Guest List', 'No show is chosen.']],
     ['/tickets/ticket-123', ['Your ticket', 'Your reservation is on this page']],
   ])('opens %s', (url, copy) => {
     open(url);

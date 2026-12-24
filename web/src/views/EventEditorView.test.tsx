@@ -61,7 +61,7 @@ describe('event details', () => {
     for (const said of ['have hidden the public page', 'Reason: It copies another show.', 'Tickets that guests already have stay valid']) expect(text()).toContain(said);
     expect(text()).not.toContain('The public page is up');
     expect(screen.queryByRole('link', { name: /public page/i })).toBeNull();
-    expect(screen.getByRole('link', { name: 'Door' })).toBeTruthy();
+    expect(await screen.findByRole('link', { name: 'Door' })).toBeTruthy();
   });
 
   it.each([
@@ -69,10 +69,28 @@ describe('event details', () => {
     [publishedEvent, 'End of night…', 'Save your changes before ending the night.'],
   ])('requires saved edits before a lifecycle change', async (shown, action, warning) => {
     await open(shown, 'owner');
-    expect(screen.getByRole('button', { name: action })).toHaveProperty('disabled', false);
+    expect(await screen.findByRole('button', { name: action })).toHaveProperty('disabled', false);
     await userEvent.type(within(details()).getByLabelText('Title'), ' late');
     expect(screen.getByRole('button', { name: action })).toHaveProperty('disabled', true);
     expect(text()).toContain(warning);
+  });
+
+  it.each<['owner' | 'organizer' | 'door' | 'crew', 'draft' | 'live', string[]]>([
+    ['owner', 'draft', ['Door', 'Open Door', 'Publish public page']],
+    ['organizer', 'draft', []],
+    ['crew', 'draft', []],
+    ['owner', 'live', ['Door', 'Open Door', 'End of night…']],
+    ['door', 'live', ['Door', 'Open Door']],
+    ['organizer', 'live', []],
+    ['crew', 'live', []],
+  ])('offers the %s of a %s show what the server lets them do', async (viewer, state, offered) => {
+    await open(state === 'draft' ? event : publishedEvent, viewer);
+    // The page names something for each role once it knows the role.
+    await screen.findAllByText({ owner: 'Volunteer door links', organizer: 'Availability polls', door: 'Owners and organizers edit event details.', crew: 'Owners and organizers edit event details.' }[viewer]);
+    const names = [...document.querySelectorAll('a, button')].map((control) => control.textContent);
+    const limited = ['Door', 'Open Door', 'Publish public page', 'End of night…'];
+    expect(limited.filter((name) => names.includes(name))).toEqual(offered);
+    expect(document.title).toBe('Night Market | Subcult OS');
   });
 
   it('locks the details while saving, then shows the saved event', async () => {
@@ -91,7 +109,7 @@ describe('event details', () => {
   it('locks the details while publishing', async () => {
     const reply = heldReply();
     await open(event, 'owner', { 'POST /api/events/event-1/publish': reply.reply });
-    await userEvent.click(screen.getByRole('button', { name: 'Publish public page' }));
+    await userEvent.click(await screen.findByRole('button', { name: 'Publish public page' }));
     expect(details()).toHaveProperty('disabled', true);
     reply.send(publishedEvent);
     expect(await screen.findByRole('button', { name: 'End of night…' })).toBeTruthy();

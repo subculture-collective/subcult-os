@@ -4,6 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { describe, expect, it } from 'vitest';
 import type { DoorTicketDTO } from '../domain';
 import { fakeApi, pageText, renderAt } from '../test/dom';
+import { publishedEvent } from '../test/eventEditorApi';
 import { DoorView } from './DoorView';
 
 const ticket: DoorTicketDTO = { id: 'ticket-1', code: 'DOOR123', displayName: 'Door Guest', admissionEligible: true, refusal: null, status: 'reserved', checkedInAt: null, alreadyCheckedIn: false };
@@ -14,6 +15,15 @@ async function search(words: string) {
 }
 
 describe('door', () => {
+  it('names the show', async () => {
+    fakeApi({ 'GET /api/events/event-1': publishedEvent });
+    renderAt('/door/event-1', <DoorView eventId="event-1" />);
+    expect(await screen.findByText('Night Market')).toBeTruthy();
+    expect(pageText()).toContain('The Hall');
+    expect(pageText()).not.toContain('event-1');
+    expect(document.title).toBe('Door: Night Market | Subcult OS');
+  });
+
   it('finds a guest and checks them in, without contact or payment details', async () => {
     const server = fakeApi({
       'GET /api/events/event-1/door/tickets?query=guest': [ticket],
@@ -64,6 +74,6 @@ describe('door', () => {
     fakeApi({});
     renderAt('/door', <DoorView eventId="" />);
     await search('guest');
-    expect(pageText()).toContain('Missing event ID. Open Door from Staff mode.');
+    expect(pageText()).toContain('No show is chosen. Open the door from the page of an event.');
   });
 });

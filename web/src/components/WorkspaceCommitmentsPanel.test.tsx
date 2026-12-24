@@ -78,7 +78,7 @@ it('drops the list when a change shows that access was lost', async () => {
   server.routes[read] = refuse(403, 'forbidden');
   await userEvent.click(list.getByRole('button', { name: 'Mark done' }));
   await waitFor(() => expect(screen.queryByText('Commitments')).toBeNull());
-  expect(screen.getByRole('alert').textContent).toContain('forbidden');
+  expect(screen.getByRole('alert').textContent).toContain('You do not have access to this.');
 });
 
 it('shows crew the commitments they own without controls', async () => {

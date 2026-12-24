@@ -10,6 +10,17 @@ export class ApiError extends Error {
   }
 }
 
+// The server answers some refusals with one bare word. People get a sentence.
+const REFUSALS: Record<string, string> = {
+  forbidden: 'You do not have access to this.',
+  unauthorized: 'Sign in to continue.',
+};
+
+function refused(status: number, data: { error?: unknown }) {
+  const said = typeof data.error === 'string' ? data.error : `Request failed: ${status}`;
+  return new ApiError(status, REFUSALS[said] ?? said, data);
+}
+
 let refreshPromise: Promise<boolean> | null = null;
 
 async function request(path: string, options: RequestInit) {
@@ -73,7 +84,7 @@ export async function api<T>(path: string, options: RequestInit = {}): Promise<T
 
   const data = await response.json().catch(() => ({}));
   if (!response.ok) {
-    throw new ApiError(response.status, typeof data.error === 'string' ? data.error : `Request failed: ${response.status}`, data);
+    throw refused(response.status, data);
   }
 
   return data as T;
@@ -87,7 +98,7 @@ export async function apiBlob(path: string, options: RequestInit = {}): Promise<
 
   if (!response.ok) {
     const data = await response.json().catch(() => ({}));
-    throw new ApiError(response.status, typeof data.error === 'string' ? data.error : `Request failed: ${response.status}`, data);
+    throw refused(response.status, data);
   }
   return response.blob();
 }
