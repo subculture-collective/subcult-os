@@ -10,7 +10,7 @@ import { TicketView } from './TicketView';
 const ticket: TicketDTO = {
   id: 'ticket-1', eventId: 'event-1', email: 'guest@example.test', displayName: 'Guest', code: 'ABCD1234', ticketUrl: '/tickets/ABCD1234',
   status: 'reserved', paymentStatus: 'free', amountCents: 0, currency: 'usd', checkedInAt: null, eventCancelled: false, eventPostponed: false, refundFailed: false, paidBackOutside: false, refundPolicy: '',
-  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: 'Pacific/Auckland', movedFrom: null, locationDisplay: 'Echo Hall' },
+  show: { title: 'Night Market', startsAt: '2026-06-13T23:00:00Z', timeZone: 'Pacific/Auckland', movedFrom: null, locationDisplay: 'Echo Hall', publicUrl: 'https://os.example.test/e/night-market' },
 };
 
 // The real one draws on a canvas, which jsdom does not have.
@@ -41,7 +41,8 @@ describe('ticket', () => {
     expect(pageText()).toContain(banner);
     expect(pageText()).toContain(summary);
     expect(await screen.findByAltText('QR code for ticket ABCD1234')).toBeTruthy();
-    expect(screen.getByRole('link', { name: 'Door' }).getAttribute('href')).toBe('/door/event-1');
+    expect(screen.getByRole('link', { name: 'About the show' }).getAttribute('href')).toBe('https://os.example.test/e/night-market');
+    expect(screen.queryByRole('link', { name: 'Add to calendar' }) !== null).toBe(paymentStatus === 'free' || paymentStatus === 'paid');
     if (paymentStatus === 'free' || paymentStatus === 'paid') {
       expect(pageText()).toContain('Bring to door');
       return;
@@ -53,6 +54,22 @@ describe('ticket', () => {
       for (const claim of ['Reserved', 'Payment is not confirmed', 'Not ready for entry']) expect(pageText()).not.toContain(claim);
     }
     for (const claim of ['Reserved and ready', 'Bring to door', 'Access granted', 'Show this QR code or ticket code at the door.']) expect(pageText()).not.toContain(claim);
+  });
+
+  it('offers the calendar only for a show with a date and a page', async () => {
+    const { server } = await open();
+    const calendar = () => screen.queryByRole('link', { name: 'Add to calendar' })?.getAttribute('href');
+    expect(calendar()).toBe('/api/public/events/event-1/calendar.ics');
+    for (const link of ['Door', 'Workspace']) expect(screen.queryByRole('link', { name: link })).toBeNull();
+    for (const off of [{ eventPostponed: true }, { eventCancelled: true }, { show: { ...ticket.show!, publicUrl: null } }] as Partial<TicketDTO>[]) {
+      server.routes['GET /api/tickets/ABCD1234'] = ticket;
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
+      await waitFor(() => expect(calendar()).toBeTruthy());
+      server.routes['GET /api/tickets/ABCD1234'] = { ...ticket, ...off };
+      await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
+      await waitFor(() => expect(calendar()).toBeUndefined());
+    }
+    expect(screen.queryByRole('link', { name: 'About the show' })).toBeNull();
   });
 
   it('tells a guest with a valid ticket that the date changed', async () => {

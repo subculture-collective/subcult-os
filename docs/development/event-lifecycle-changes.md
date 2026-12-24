@@ -52,6 +52,18 @@ Commitments of the workspace itself, and the dates of finance lines and payments
 reader's zone. The calendar file with someone's shifts gives instants in UTC, which the
 calendar shows in its own zone.
 
+## The show in a guest's calendar
+
+The page of a show and the ticket have "Add to calendar" (#290). It opens
+`/api/public/events/<show>/calendar.ics`, a calendar file with the title, time, place, public
+description and address of the show.
+
+- It has no ticket code and no link to the ticket, because people share their calendars.
+- A guest who opens it again after the show moved gets the same entry with the new time. Most
+  calendars then update the entry, and some add a second one. Nothing changes by itself: the
+  file is a copy, not a subscription.
+- A cancelled or postponed show has no calendar file, and the pages do not offer one.
+
 ## When the show is over
 
 A published show is over at its end, or 12 hours after its start if it has none. That is

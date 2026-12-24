@@ -225,9 +225,9 @@ func participantPortalTime(value sql.NullTime) *string {
 const (
 	participantShiftCalendarFilename = "subcult-os-shifts.ics"
 	participantShiftCalendarProdID   = "-//Subcult//Subcult OS participant shifts//EN"
-	// participantShiftUIDDomain is fixed so UIDs stay stable across hosts and
+	// calendarUIDDomain is fixed so UIDs stay stable across hosts and
 	// configuration changes.
-	participantShiftUIDDomain = "os.subcult.tv"
+	calendarUIDDomain = "os.subcult.tv"
 )
 
 // participantShiftCalendar converts portal assignments into calendar events.
@@ -241,7 +241,7 @@ func participantShiftCalendar(assignments []participantAssignmentDTO) string {
 			continue
 		}
 		event := icalEvent{
-			UID:      "staffing-" + assignment.StaffingItemID + "@" + participantShiftUIDDomain,
+			UID:      "staffing-" + assignment.StaffingItemID + "@" + calendarUIDDomain,
 			Revised:  assignment.revisedAt,
 			Start:    assignment.startsAt.Time,
 			Summary:  assignment.Title + " · " + assignment.EventTitle,

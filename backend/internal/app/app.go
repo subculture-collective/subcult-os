@@ -311,6 +311,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /api/public/discovery/occurrences/{uri...}", a.handleGetPublicDiscoveryOccurrence)
 	a.mux.HandleFunc("GET /api/public/events", a.handleListPublicEvents)
 	a.mux.HandleFunc("GET /api/public/events/{slug}", a.handlePublicEvent)
+	a.mux.HandleFunc("GET /api/public/events/{slug}/calendar.ics", a.handleEventCalendar)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/link-preview", a.handleEventLinkPreview)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/money-summary", a.handlePublicMoneySummary)
 	a.mux.HandleFunc("GET /api/public/events/{slug}/roles", a.handleListPublicEventRoles)

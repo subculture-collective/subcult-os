@@ -68,6 +68,7 @@ type eventRow struct {
 	Status                 string
 	CancelledAt            sql.NullTime
 	MovedFrom              sql.NullTime // Only loadPublicEvent sets this.
+	UpdatedAt              time.Time    // Only loadPublicEvent sets this.
 	PublicSlug             sql.NullString
 	HiddenReason           sql.NullString
 	BlockedReason          sql.NullString // Set while the whole workspace is blocked.

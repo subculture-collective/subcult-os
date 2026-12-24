@@ -14,7 +14,7 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
-import { formatShowTimeInFull } from '../modules/showTime/showTime';
+import { formatShowTimeInFull, showCalendarPath } from '../modules/showTime/showTime';
 import {
   cancelledShowPaymentCopy,
   formatTicketCode,
@@ -165,8 +165,8 @@ export function TicketView({ code }: { code: string }) {
             <p className={publicEyebrowClass}>Ticket</p>
             <h1 className="mt-2 text-3xl font-bold text-fg-primary sm:text-4xl">Your ticket</h1>
           </div>
-          <a className={publicSecondaryButtonClass} href="/">
-            Workspace
+          <a className={publicSecondaryButtonClass} href="/discover">
+            Discover
           </a>
         </div>
 
@@ -242,6 +242,15 @@ export function TicketView({ code }: { code: string }) {
                 </div>
               </div>
 
+              {ticket.show?.publicUrl ? (
+                <div className="flex flex-wrap gap-2">
+                  {ticketPaymentAllowsAdmission(ticket.paymentStatus) && !ticket.eventCancelled && !ticket.eventPostponed ? (
+                    <a className={publicPrimaryButtonClass} href={showCalendarPath(ticket.eventId)}>Add to calendar</a>
+                  ) : null}
+                  <a className={publicSecondaryButtonClass} href={ticket.show.publicUrl}>About the show</a>
+                </div>
+              ) : null}
+
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className={publicCardClass}>
                   <div className="flex items-start justify-between gap-3">
@@ -297,15 +306,6 @@ export function TicketView({ code }: { code: string }) {
                     <p className="mt-2 text-sm font-bold text-fg-primary">{formatTicketCode(ticket.code)}</p>
                   </div>
                 </div>
-              </div>
-
-              <div className="flex flex-wrap gap-2 text-sm">
-                <a className={publicPrimaryButtonClass} href={`/door/${ticket.eventId}`}>
-                  Door
-                </a>
-                <a className={publicSecondaryButtonClass} href="/">
-                  Workspace
-                </a>
               </div>
             </>
           ) : null}
