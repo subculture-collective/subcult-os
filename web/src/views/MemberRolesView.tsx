@@ -113,7 +113,6 @@ export function MemberRolesView({ workspaceId }: { workspaceId: string }) {
         <div className="mt-4 flex flex-wrap gap-3">
           <a className="btn-secondary inline-flex px-4 py-3 text-sm" href={`/workspace?workspaceId=${encodeURIComponent(workspaceId)}`}>Workspace</a>
           <Button variant="secondary" disabled={loading || Boolean(actioning)} onClick={() => { if (!pending.current) { setNotice(''); void refresh(); } }}>Refresh workspace</Button>
-          <a className="inline-flex px-4 py-3 text-sm underline" href="/login">Sign in</a>
         </div>
       </header>
       <ActionNotice error={error} message={notice} onDismiss={() => { setError(null); setNotice(''); }} />

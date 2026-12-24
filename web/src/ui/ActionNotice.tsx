@@ -1,10 +1,14 @@
+import { SIGN_IN_FIRST } from '../api';
+
 type ActionNoticeProps = { error: string | null; message: string | null; onDismiss: () => void };
 
 /**
  * What the last action on a page did. It stays in view while the page scrolls, because the
  * button that was pressed can be far below it.
  */
-export function ActionNotice({ error, message, onDismiss }: ActionNoticeProps) {
+export function ActionNotice({ error: refusal, message, onDismiss }: ActionNoticeProps) {
+  // The sign-in bar at the top of the page says it, with a link.
+  const error = refusal === SIGN_IN_FIRST ? null : refusal;
   const shown = error || message;
   const tone = error ? 'notice-danger' : 'notice-success';
   return (

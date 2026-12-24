@@ -10,10 +10,12 @@ export class ApiError extends Error {
   }
 }
 
+export const SIGN_IN_FIRST = 'Sign in to continue.';
+
 // The server answers some refusals with one bare word. People get a sentence.
 const REFUSALS: Record<string, string> = {
   forbidden: 'You do not have access to this.',
-  unauthorized: 'Sign in to continue.',
+  unauthorized: SIGN_IN_FIRST,
 };
 
 function refused(status: number, data: { error?: unknown }) {
@@ -71,12 +73,34 @@ async function refreshSession(sentAt: number) {
   return refreshPromise;
 }
 
+// Whether the server refused the last private request because nobody is signed in.
+let signedOut = false;
+const sessionWatchers = new Set<() => void>();
+
+export function isSignedOut() {
+  return signedOut;
+}
+
+export function watchSession(watcher: () => void) {
+  sessionWatchers.add(watcher);
+  return () => { sessionWatchers.delete(watcher); };
+}
+
+function noteSignedOut(refused: boolean) {
+  if (refused === signedOut) return;
+  signedOut = refused;
+  sessionWatchers.forEach((watcher) => watcher());
+}
+
 /** Sends a request, and once more if its session had expired and could be refreshed. */
 async function requestWithSession(path: string, options: RequestInit) {
   const sentAt = Date.now();
-  const response = await request(path, options);
-  if (response.status !== 401 || path.startsWith('/api/auth/') || !await refreshSession(sentAt)) return response;
-  return request(path, options);
+  let response = await request(path, options);
+  if (path.startsWith('/api/auth/')) return response;
+  if (response.status === 401 && await refreshSession(sentAt)) response = await request(path, options);
+  // Public answers say nothing about the session.
+  if (!path.startsWith('/api/public/')) noteSignedOut(response.status === 401);
+  return response;
 }
 
 export async function api<T>(path: string, options: RequestInit = {}): Promise<T> {
