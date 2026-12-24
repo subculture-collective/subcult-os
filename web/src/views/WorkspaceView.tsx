@@ -17,6 +17,7 @@ import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
 import { PendingInvitations } from '../components/PendingInvitations';
 import { MembershipAccess } from '../components/MembershipAccess';
+import { SignInBar } from '../components/SignInBar';
 import { usePageTitle } from '../pageTitle';
 import { ActionNotice } from '../ui/ActionNotice';
 import { canPlanEvents, canPublishEvents, canWorkDoor, roleLabel } from '../modules/workspace/memberAuthority';
@@ -328,6 +329,7 @@ export function WorkspaceView() {
           <p>{error}</p>
           {!loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
         </div> : null}
+        {me ? <SignInBar /> : null}
         <ActionNotice error={workspace ? error : null} message={workspaceNotice} onDismiss={() => { setError(null); setWorkspaceNotice(null); }} />
         {!loading && workspace?.blockedReason ? <BlockedWorkspaceNotice reason={workspace.blockedReason} /> : null}
         {!loading && me ? (

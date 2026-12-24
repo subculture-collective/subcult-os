@@ -1,8 +1,9 @@
 // @vitest-environment jsdom
-import { screen } from '@testing-library/react';
+import { screen, waitFor } from '@testing-library/react';
 import { describe, expect, it } from 'vitest';
+import { api } from './api';
 import App from './App';
-import { fakeApi, heldReply, pageText, renderAt } from './test/dom';
+import { fakeApi, heldReply, pageText, refuse, renderAt } from './test/dom';
 
 // Each view has its own tests. These check which address opens which view, as it
 // looks before the server has answered.
@@ -55,5 +56,47 @@ describe('App routes', () => {
     open('/login?next=/invite/test-token');
     expect(document.querySelector('a[href*="?next=%2Finvite%2Ftest-token"]')).not.toBeNull();
     expect(pageText()).toContain('Accepting an invitation? Sign in or create an account with the invited email.');
+  });
+
+  const signedOut = new Proxy({}, { has: () => true, get: () => refuse(401, 'unauthorized') });
+
+  it.each([
+    '/participant',
+    '/door/event-1',
+    '/events/event-1',
+    '/events/event-1/input-list#rows',
+    '/events/event-1/door-links',
+    '/events/event-1/access-info',
+    '/events/event-1/public-archive',
+    '/workspace/workspace-1/members',
+    '/workspace/workspace-1/announcements',
+    '/workspace/workspace-1/announcement-channels',
+    '/workspace/workspace-1/venue-access',
+    '/workspace/workspace-1/lifecycle-intents?state=open',
+  ])('offers someone who is signed out to sign in and come back to %s', async (url) => {
+    fakeApi(signedOut);
+    renderAt(url, <App />);
+    const link = await screen.findByRole('link', { name: 'Sign in' });
+    expect(link.getAttribute('href')).toBe(`/login?next=${encodeURIComponent(url)}`);
+    expect(pageText()).toContain('You are signed out.');
+  });
+
+  it.each(['/discover', '/e/night-market', '/tickets/ticket-123', '/invite/test-token', '/workspace'])('does not cover %s, which works signed out or has its own link', async (url) => {
+    fakeApi(signedOut);
+    renderAt(url, <App />);
+    await expect(api('/api/me')).rejects.toMatchObject({ status: 401 });
+    expect(pageText()).not.toContain('You are signed out.');
+  });
+
+  it('takes the offer away once a request works again', async () => {
+    const server = fakeApi({ 'GET /api/events/event-1': refuse(401, 'unauthorized') });
+    renderAt('/door/event-1', <App />);
+    await screen.findByText(/You are signed out/);
+    server.routes['GET /api/public/events'] = [];
+    await api('/api/public/events');
+    expect(pageText()).toContain('You are signed out.');
+    server.routes['GET /api/me'] = {};
+    await api('/api/me');
+    await waitFor(() => expect(pageText()).not.toContain('You are signed out.'));
   });
 });

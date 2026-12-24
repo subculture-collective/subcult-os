@@ -15,6 +15,7 @@ import { TicketView } from './views/TicketView';
 import { WorkspaceView } from './views/WorkspaceView';
 import { MemberRolesView } from './views/MemberRolesView';
 import { PublicArchiveItemsPanel } from './components/PublicArchiveItemsPanel';
+import { SignInBar } from './components/SignInBar';
 import { ImportView } from './views/ImportView';
 import { LifecycleIntentsView } from './views/LifecycleIntentsView';
 import { VenueAccessIndexView } from './views/VenueAccessIndexView';
@@ -35,10 +36,18 @@ function getSegment(pathname: string, index: number) {
   return pathname.split('/')[index] ?? '';
 }
 
+// The workspace page shows the bar itself, because it has a sign-in link of its own.
+const needsAccount = /^\/(participant$|door\/|events\/|workspace\/[^/]+\/)/;
+
 export default function App() {
   const pathname = getPathname();
   usePageTitle(pageTitle(pathname));
 
+  const page = openPage(pathname);
+  return needsAccount.test(pathname) ? <><SignInBar className="m-3" />{page}</> : page;
+}
+
+function openPage(pathname: string) {
   if (import.meta.env.DEV && pathname === '/design-system') return <DesignSystemView />;
 
   if (pathname === '/login' || pathname === '/signup' || pathname === '/auth') {

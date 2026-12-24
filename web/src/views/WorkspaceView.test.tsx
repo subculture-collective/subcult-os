@@ -42,6 +42,14 @@ describe('workspace', () => {
     expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe('/login');
   });
 
+  it('leads back here when the session ends while the page is open', async () => {
+    const server = await open('owner');
+    server.routes['POST /api/workspaces/workspace-1/reminders/sweep'] = refuse(401, 'unauthorized');
+    await userEvent.click(await screen.findByRole('button', { name: 'Run reminder sweep' }));
+    expect((await screen.findByRole('link', { name: 'Sign in' })).getAttribute('href')).toBe(`/login?next=${encodeURIComponent('/workspace?workspaceId=workspace-1')}`);
+    expect(screen.getAllByRole('alert')).toHaveLength(1);
+  });
+
   it('shows an organizer the same panels without controls', async () => {
     await open('organizer');
     await screen.findByText(reminder.subject);
