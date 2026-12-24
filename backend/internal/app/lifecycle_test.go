@@ -305,6 +305,7 @@ func TestEventTemplatesMutationAPI(t *testing.T) {
 
 	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/event-templates", map[string]any{"name": "", "title": "x"}, http.StatusBadRequest)
 	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/event-templates", map[string]any{"name": "bad", "title": "bad", "pricingMode": "fixed", "ticketPriceCents": 49}, http.StatusBadRequest)
+	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/event-templates", map[string]any{"name": "bad", "title": "bad", "pricingMode": "fixed", "ticketPriceCents": 1_000_001}, http.StatusBadRequest)
 	patchJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/event-templates/"+templateID, map[string]any{}, http.StatusBadRequest)
 
 	rawAudit := auditMetadataForAction(t, fx.app.db, "event_template.created") + auditMetadataForAction(t, fx.app.db, "event_template.updated")

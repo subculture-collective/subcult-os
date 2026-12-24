@@ -4,8 +4,10 @@ import (
 	"context"
 	"encoding/json"
 	"errors"
+	"fmt"
 	"net/http"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
@@ -87,6 +89,10 @@ func (a *App) handleListListmonkBindings(w http.ResponseWriter, r *http.Request)
 	writeJSON(w, http.StatusOK, out)
 }
 
+func listmonkBindingKey(workspaceID string, listID int64, sender string) string {
+	return fmt.Sprintf("%s/%d/%s", workspaceID, listID, sender)
+}
+
 type createListmonkBindingRequest struct {
 	Label             string          `json:"label"`
 	ListID            int64           `json:"listId"`
@@ -141,6 +147,10 @@ func (a *App) handleCreateListmonkBinding(w http.ResponseWriter, r *http.Request
 	}
 	if !a.config.listmonkRelayConfigured() {
 		writeError(w, http.StatusConflict, "listmonk relay is not configured")
+		return
+	}
+	if !slices.Contains(a.config.ListmonkAllowedBindings, listmonkBindingKey(workspaceID, req.ListID, sender)) {
+		writeError(w, http.StatusForbidden, "The operator of this site has not approved this list and sender for your workspace.")
 		return
 	}
 	check := newListmonkClient(a.config, nil).checkList(r.Context(), req.ListID)

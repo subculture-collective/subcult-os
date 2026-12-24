@@ -227,6 +227,9 @@ func newListmonkFixture(t *testing.T) listmonkFixture {
 	fx.app.config.ListmonkURL = server.URL
 	fx.app.config.ListmonkAPIUser = syntheticListmonkUser
 	fx.app.config.ListmonkAPIToken = syntheticListmonkToken
+	for _, sender := range []string{"news@example.test", "other@example.test"} {
+		fx.app.config.ListmonkAllowedBindings = append(fx.app.config.ListmonkAllowedBindings, listmonkBindingKey(fx.workspaceID, syntheticListmonkList, sender))
+	}
 	binding := postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/listmonk-bindings", map[string]any{
 		"label": "Synthetic newsletter", "listId": syntheticListmonkList, "templateId": 3, "senderAddress": "news@example.test",
 		"disclosureVersion": syntheticDisclosure, "korkPolicy": korkPolicy(),
@@ -692,7 +695,13 @@ func TestListmonkBindingAuthorityAndConfiguration(t *testing.T) {
 	}
 	postJSON(t, fx.app, fx.ownerCookie, fx.path("/listmonk-bindings/"+fx.bindingID+"/revoke"), map[string]any{}, http.StatusOK)
 	postJSON(t, fx.app, fx.ownerCookie, fx.path("/listmonk-bindings/"+fx.bindingID+"/revoke"), map[string]any{}, http.StatusConflict)
+	// The API user can read every list, so a workspace gets only what the operator approved.
 	body["listId"] = 99
+	postJSON(t, fx.app, fx.ownerCookie, fx.path("/listmonk-bindings"), body, http.StatusForbidden)
+	body["listId"], body["senderAddress"] = syntheticListmonkList, "someone@example.test"
+	postJSON(t, fx.app, fx.ownerCookie, fx.path("/listmonk-bindings"), body, http.StatusForbidden)
+	body["listId"], body["senderAddress"] = 99, "News@Example.test"
+	fx.app.config.ListmonkAllowedBindings = append(fx.app.config.ListmonkAllowedBindings, listmonkBindingKey(fx.workspaceID, 99, "news@example.test"))
 	postJSON(t, fx.app, fx.ownerCookie, fx.path("/listmonk-bindings"), body, http.StatusUnprocessableEntity)
 	body["listId"] = syntheticListmonkList
 	fx.fake.unauthorized = true

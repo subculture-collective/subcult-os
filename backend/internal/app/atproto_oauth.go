@@ -11,8 +11,15 @@ import (
 	atprotocol "git.subcult.tv/PatrickFanella/subcult-os/internal/atproto"
 )
 
+// The browser that starts a link keeps its state in this cookie, so that only that browser
+// can finish the link.
+const (
+	atprotoStateCookie  = "subcult_atproto_state"
+	atprotoCallbackPath = "/api/v1/auth/atproto/callback"
+)
+
 type atprotoLinkFlow interface {
-	StartLink(context.Context, string, string) (string, error)
+	StartLink(context.Context, string, string) (authorizationURL, state string, err error)
 	CompleteLink(context.Context, url.Values) (atprotocol.OAuthLinkResult, error)
 }
 
@@ -67,11 +74,12 @@ func (a *App) handleATProtoStart(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid AT Protocol identifier")
 		return
 	}
-	authorizationURL, err := a.atprotoFlow.StartLink(r.Context(), personID, identifier.Value)
+	authorizationURL, state, err := a.atprotoFlow.StartLink(r.Context(), personID, identifier.Value)
 	if err != nil {
 		writeError(w, http.StatusBadGateway, "could not start AT Protocol authorization")
 		return
 	}
+	http.SetCookie(w, authCookie(atprotoStateCookie, state, time.Now().Add(atprotocol.OAuthRequestLifetime), atprotoCallbackPath, a.cookieSecure()))
 	writeJSON(w, http.StatusOK, atprotoStartResponse{AuthorizationURL: authorizationURL})
 }
 
@@ -80,10 +88,14 @@ func (a *App) handleATProtoCallback(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	status := "error"
-	if _, err := a.atprotoFlow.CompleteLink(r.Context(), r.URL.Query()); err == nil {
-		status = "linked"
-	} else if errors.Is(err, atprotocol.ErrOAuthDenied) {
-		status = "cancelled"
+	cookie, err := r.Cookie(atprotoStateCookie)
+	http.SetCookie(w, expiredAuthCookie(atprotoStateCookie, atprotoCallbackPath, a.cookieSecure()))
+	if err == nil && cookie.Value != "" && cookie.Value == r.URL.Query().Get("state") {
+		if _, err := a.atprotoFlow.CompleteLink(r.Context(), r.URL.Query()); err == nil {
+			status = "linked"
+		} else if errors.Is(err, atprotocol.ErrOAuthDenied) {
+			status = "cancelled"
+		}
 	}
 	landing := strings.TrimRight(a.config.PublicWebURL, "/") + "/workspace?atproto=" + url.QueryEscape(status)
 	http.Redirect(w, r, landing, http.StatusSeeOther)

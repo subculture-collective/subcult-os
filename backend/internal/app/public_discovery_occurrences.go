@@ -208,16 +208,22 @@ func (a *App) buildDiscoveryOccurrenceDTO(ctx context.Context, row projectionRec
 }
 
 // resolveDiscoveryHandoff resolves exactly one occurrence URI to a
-// reservation destination. A missing, stale (not fresh/changed), invalid,
+// reservation destination. A mapping counts only when an owner or organizer of its workspace has
+// linked the account that published the occurrence: anyone can attach a public record of somebody
+// else to an event of their own, and guests would then reserve there. A missing, stale (not fresh/changed), invalid,
 // unavailable or deleted mapping always returns kind "none" with a reason;
 // it never falls back to a different event_public_links row or a different
 // event.
 func (a *App) resolveDiscoveryHandoff(ctx context.Context, occurrenceURI string) discoveryHandoffDTO {
 	var eventID, status string
 	err := a.db.QueryRow(ctx, `
-		select event_id, status from event_public_links
-		where public_uri = $1
-		order by observed_at desc
+		select l.event_id, l.status from event_public_links l
+		where l.public_uri = $1 and exists (
+			select 1 from did_links d join workspace_members m on m.person_id = d.person_id
+			where d.did = l.authority_did and d.status = 'active' and m.workspace_id = l.workspace_id
+			  and m.role in ('owner', 'organizer') and m.removed_at is null and m.revoked_at is null
+			  and (m.expires_at is null or m.expires_at > clock_timestamp()))
+		order by l.observed_at desc
 		limit 1
 	`, occurrenceURI).Scan(&eventID, &status)
 	if err != nil {

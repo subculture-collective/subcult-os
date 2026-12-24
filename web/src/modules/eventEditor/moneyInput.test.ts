@@ -21,7 +21,7 @@ describe('money typed into the event editor', () => {
 		expect(priced('0.5').ticketPriceCents).toBe(50);
 	});
 
-	it.each(['', 'abc', '-5', '0.49'])('refuses the ticket price %j', (value) => {
+	it.each(['', 'abc', '-5', '0.49', '10000.01'])('refuses the ticket price %j', (value) => {
 		expect(ticketPriceError(value)).not.toBeNull();
 		expect(() => priced(value)).toThrow(ticketPriceError(value) as string);
 	});

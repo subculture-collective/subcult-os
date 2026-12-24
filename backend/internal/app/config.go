@@ -87,6 +87,10 @@ type Config struct {
 	ListmonkURL      string
 	ListmonkAPIUser  string
 	ListmonkAPIToken string
+	// ListmonkAllowedBindings names who may send to which list, and from which address, as
+	// <workspace ID>/<list ID>/<sender address>. The API user can reach every list, and other
+	// people than the operator own workspaces.
+	ListmonkAllowedBindings []string
 	// Native app link verification. Each list is empty unless configured, and
 	// the matching /.well-known document is served only when it is set.
 	MobileAppleAppIDs             []string
@@ -125,6 +129,7 @@ func LoadConfig() Config {
 		ListmonkURL:                   strings.TrimRight(strings.TrimSpace(env("LISTMONK_URL", "")), "/"),
 		ListmonkAPIUser:               strings.TrimSpace(env("LISTMONK_API_USER", "")),
 		ListmonkAPIToken:              env("LISTMONK_API_TOKEN", ""),
+		ListmonkAllowedBindings:       parseCommaList(env("LISTMONK_ALLOWED_BINDINGS", ""), strings.ToLower),
 		announcementUnitCostCentsRaw:  announcementUnitCostCentsRaw,
 		ATProjectionEnabled:           parseEnvBool(atProjectionEnabledRaw),
 		atProjectionEnabledRaw:        atProjectionEnabledRaw,
@@ -353,11 +358,23 @@ func (c Config) backlineHandoffProblems() []string {
 }
 
 func (c Config) listmonkRelayProblems() []string {
+	var problems []string
+	for _, binding := range c.ListmonkAllowedBindings {
+		parts := strings.Split(binding, "/")
+		if len(parts) == 3 {
+			workspaceID, err := uuid.Parse(parts[0])
+			listID, listErr := strconv.ParseInt(parts[1], 10, 32)
+			if err == nil && listErr == nil && listmonkSenderAddress.MatchString(parts[2]) && listmonkBindingKey(workspaceID.String(), listID, parts[2]) == binding {
+				continue
+			}
+		}
+		problems = append(problems, "LISTMONK_ALLOWED_BINDINGS must contain <workspace ID>/<list ID>/<sender address> only")
+		break
+	}
 	rawURL, user, token := strings.TrimSpace(c.ListmonkURL), c.ListmonkAPIUser, c.ListmonkAPIToken
 	if rawURL == "" && user == "" && token == "" {
-		return nil
+		return problems
 	}
-	var problems []string
 	if rawURL == "" || user == "" || token == "" {
 		problems = append(problems, "LISTMONK_URL, LISTMONK_API_USER and LISTMONK_API_TOKEN must be set together")
 	}

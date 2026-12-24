@@ -122,6 +122,7 @@ The main ones:
 | `EXTERNAL_TICKET_ALLOWED_HOSTS` | Comma-separated hostnames allowed for outside ticket links. Empty denies all. |
 | `BACKLINE_HANDOFF_URL`, `BACKLINE_HANDOFF_SECRET` | Optional Backline announcement handoff. |
 | `LISTMONK_URL`, `LISTMONK_API_USER`, `LISTMONK_API_TOKEN` | Optional listmonk announcement relay. |
+| `LISTMONK_ALLOWED_BINDINGS` | Which workspace may send to which list, and from which address, as comma-separated `<workspace ID>/<list ID>/<sender address>`. Empty means none. |
 | `ATPROTO_OAUTH_*`, `AT_PROJECTION_*` | Optional AT Protocol account linking and record projection. |
 | `MOBILE_APPLE_APP_IDS`, `MOBILE_ANDROID_PACKAGE`, `MOBILE_ANDROID_CERT_SHA256` | App links that open verification emails in the phone app. |
 

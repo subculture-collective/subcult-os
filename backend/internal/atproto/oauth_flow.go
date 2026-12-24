@@ -48,30 +48,32 @@ func (c *OAuthClient) NewOAuthFlow(store oauth.ClientAuthStore) (*OAuthFlow, err
 	}, nil
 }
 
-func (f *OAuthFlow) StartLink(ctx context.Context, personID, rawIdentifier string) (string, error) {
+// StartLink returns where the person approves the link, and the state that comes back with
+// their answer.
+func (f *OAuthFlow) StartLink(ctx context.Context, personID, rawIdentifier string) (redirectURL, state string, err error) {
 	identifier, err := ParseAccountIdentifier(rawIdentifier)
 	if err != nil {
-		return "", err
+		return "", "", err
 	}
 	if personID == "" {
-		return "", ErrOAuthLinkContext
+		return "", "", ErrOAuthLinkContext
 	}
 	capture := &captureSaveStore{ClientAuthStore: f.store}
 	runner := f.newRunner(capture)
-	redirectURL, err := runner.StartAuthFlow(WithOAuthLinkPerson(ctx, personID), identifier.Value)
+	redirectURL, err = runner.StartAuthFlow(WithOAuthLinkPerson(ctx, personID), identifier.Value)
 	if err != nil {
-		return "", fmt.Errorf("start AT OAuth flow: %w", err)
+		return "", "", fmt.Errorf("start AT OAuth flow: %w", err)
 	}
 	if capture.saveErr != nil {
-		return "", fmt.Errorf("persist AT OAuth request: %w", capture.saveErr)
+		return "", "", fmt.Errorf("persist AT OAuth request: %w", capture.saveErr)
 	}
 	if !capture.saved {
-		return "", errors.New("AT OAuth request was not persisted")
+		return "", "", errors.New("AT OAuth request was not persisted")
 	}
 	if err := validateAuthorizationRedirect(redirectURL, f.clientID); err != nil {
-		return "", err
+		return "", "", err
 	}
-	return redirectURL, nil
+	return redirectURL, capture.state, nil
 }
 
 func (f *OAuthFlow) CompleteLink(ctx context.Context, params url.Values) (OAuthLinkResult, error) {
@@ -92,12 +94,14 @@ func (f *OAuthFlow) CompleteLink(ctx context.Context, params url.Values) (OAuthL
 type captureSaveStore struct {
 	oauth.ClientAuthStore
 	saved   bool
+	state   string
 	saveErr error
 }
 
 func (s *captureSaveStore) SaveAuthRequestInfo(ctx context.Context, info oauth.AuthRequestData) error {
 	s.saveErr = s.ClientAuthStore.SaveAuthRequestInfo(ctx, info)
 	s.saved = s.saveErr == nil
+	s.state = info.State
 	return s.saveErr
 }
 

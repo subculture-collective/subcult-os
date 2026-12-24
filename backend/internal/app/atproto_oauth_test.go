@@ -144,6 +144,7 @@ func TestATProtoCallbackUsesFixedSameOriginLanding(t *testing.T) {
 			application.atprotoFlowErr = nil
 			recorder := httptest.NewRecorder()
 			request := httptest.NewRequest(http.MethodGet, "/api/v1/auth/atproto/callback?state=state-1&error_description=%3Cscript%3E", nil)
+			request.AddCookie(&http.Cookie{Name: atprotoStateCookie, Value: "state-1"})
 			application.Handler().ServeHTTP(recorder, request)
 			if recorder.Code != http.StatusSeeOther {
 				t.Fatalf("callback status = %d", recorder.Code)
@@ -156,6 +157,23 @@ func TestATProtoCallbackUsesFixedSameOriginLanding(t *testing.T) {
 				t.Fatal("callback exposed untrusted or provider error detail")
 			}
 		})
+	}
+}
+
+func TestATProtoLinkFinishesOnlyInTheBrowserThatStartedIt(t *testing.T) {
+	application := New(oauthEnabledTestConfig(testAppOAuthSettings(t)), nil)
+	flow := &fakeATProtoLinkFlow{}
+	application.atprotoFlow, application.atprotoFlowErr = flow, nil
+	for _, test := range []struct{ cookie, query string }{{"", "?state=state-1"}, {"state-2", "?state=state-1"}, {"", ""}, {"", "?state="}} {
+		request := httptest.NewRequest(http.MethodGet, atprotoCallbackPath+test.query, nil)
+		if test.cookie != "" || test.query == "?state=" {
+			request.AddCookie(&http.Cookie{Name: atprotoStateCookie, Value: test.cookie})
+		}
+		recorder := httptest.NewRecorder()
+		application.Handler().ServeHTTP(recorder, request)
+		if got := recorder.Header().Get("Location"); !strings.HasSuffix(got, "?atproto=error") || flow.completeCalls != 0 {
+			t.Fatalf("callback %+v went to %q after %d calls", test, got, flow.completeCalls)
+		}
 	}
 }
 
@@ -191,18 +209,20 @@ type fakeATProtoLinkFlow struct {
 	startErr        error
 	startCalls      int
 	completeErr     error
+	completeCalls   int
 	startPersonID   string
 	startIdentifier string
 }
 
-func (f *fakeATProtoLinkFlow) StartLink(_ context.Context, personID, identifier string) (string, error) {
+func (f *fakeATProtoLinkFlow) StartLink(_ context.Context, personID, identifier string) (string, string, error) {
 	f.startCalls++
 	f.startPersonID = personID
 	f.startIdentifier = identifier
-	return "https://auth.example/authorize", f.startErr
+	return "https://auth.example/authorize", "state-1", f.startErr
 }
 
 func (f *fakeATProtoLinkFlow) CompleteLink(context.Context, url.Values) (atprotocol.OAuthLinkResult, error) {
+	f.completeCalls++
 	return atprotocol.OAuthLinkResult{DID: "did:plc:vwzwgnygau7ed7b7wt5ux7y2"}, f.completeErr
 }
 

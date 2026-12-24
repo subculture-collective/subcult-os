@@ -149,7 +149,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("GET /api/v1/auth/atproto/client-metadata", a.handleATProtoClientMetadata)
 	a.mux.HandleFunc("GET /api/v1/auth/atproto/jwks", a.handleATProtoJWKS)
 	a.mux.HandleFunc("POST /api/v1/auth/atproto/start", a.limitedPerson(lookupLimit, a.handleATProtoStart))
-	a.mux.HandleFunc("GET /api/v1/auth/atproto/callback", a.handleATProtoCallback)
+	a.mux.HandleFunc("GET "+atprotoCallbackPath, a.handleATProtoCallback)
 	a.mux.HandleFunc("GET /api/v1/auth/atproto/links", a.handleATProtoLinks)
 	a.mux.HandleFunc("DELETE /api/v1/auth/atproto/links/{did}", a.handleATProtoUnlink)
 	a.mux.HandleFunc("POST /api/workspaces", a.limitedPerson(workspaceLimit, a.handleCreateWorkspace))

@@ -4,6 +4,7 @@ import (
 	"encoding/json"
 	"errors"
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
@@ -76,6 +77,17 @@ func TestListmonkRelayConfigValidation(t *testing.T) {
 	base := Config{ListmonkURL: "https://lists.example.test", ListmonkAPIUser: "relay", ListmonkAPIToken: "token", AppEnv: "production"}
 	if problems := base.listmonkRelayProblems(); len(problems) != 0 {
 		t.Fatalf("valid config: %v", problems)
+	}
+	const workspaceID = "22222222-2222-4222-8222-222222222222"
+	t.Setenv("LISTMONK_ALLOWED_BINDINGS", " "+workspaceID+"/7/News@example.test , "+workspaceID+"/8/news@example.test")
+	base.ListmonkAllowedBindings = LoadConfig().ListmonkAllowedBindings
+	if problems := base.listmonkRelayProblems(); len(problems) != 0 || !slices.Contains(base.ListmonkAllowedBindings, listmonkBindingKey(workspaceID, 7, "news@example.test")) {
+		t.Fatalf("approved bindings %q: %v", base.ListmonkAllowedBindings, problems)
+	}
+	for _, wrong := range []string{"news@example.test", workspaceID + "/7", "night/7/news@example.test", workspaceID + "/07/news@example.test", workspaceID + "/7/news"} {
+		if len(Config{ListmonkAllowedBindings: []string{wrong}}.listmonkRelayProblems()) == 0 {
+			t.Fatalf("approved binding %q accepted", wrong)
+		}
 	}
 	if problems := (Config{}).listmonkRelayProblems(); len(problems) != 0 || (Config{}).listmonkRelayConfigured() {
 		t.Fatal("empty config must disable the relay without problems")

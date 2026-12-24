@@ -353,9 +353,13 @@ func TestIdentityATProtoStartBindsAuthenticatedPerson(t *testing.T) {
 	request := httptest.NewRequest(http.MethodPost, "/api/v1/auth/atproto/start", strings.NewReader(`{"identifier":"User.Example.COM"}`))
 	request.Header.Set("Content-Type", "application/json")
 	request.Header.Set(authTokenHeader, session.AccessToken)
-	result := authRequest(t, application, request, http.StatusOK)
-	if mustString(t, result.JSON, "authorizationUrl") != "https://auth.example/authorize" {
-		t.Fatalf("unexpected start response: %#v", result.JSON)
+	recorder := httptest.NewRecorder()
+	application.Handler().ServeHTTP(recorder, request)
+	if recorder.Code != http.StatusOK || recorder.Body.String() != "{\"authorizationUrl\":\"https://auth.example/authorize\"}\n" {
+		t.Fatalf("unexpected start response: %d %s", recorder.Code, recorder.Body)
+	}
+	if cookies := recorder.Result().Cookies(); len(cookies) != 1 || cookies[0].Name != atprotoStateCookie || cookies[0].Value != "state-1" || cookies[0].Path != atprotoCallbackPath || !cookies[0].HttpOnly {
+		t.Fatalf("start cookies = %v", cookies)
 	}
 	var wantPersonID string
 	if err := application.db.QueryRow(t.Context(), `select person_id from identity_sessions where access_token_hash = $1`, tokenHash(session.AccessToken)).Scan(&wantPersonID); err != nil {

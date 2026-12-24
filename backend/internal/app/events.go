@@ -774,6 +774,10 @@ func normalizeEventPricing(pricingMode string, ticketPriceCents int, ticketCurre
 		if ticketPriceCents < 50 {
 			return "", 0, "", fmt.Errorf("ticketPriceCents must be at least 50 for fixed events")
 		}
+		// Stripe refuses a charge that is too large, and a price like that is a typing mistake.
+		if ticketPriceCents > 10_000_00 {
+			return "", 0, "", errors.New("The ticket price can be at most $10,000.")
+		}
 		if currency != "usd" {
 			return "", 0, "", fmt.Errorf("ticketCurrency must be usd for fixed events")
 		}

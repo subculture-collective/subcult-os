@@ -157,7 +157,8 @@ part of this slice.
   templateId, senderAddress, disclosureVersion, korkPolicy?}`. The Kork
   `listUrl` is normalized the way Kork normalizes it before writing the
   receipt: an `https` URL without credentials, query or fragment, host
-  lowercased, path case kept, one trailing slash removed. It returns `409`
+  lowercased, path case kept, one trailing slash removed. It returns `403` when
+  [the operator has not approved](#configuration) the list and the sender for the workspace, `409`
   when the relay is not configured or a listmonk binding is already active,
   `422` when listmonk has no such list, and `502` when listmonk rejects the API
   user or cannot be reached. It calls `GET /api/lists/{listId}` before saving.
@@ -280,8 +281,14 @@ retry action.
 | `LISTMONK_URL` | Base URL of the listmonk instance; HTTPS in production |
 | `LISTMONK_API_USER` | listmonk API user (Admin → Users) |
 | `LISTMONK_API_TOKEN` | That user's token, from the deployment secret store |
+| `LISTMONK_ALLOWED_BINDINGS` | Comma-separated `<workspace ID>/<list ID>/<sender address>`: which workspace may connect which list, and from which address it may send |
 
-All three default to empty. Set together or not at all; startup validation
+The API user can read every list, and anyone can make a workspace. So a workspace can connect a
+list only when `LISTMONK_ALLOWED_BINDINGS` names the workspace, the list and the sender together.
+Otherwise it gets `403`, before listmonk is asked. Taking an entry out does not end a binding that
+exists already; revoke the binding for that.
+
+All of them default to empty. Set the first three together or not at all; startup validation
 refuses a partial set, an HTTP URL in production, a URL with credentials or a
 query, and whitespace in the token. While unset, binding and Kork import return
 `409` and the worker refuses to start. The worker also refuses to start while

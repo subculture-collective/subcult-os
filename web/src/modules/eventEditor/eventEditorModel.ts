@@ -135,10 +135,12 @@ export function formatSignedMoney(cents: number, currency: string) {
 }
 
 const minimumTicketPriceCents = 50;
+const maximumTicketPriceCents = 10_000_00;
 
 export function ticketPriceError(value: string) {
 	const cents = centsFromDecimal(value);
 	if (cents === null) return 'Enter the ticket price as an amount, like 12.50.';
+	if (cents > maximumTicketPriceCents) return 'The ticket price can be at most $10,000.';
 	return cents < minimumTicketPriceCents ? 'The ticket price must be at least $0.50.' : null;
 }
 
