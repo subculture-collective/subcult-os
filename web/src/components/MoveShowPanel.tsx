@@ -1,7 +1,7 @@
 import { useState } from 'react';
 import type { EventDTO } from '../domain';
 import { isPostponedEvent } from '../modules/eventLifecycle/eventLifecycle';
-import { formatShowTime, fromInputValue, toInputValue } from '../modules/showTime/showTime';
+import { formatShowTime, readInputValue, sameLengthEnd, toInputValue } from '../modules/showTime/showTime';
 import { Button } from '../ui/Button';
 import { TimeZoneField } from './TimeZoneField';
 
@@ -13,27 +13,11 @@ export interface ShowMove {
   moveShifts: boolean;
 }
 
-/** The end that keeps the show as long as it is now. */
-function sameLengthEnd({ startsAt, endsAt }: EventDTO, start: string, zone: string) {
-  if (!endsAt) return '';
-  try {
-    const moved = Date.parse(readTime(start, startsAt, zone)) + Date.parse(endsAt) - Date.parse(startsAt);
-    return toInputValue(new Date(moved).toISOString(), zone);
-  } catch {
-    return toInputValue(endsAt, zone);
-  }
-}
-
-/** A time field holds no seconds, so one that was not changed keeps the saved time. */
-function readTime(value: string, saved: string | null, zone: string) {
-  return saved && value === toInputValue(saved, zone) ? saved : fromInputValue(value, zone);
-}
-
 /** The times the owner chose, or what is wrong with them. */
 function readMove(event: EventDTO, start: string, end: string, zone: string): Omit<ShowMove, 'moveShifts'> | { problem: string } {
   try {
-    const startsAt = readTime(start, event.startsAt, zone);
-    const endsAt = end ? readTime(end, event.endsAt, zone) : null;
+    const startsAt = readInputValue(start, event.startsAt, zone);
+    const endsAt = end ? readInputValue(end, event.endsAt, zone) : null;
     if (!isPostponedEvent(event.status) && startsAt === event.startsAt && endsAt === event.endsAt && zone === (event.timeZone ?? '')) return { problem: 'The show is already at this time.' };
     if (Date.parse(startsAt) <= Date.now()) return { problem: 'Choose a start in the future.' };
     if (endsAt && Date.parse(endsAt) <= Date.parse(startsAt)) return { problem: 'The show must end after it starts.' };

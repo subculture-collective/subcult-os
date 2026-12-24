@@ -10,6 +10,7 @@ import {
 	buildPayload,
 	buildStaffingMemberOptions,
 	emptyForm,
+	chooseStart,
 	chooseTimeZone,
 	formFromEvent,
 	movesStart,
@@ -525,7 +526,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     className="field py-3"
                     type="datetime-local"
                     value={form.startsAt}
-                    onChange={(event) => setForm((current) => ({ ...current, startsAt: event.target.value }))}
+                    onChange={({ target }) => setForm((current) => (event && !isDraftEvent(event.status) ? { ...current, startsAt: target.value } : chooseStart(current, target.value)))}
                     required
                     disabled={closed || startLocked}
                   />

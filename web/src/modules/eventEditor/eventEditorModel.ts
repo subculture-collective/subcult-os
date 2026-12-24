@@ -9,7 +9,7 @@ import type {
 	EventTemplateDTO,
 } from '../../domain';
 import { sortRunOfShowItems } from '../runOfShow/runOfShowModel';
-import { fromInputValue, timeZones, toInputValue, viewerTimeZone } from '../showTime/showTime';
+import { readInputValue, sameLengthEnd, timeZones, toInputValue, viewerTimeZone } from '../showTime/showTime';
 
 export type FormState = {
 	title: string;
@@ -111,6 +111,13 @@ export function chooseTimeZone(form: FormState, timeZone: string, savedZone: str
 		startsAt: reread(form.startsAt, form.startsAtSource),
 		...(form.endsAt !== undefined ? { endsAt: reread(form.endsAt, form.endsAtSource) } : {}),
 	};
+}
+
+/** Gives the show another start. Its end follows, until somebody types another one. */
+export function chooseStart(form: FormState, startsAt: string): FormState {
+	const saved = { startsAt: form.startsAtSource ?? '', endsAt: form.endsAtSource };
+	const follows = form.endsAtSource && form.endsAt === sameLengthEnd(saved, form.startsAt, form.timeZone);
+	return { ...form, startsAt, ...(follows ? { endsAt: sameLengthEnd(saved, startsAt, form.timeZone) } : {}) };
 }
 
 export function formsMatch(left: FormState, right: FormState) {
@@ -259,15 +266,11 @@ export function settlementAdjustmentsLockedCopy() {
  * Keeps the exact server instant when the minute control is unchanged. This
  * also retains which offset was selected during a repeated local hour.
  */
-function readTime(typed: string, source: string | undefined, timeZone: string) {
-	return source && typed && typed === toInputValue(source, timeZone) ? source : fromInputValue(typed, timeZone);
-}
-
 /** Says whether saving the form gives a saved event another start. */
 export function movesStart(form: FormState) {
 	if (!form.startsAtSource) return false;
 	try {
-		return Date.parse(readTime(form.startsAt, form.startsAtSource, form.timeZone)) !== Date.parse(form.startsAtSource);
+		return Date.parse(readInputValue(form.startsAt, form.startsAtSource, form.timeZone)) !== Date.parse(form.startsAtSource);
 	} catch {
 		return false;
 	}
@@ -276,8 +279,8 @@ export function movesStart(form: FormState) {
 export function buildPayload(form: FormState) {
 	return {
 		title: form.title.trim(),
-		startsAt: readTime(form.startsAt, form.startsAtSource, form.timeZone),
-		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? readTime(form.endsAt, form.endsAtSource, form.timeZone) : '' } : {}),
+		startsAt: readInputValue(form.startsAt, form.startsAtSource, form.timeZone),
+		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? readInputValue(form.endsAt, form.endsAtSource, form.timeZone) : '' } : {}),
 		...(movesStart(form) ? { moveShifts: form.moveShifts } : {}),
 		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),

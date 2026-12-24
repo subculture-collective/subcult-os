@@ -181,8 +181,9 @@ correction of a published show without tickets. A request that does not change t
 moves nothing and emails nobody.
 
 The event page and the phone app offer this once the start differs from the saved one,
-switched on. The phone has no field for the end of a show, so the end of a draft moves with
-its start there. The audit entry `event.updated` has the number of shifts that moved.
+switched on. The end of a draft follows a changed start, so the show stays as long as it was;
+on the website, until somebody types another end. The phone has no field for the end. The
+audit entry `event.updated` has the number of shifts that moved.
 
 When there is no new date yet, [postpone the show](#postponing-the-show).
 
