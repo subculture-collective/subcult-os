@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"strings"
 	"time"
+	"unicode/utf8"
 
 	"github.com/jackc/pgx/v5"
 )
@@ -98,9 +99,40 @@ func (a *App) announcementAudience(ctx context.Context, workspaceID string) (pat
 	return path, eligible, withheld, err
 }
 
-type createAnnouncementRequest struct {
+type announcementTextRequest struct {
 	Subject string `json:"subject"`
 	Body    string `json:"body"`
+}
+
+const (
+	maxAnnouncementSubject = 150
+	maxAnnouncementBody    = 10_000
+)
+
+// readAnnouncementText reads and checks the words of a draft. It answers the request itself
+// when it refuses them.
+func readAnnouncementText(w http.ResponseWriter, r *http.Request) (subject, body string, ok bool) {
+	var req announcementTextRequest
+	if err := decodeJSON(r, &req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json")
+		return "", "", false
+	}
+	subject, body = strings.Join(strings.Fields(req.Subject), " "), strings.TrimSpace(req.Body)
+	refusal := ""
+	switch {
+	case subject == "":
+		refusal = "Write a subject."
+	case utf8.RuneCountInString(subject) > maxAnnouncementSubject:
+		refusal = "Shorten the subject to 150 characters."
+	case body == "":
+		refusal = "Write the text of the announcement."
+	case utf8.RuneCountInString(body) > maxAnnouncementBody:
+		refusal = "Shorten the text to 10,000 characters."
+	default:
+		return subject, body, true
+	}
+	writeError(w, http.StatusBadRequest, refusal)
+	return "", "", false
 }
 
 // handleCreateAnnouncement drafts a new announcement. Drafting never
@@ -117,19 +149,8 @@ func (a *App) handleCreateAnnouncement(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
-	var req createAnnouncementRequest
-	if err := decodeJSON(r, &req); err != nil {
-		writeError(w, http.StatusBadRequest, "invalid json")
-		return
-	}
-	subject := strings.TrimSpace(req.Subject)
-	body := strings.TrimSpace(req.Body)
-	if subject == "" {
-		writeError(w, http.StatusBadRequest, "subject is required")
-		return
-	}
-	if body == "" {
-		writeError(w, http.StatusBadRequest, "body is required")
+	subject, body, ok := readAnnouncementText(w, r)
+	if !ok {
 		return
 	}
 
@@ -146,6 +167,46 @@ func (a *App) handleCreateAnnouncement(w http.ResponseWriter, r *http.Request) {
 	dto, err := a.loadAnnouncementDTO(r.Context(), workspaceID, id)
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not load announcement")
+		return
+	}
+	writeJSON(w, http.StatusOK, dto)
+}
+
+// handleUpdateAnnouncement changes the words of a draft. Scheduling approves them, so an
+// announcement that has a time keeps its words.
+func (a *App) handleUpdateAnnouncement(w http.ResponseWriter, r *http.Request) {
+	if a.db == nil {
+		writeError(w, http.StatusInternalServerError, "database unavailable")
+		return
+	}
+	workspaceID, announcementID := r.PathValue("workspaceID"), r.PathValue("announcementID")
+	if _, ok := a.requirePermission(r, workspaceID, permManageAnnouncements); !ok {
+		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	subject, body, ok := readAnnouncementText(w, r)
+	if !ok {
+		return
+	}
+	result, err := a.db.Exec(r.Context(), `
+		update announcements set subject = $3, body = $4, updated_at = now()
+		where id = $1 and workspace_id = $2 and status = $5
+	`, announcementID, workspaceID, subject, body, announcementStatusDraft)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save announcement")
+		return
+	}
+	dto, err := a.loadAnnouncementDTO(r.Context(), workspaceID, announcementID)
+	if errors.Is(err, errAnnouncementNotFound) {
+		writeError(w, http.StatusNotFound, "announcement not found")
+		return
+	}
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load announcement")
+		return
+	}
+	if result.RowsAffected() == 0 {
+		writeError(w, http.StatusConflict, "Only a draft can be changed. Cancel this announcement and write a new one.")
 		return
 	}
 	writeJSON(w, http.StatusOK, dto)
@@ -258,7 +319,7 @@ func (a *App) handleScheduleAnnouncement(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		if sent {
-			writeError(w, http.StatusConflict, "announcement was already handed off to Backline; cancel it and draft a new one")
+			writeError(w, http.StatusConflict, "This announcement already went to Backline with its time. Cancel it and write a new one.")
 			return
 		}
 		moved, err := tx.Exec(r.Context(), `
@@ -271,7 +332,7 @@ func (a *App) handleScheduleAnnouncement(w http.ResponseWriter, r *http.Request)
 			return
 		}
 		if moved.RowsAffected() != int64(pending) {
-			writeError(w, http.StatusConflict, "announcement was already handed off to Backline; cancel it and draft a new one")
+			writeError(w, http.StatusConflict, "This announcement already went to Backline with its time. Cancel it and write a new one.")
 			return
 		}
 		if err := tx.Commit(r.Context()); err != nil {
@@ -284,7 +345,7 @@ func (a *App) handleScheduleAnnouncement(w http.ResponseWriter, r *http.Request)
 			writeError(w, http.StatusNotFound, "announcement not found")
 			return
 		}
-		writeError(w, http.StatusConflict, "announcement cannot be scheduled from its current status")
+		writeError(w, http.StatusConflict, "This announcement was already sent or cancelled. Reload the page.")
 		return
 	}
 
@@ -345,7 +406,7 @@ func (a *App) handleCancelAnnouncement(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusNotFound, "announcement not found")
 			return
 		}
-		writeError(w, http.StatusConflict, "announcement can only be cancelled while draft or scheduled")
+		writeError(w, http.StatusConflict, "This announcement was already sent or cancelled. Reload the page.")
 		return
 	}
 

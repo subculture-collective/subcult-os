@@ -83,7 +83,7 @@ revocation does.
 `GET .../announcements/{id}` returns the outcome ledger in `channelHandoffs`,
 beside the email `deliveryStatusCounts`.
 
-The web page `/workspace/{workspaceID}/announcements` connects a channel,
+The web page `/workspace/{workspaceID}/announcement-channels` connects a channel,
 previews an announcement and hands it off.
 
 ## Contract, version 1

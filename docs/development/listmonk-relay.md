@@ -270,7 +270,7 @@ beside the native `deliveryStatusCounts` and the Backline `channelHandoffs`.
 `recipientCount` and `withheldCount` on the announcement are the dispatch-time
 counts for whichever path ran.
 
-The web page `/workspace/{workspaceID}/announcements` connects a list, shows
+The web page `/workspace/{workspaceID}/announcement-channels` connects a list, shows
 the path and counts for the selected announcement, the outcome counts, and the
 retry action.
 

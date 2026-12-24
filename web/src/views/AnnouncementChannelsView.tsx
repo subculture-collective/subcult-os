@@ -112,7 +112,7 @@ export function AnnouncementChannelsView({ workspaceId }: { workspaceId: string 
 
   return <main className="mx-auto max-w-4xl space-y-6 px-4 py-10 text-fg-primary">
     <header className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-      <a className="text-sm text-fg-secondary underline underline-offset-4" href={`/workspace?workspaceId=${workspaceId}`}>Back to workspace</a>
+      <a className="text-sm text-fg-secondary underline underline-offset-4" href={`/workspace/${workspaceId}/announcements`}>Back to announcements</a>
       <p className="mt-5 text-xs uppercase tracking-[0.2em] text-fg-label">Announcements</p>
       <h1 className="mt-2 text-3xl font-bold">Announcement channels</h1>
       <p className="mt-2 max-w-2xl text-fg-secondary">Post an approved announcement to one connected Backline channel, or relay it to one listmonk list. Scheduling approves the content; channels only add where it goes.</p>
@@ -143,7 +143,7 @@ export function AnnouncementChannelsView({ workspaceId }: { workspaceId: string 
 
     <section aria-labelledby="announcement-pick-title" className="space-y-3 rounded-panel border border-stroke-subtle bg-surface-panel p-6">
       <h2 id="announcement-pick-title" className="text-xl font-bold">Announcement</h2>
-      {announcements.length === 0 ? <p className="text-fg-secondary">No announcements in this workspace yet.</p> : <>
+      {announcements.length === 0 ? <p className="text-fg-secondary">No announcements in this workspace yet. Write one on the announcements page first.</p> : <>
         <label className="block" htmlFor="announcement-select">Choose an announcement</label>
         <select id="announcement-select" className="field py-3" value={selectedId} onChange={(event) => setSelectedId(event.target.value)}>
           <option value="">Select…</option>

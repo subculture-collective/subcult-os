@@ -98,8 +98,8 @@ count is one for each recipient. Nothing is sent again by itself.
    `403`, means that the key or secret is wrong or no longer has access. Many at once point to the
    service; a single one is often a bad address.
 2. Look at the channel, or in listmonk's log, whether the message arrived.
-3. Tell the organizers. The announcements page of their workspace shows the state and offers a
-   retry, except for a message that was refused or is too old. Backline posts a retried message
+3. Tell the organizers. The page “Use Backline or listmonk”, linked from their announcements page, shows
+   the state and offers a retry, except for a message that was refused or is too old. Backline posts a retried message
    once; listmonk can send it twice.
 
 ### `checkout_unsettled`

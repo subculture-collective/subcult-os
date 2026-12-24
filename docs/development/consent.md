@@ -162,7 +162,8 @@ All four are new in this slice; nothing else changes route behavior.
   `{channel, recipientAddress, purpose, scope, disclosureVersion, source}`.
   `purpose` must be `"announcement"`. Creates an unverified grant and
   enqueues a `transactional` verification email (`related_type =
-  "consent_verification"`) containing the confirm link — recording a grant
+  "consent_verification"`) that names the workspace, asks whether the person
+  wants its announcements and contains the confirm link — recording a grant
   never itself requires a grant, because the grant it establishes does not
   exist yet. Returns `409` if an active grant already exists for the same
   tuple.
@@ -207,8 +208,10 @@ withdrawing a grant does not change anyone's workspace authority. See
 
 `disclosure_version` is an opaque, operator-supplied string identifying
 which version of a disclosure/consent-request text a recipient agreed to.
-This codebase does not render or validate disclosure text; it only records
-which label the recipient agreed to at grant time, so a future audit can
+The announcements page sends `subcult-os-confirmation-2026-12`, which stands
+for the words of the confirmation email and of the page its link opens. Change
+the label in `AnnouncementAudience.tsx` when those words change in meaning. The
+API does not validate disclosure text; it only records which label the recipient agreed to at grant time, so a future audit can
 identify recipients whose consent predates a disclosure-text change. There
 is no re-consent workflow in this slice: reconciling old-disclosure grants
 against a new disclosure version is left to a future feature. The one place

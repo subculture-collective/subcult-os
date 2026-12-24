@@ -50,6 +50,8 @@ describe('workspace', () => {
     await screen.findByText(commitment.title);
     await screen.findByText('Workspace archive');
     for (const shown of ['Mira Door', commitment.title, 'Workspace archive', 'Invitations']) expect(pageText()).toContain(shown);
+    expect(screen.getByRole('link', { name: 'Announcements' }).getAttribute('href')).toBe('/workspace/workspace-1/announcements');
+    expect(screen.queryByRole('link', { name: 'Manage members' })).toBeNull();
     for (const control of [...ownerControls, 'Create invite']) expect(screen.queryByRole('button', { name: control })).toBeNull();
   });
 
@@ -60,7 +62,7 @@ describe('workspace', () => {
     for (const refused of ['contacts', 'event-templates', 'reminders']) expect(server.sent(`GET /api/workspaces/workspace-1/${refused}`)).toHaveLength(0);
     expect(pageText()).toContain('Operator home');
     expect(pageText()).toContain('Night Market');
-    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage members', 'Invite member', 'Contacts', 'Event templates', 'Reminder activity']) {
+    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage members', 'Invite member', 'Contacts', 'Event templates', 'Reminder activity', 'Announcements']) {
       expect(pageText()).not.toContain(coordinatorOnly);
     }
     expect(screen.queryByRole('alert')).toBeNull();

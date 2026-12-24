@@ -20,6 +20,7 @@ import { LifecycleIntentsView } from './views/LifecycleIntentsView';
 import { VenueAccessIndexView } from './views/VenueAccessIndexView';
 import { DesignSystemView } from './views/DesignSystemView';
 import { AnnouncementChannelsView } from './views/AnnouncementChannelsView';
+import { AnnouncementsView } from './views/AnnouncementsView';
 import { pageTitle, usePageTitle } from './pageTitle';
 
 function getPathname() {
@@ -90,7 +91,8 @@ export default function App() {
 
   if (/^\/workspace\/[^/]+\/members$/.test(pathname)) return <MemberRolesView key={getSegment(pathname, 2)} workspaceId={getSegment(pathname, 2)} />;
   if (/^\/workspace\/[^/]+\/places\/[^/]+\/access-info$/.test(pathname)) return <VenueAccessView workspaceId={getSegment(pathname, 2)} placeId={getSegment(pathname, 4)} />;
-  if (/^\/workspace\/[^/]+\/announcements$/.test(pathname)) return <AnnouncementChannelsView key={getSegment(pathname, 2)} workspaceId={getSegment(pathname, 2)} />;
+  if (/^\/workspace\/[^/]+\/announcements$/.test(pathname)) return <AnnouncementsView key={getSegment(pathname, 2)} workspaceId={getSegment(pathname, 2)} />;
+  if (/^\/workspace\/[^/]+\/announcement-channels$/.test(pathname)) return <AnnouncementChannelsView key={getSegment(pathname, 2)} workspaceId={getSegment(pathname, 2)} />;
   if (/^\/workspace\/[^/]+\/venue-access$/.test(pathname)) return <VenueAccessIndexView key={getSegment(pathname, 2)} workspaceId={getSegment(pathname, 2)} />;
 
   if (pathname.startsWith('/workspace/') && pathname.endsWith('/cultural-imports')) {

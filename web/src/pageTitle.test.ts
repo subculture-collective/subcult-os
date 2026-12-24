@@ -5,6 +5,8 @@ it.each([
   ['/', 'Workspace'],
   ['/workspace', 'Workspace'],
   ['/workspace/workspace-1/members', 'Members'],
+  ['/workspace/workspace-1/announcements', 'Announcements'],
+  ['/workspace/workspace-1/announcement-channels', 'Announcement channels'],
   ['/workspace/workspace-1/places/place-1/access-info', 'Access information'],
   ['/events/new', 'New event'],
   ['/events/event-1', 'Event'],

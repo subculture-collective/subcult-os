@@ -2,10 +2,27 @@
 
 Status: one channel decision, migration 000014, draft/preview/schedule/cancel/list/get
 endpoints, dispatch, and a synthetic grant/schedule/withdraw/dispatch/send
-journey implemented 2026-09-24. This is the future feature
-[`consent.md`](consent.md) named as not yet built: the first (and, per the
-decision below, only) code path that enqueues an
+journey implemented 2026-09-24. Since 2026-12-24 a page of the website covers
+the list of people, drafts, scheduling and results (#316). This is the first
+(and, per the decision below, only) code path that enqueues an
 `email_outbox` row with `purpose = 'announcement'`.
+
+## The page
+
+`/workspace/{workspaceID}/announcements`, for owners and organizers:
+
+- **Who gets them.** An organizer types the address of a person who asked for
+  announcements. That person gets one email and is on the list only after
+  confirming in it (see [`consent.md`](consent.md)). The organizer can take
+  anybody off the list.
+- **Write one.** A subject of up to 150 characters and a plain text of up to
+  10,000. The page says that advertising needs the sender's postal address.
+- **Drafts and scheduled.** Before scheduling, the page says when the
+  announcement goes out and how many people would get it now. Times are in the
+  time zone of the browser.
+- **Sent.** How many emails were sent, wait, were stopped or failed.
+
+Backline and listmonk are set up on `/workspace/{workspaceID}/announcement-channels`.
 
 ## Channel decision
 
@@ -21,9 +38,8 @@ suppression (`email_suppressions`), and a provider adapter
 (`internal/mail`, Resend). Adding SMS would mean a second consent flow
 (a new `channel` value, a new verification/withdrawal credential) and a
 second per-message cost basis, for a channel with no observed pilot
-demand yet. Building a second channel before the first one has completed
-even a limited permissioned pilot (see "Pilot gate" below) would be
-speculative work against unverified demand — the same reasoning
+demand yet. Building a second channel before the first one has been used
+(see "Live sending" below) would be speculative work against unverified demand — the same reasoning
 `consent.md`'s "What this is not" section applies to marketing sends in
 general.
 
@@ -60,7 +76,8 @@ dispatches, and it is never sent to the provider.
 
 Dispatch generates a fresh random token with the existing `newToken`
 helper, stores its hash in `consent_withdraw_tokens`, and appends the
-recipient's `/consent/withdraw?token=...` link to the message. The token
+recipient's `/consent/withdraw?token=...` link to the message, after a line
+that names the workspace and says why the person gets the email. The token
 hash and outbox row commit in the same transaction. The public withdrawal
 endpoint accepts either the original verification token or a message token.
 It withdraws only the grant that issued that token.
@@ -79,7 +96,11 @@ All new routes are under
 [`authority-model.md`](authority-model.md)).
 
 - **`POST .../announcements`** — draft. Body `{subject, body}`, both
-  required non-empty. Never resolves an audience or enqueues anything.
+  required: a subject of at most 150 characters, which is kept on one line, and
+  a body of at most 10,000. Never resolves an audience or enqueues anything.
+- **`PATCH .../announcements/{id}`** — new words for a draft, with the same
+  body and limits. Scheduling approves the words, so anything but a draft is
+  `409`.
 - **`GET .../announcements/{id}/preview`** — returns `{subject, body,
   recipientCount, estimatedCostCents}`. `recipientCount` is the current
   count of verified, unwithdrawn `announcement`-purpose grants for the
@@ -190,14 +211,17 @@ disposable PostgreSQL:
   random withdrawal token from a dispatched message resolves
   through the existing public withdraw route.
 
-## Pilot gate
+## Live sending
 
-A limited permissioned pilot (sending to a small, explicitly approved
-recipient list) requires **#7 (live deliverability)** to be verified
-first — this slice's tests use a fake sender and no Resend account or
-credential, matching `transactional-email.md`'s existing boundary. Do not
-run a live announcement send before #7 is complete and an approved
-recipient list exists.
+The hosted site runs the `announcement-workers` profile since 2026-12-24, at
+the owner's decision. Until then this document asked for a tested mail domain
+and an approved list of recipients first. Tests still use a fake sender and
+never send live mail.
+
+Announcements share the mail provider's limits with sign-in and ticket emails.
+The queue sends mailings after all other mail, so a large announcement cannot
+hold a ticket back, but it can use up a daily limit that later tickets need.
+Check the limit of the provider's plan before a list grows near it.
 
 ## Backline channel handoff
 
@@ -222,14 +246,13 @@ is the listmonk half of the ledger. See [`listmonk-relay.md`](listmonk-relay.md)
   posts to a channel, not to individual recipients.
 - `ANNOUNCEMENT_UNIT_COST_CENTS` defaults to `0` ("unknown"), not a real
   observed cost; nothing in this slice supplies a non-zero default.
-- No UI for drafting and scheduling; those endpoints are API-only. The
-  Backline handoff page selects existing announcements.
+- No public form where people sign up by themselves. An organizer types each
+  address.
 - No re-send, editing-after-schedule, or per-recipient personalization
   beyond the withdraw link; the body an operator drafts is sent verbatim
-  (plus the withdraw link) to every allowed recipient.
+  (plus the closing lines) to every allowed recipient.
 - No rate limiting or send-window/throttling beyond what
   `processEmailDeliveries`'s existing batch limit and lease already
   provide; a workspace with a very large verified audience dispatches (and
   enqueues) its entire audience in one transaction per announcement.
-- No live deliverability test and no permissioned pilot has been run; see
-  "Pilot gate" above.
+- No announcement has gone to a real list yet; see "Live sending" above.

@@ -196,6 +196,20 @@ export interface CommitmentDTO {
   updatedAt: string;
 }
 
+export interface ConsentGrantDTO {
+  id: string;
+  channel: string;
+  recipientAddress: string;
+  purpose: string;
+  scope: string;
+  disclosureVersion: string;
+  source: 'explicit_form' | 'operator_recorded' | 'kork_receipt';
+  grantedAt: string;
+  verifiedAt?: string;
+  withdrawnAt?: string;
+  withdrawalReason?: string;
+}
+
 export interface ContactDTO {
   id: string;
   workspaceId: string;
