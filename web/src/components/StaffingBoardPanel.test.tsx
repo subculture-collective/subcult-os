@@ -109,3 +109,61 @@ it('drops the board when a change shows that access was lost', async () => {
   await waitFor(() => expect(screen.queryByText('Staffing board')).toBeNull());
   expect(screen.getByText('You do not have access to this.')).toBeTruthy();
 });
+
+it('changes an item, and says first who is told about a new time', async () => {
+  const future = { ...staffingItem, startsAt: '2100-06-13T21:00:00Z', endsAt: '2100-06-13T21:30:00Z', participantRequirements: 'Gloves' };
+  const saved = { ...future, title: 'Load in and set up', startsAt: '2100-06-13T22:00:00Z', endsAt: undefined, participantRequirements: '' };
+  const { server, board } = await openBoard({ [read]: [future], [update]: refuse(500, 'could not save') }, { ...publishedEvent, timeZone: 'Asia/Tokyo' });
+  const item = within(await within(board).findByRole('article', { name: 'Load in' }));
+  expect(item.getByText('Participant requirements: Gloves')).toBeTruthy();
+  await userEvent.click(item.getByRole('button', { name: 'Edit' }));
+  const form = within(item.getByRole('form', { name: 'Edit Load in' }));
+  expect(document.activeElement).toBe(form.getByLabelText('Title'));
+  expect(form.getByLabelText('Starts at')).toHaveProperty('value', '2100-06-14T06:00');
+  expect(form.queryByLabelText('Kind')).toBeNull();
+
+  await userEvent.type(form.getByLabelText('Title'), ' and set up');
+  expect(form.getByRole('status').textContent).toBe('');
+  fireEvent.change(form.getByLabelText('Ends at'), { target: { value: '2100-06-14T05:00' } });
+  await userEvent.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('The end is before the start.')).toBeTruthy();
+  expect(server.sent(update)).toEqual([]);
+
+  fireEvent.change(form.getByLabelText('Starts at'), { target: { value: '2100-06-14T07:00' } });
+  fireEvent.change(form.getByLabelText('Ends at'), { target: { value: '' } });
+  await userEvent.clear(form.getByLabelText(/^Participant requirements/));
+  expect(form.getByRole('status').textContent).toBe('The person on it gets an email about the new time.');
+  await userEvent.click(form.getByRole('button', { name: 'Save changes' }));
+  expect(await screen.findByText('could not save')).toBeTruthy();
+  expect(form.getByLabelText('Title')).toHaveProperty('value', 'Load in and set up');
+
+  server.routes[update] = saved;
+  await userEvent.click(form.getByRole('button', { name: 'Save changes' }));
+  const after = within(await within(board).findByRole('article', { name: 'Load in and set up' }));
+  const change = { title: 'Load in and set up', notes: 'Bring the banner.', participantRequirements: '', startsAt: '2100-06-13T22:00:00.000Z', clearEndsAt: true };
+  expect(server.sent(update)).toEqual([change, change]);
+  expect(after.queryByRole('form', { name: /^Edit/ })).toBeNull();
+  expect(document.activeElement).toBe(after.getByRole('button', { name: 'Edit' }));
+});
+
+it('leaves an item as it was when somebody stops editing', async () => {
+  const { server, board } = await openBoard();
+  await userEvent.click(await within(board).findByRole('button', { name: 'Edit' }));
+  await userEvent.type(within(board).getByRole('form', { name: 'Edit Load in' }).querySelector('input')!, 'x');
+  await userEvent.click(within(board).getByRole('button', { name: 'Stop editing' }));
+  expect(within(board).getByRole('article', { name: 'Load in' })).toBeTruthy();
+  expect(document.activeElement).toBe(within(board).getByRole('button', { name: 'Edit' }));
+  expect(server.sent(update)).toEqual([]);
+});
+
+it.each([
+  ['completed', { capacity: 1, filledCount: 1 }, 'assigned', true],
+  ['cancelled', { capacity: 3, filledCount: 1 }, 'open', false],
+])('opens a %s item again', async (status, places, reopened, canCancel) => {
+  const { server, board } = await openBoard({ [read]: [{ ...staffingItem, status, ...places }], [update]: { ...staffingItem, status: reopened } });
+  const again = await within(board).findByRole('button', { name: 'Open again' });
+  expect(within(board).queryByRole('button', { name: 'Mark completed' })).toBeNull();
+  expect(within(board).queryByRole('button', { name: /^Mark cancelled/ }) !== null).toBe(canCancel);
+  await userEvent.click(again);
+  await waitFor(() => expect(server.sent(update)).toEqual([{ status: reopened }]));
+});

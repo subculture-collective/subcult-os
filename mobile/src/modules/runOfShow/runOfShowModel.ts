@@ -1,5 +1,5 @@
 import type { EventStaffingItemDTO } from '@/api/types';
-import { fromInputValue } from '@/modules/showTime/showTime';
+import { fromInputValue, toInputValue } from '@/modules/showTime/showTime';
 
 export type RunOfShowFormState = {
 	title: string;
@@ -33,7 +33,12 @@ export function emptyRunOfShowForm(): RunOfShowFormState {
 	return { title: '', kind: 'task', notes: '', participantRequirements: '', startsAt: '', endsAt: '' };
 }
 
-export function parseOptionalDateTime(value: string, timeZone: string | null): string | null | false {
+/**
+ * The typed time, null for none, or false for one that cannot be read. A field that still shows the stored
+ * time keeps exactly that, because the field knows no seconds and not which of two equal clock times it was.
+ */
+export function parseOptionalDateTime(value: string, timeZone: string | null, stored?: string): string | null | false {
+	if (stored && value.trim() === toInputValue(stored, timeZone)) return stored;
 	return value.trim() ? fromInputValue(value, timeZone) ?? false : null;
 }
 
@@ -97,6 +102,14 @@ export function cancelStaffingQuestion(item: Pick<EventStaffingItemDTO, 'title' 
 	const claimed = item.claims.length;
 	const reopen = claimed === 0 ? '' : claimed === people ? ' Opening it again does not bring them back.' : ' Opening it again brings back only the assigned person.';
 	return `${question} ${lose}${reopen}`;
+}
+
+/** Says how many people are told that the item moves to these times. */
+export function movedStaffingNote(item: Pick<EventStaffingItemDTO, 'status' | 'startsAt' | 'endsAt' | 'filledCount'>, startsAt: string | null, endsAt: string | null, now = Date.now()) {
+	if (startsAt === (item.startsAt ?? null) && endsAt === (item.endsAt ?? null)) return null;
+	// The server tells nobody about an item that is over, or that starts in the past.
+	if (item.filledCount === 0 || item.status === 'completed' || item.status === 'cancelled' || (startsAt && Date.parse(startsAt) <= now)) return null;
+	return item.filledCount === 1 ? 'The person on it gets an email about the new time.' : `The ${item.filledCount} people on it get an email about the new time.`;
 }
 
 export function staffingStatusLabel(status: EventStaffingItemDTO['status']) {

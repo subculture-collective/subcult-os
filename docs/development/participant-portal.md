@@ -226,20 +226,24 @@ or "Member" when they have none; their email is never included.
 
 ### Emails about a place
 
-People are emailed when an owner changes who is on a shift or task:
+People are emailed when an owner changes a shift or task that they are on:
 
 - `staffing.assignment` to a person who gets a place, also when a cancelled
   item that still has them as its single assignee is opened again.
+- `staffing.moved` to everybody who keeps a place while the start or the end
+  changes, with the new time and the old one.
 - `staffing.unassigned` to a person whom an owner removes, or whose place goes
   to somebody else.
 - `staffing.cancelled` to everybody on an item that is cancelled.
 
-The last two say when the shift is or was planned, in the time zone of the
-event. Nobody is emailed about an item that has started or is completed, about
-a place they took or released themselves, or about a shift that only moves to
-another time. Somebody who gets the same place again is emailed again. Before
-an owner cancels an item that people are on, the website and the phone app say
-how many people lose their place and whether they get an email.
+Each says when the shift is or was planned, in the time zone of the event. One
+save sends a person at most one of them. Nobody is emailed about an item that
+is completed or starts in the past, or about a place they took or released
+themselves. Somebody who gets the same place again is emailed again.
+
+Before an owner cancels an item that people are on, or saves another time for
+it, the website and the phone app say how many people it concerns and whether
+they get an email.
 
 ### Participant routes and returned fields
 

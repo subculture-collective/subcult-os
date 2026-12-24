@@ -1,5 +1,5 @@
 import type { EventStaffingItemDTO } from '../../domain';
-import { formatShowTime } from '../showTime/showTime';
+import { formatShowTime, fromInputValue, toInputValue } from '../showTime/showTime';
 
 export type RunOfShowFormState = {
 	title: string;
@@ -31,6 +31,30 @@ export type RunOfShowUpdatePayload = {
 
 export function emptyRunOfShowForm(): RunOfShowFormState {
 	return { title: '', kind: 'task', notes: '', participantRequirements: '', startsAt: '', endsAt: '' };
+}
+
+/** An item as the fields of a form show it. */
+export function editRunOfShowForm(item: EventStaffingItemDTO, timeZone: string | null): RunOfShowFormState {
+	return {
+		title: item.title,
+		kind: item.kind,
+		notes: item.notes,
+		participantRequirements: item.participantRequirements,
+		startsAt: item.startsAt ? toInputValue(item.startsAt, timeZone) : '',
+		endsAt: item.endsAt ? toInputValue(item.endsAt, timeZone) : '',
+	};
+}
+
+/**
+ * The times in the form. A field that still shows the time of the item keeps that exact time, because the
+ * field knows no seconds and not which of two equal clock times it was.
+ */
+export function editedStaffingTimes(form: Pick<RunOfShowFormState, 'startsAt' | 'endsAt'>, item: Pick<EventStaffingItemDTO, 'startsAt' | 'endsAt'>, timeZone: string | null) {
+	const time = (typed: string, stored?: string) => {
+		if (!typed) return null;
+		return stored && typed === toInputValue(stored, timeZone) ? stored : fromInputValue(typed, timeZone);
+	};
+	return { startsAt: time(form.startsAt, item.startsAt), endsAt: time(form.endsAt, item.endsAt) };
 }
 
 export function isRunOfShowTimeRangeValid(startsAt: string | null, endsAt: string | null) {
@@ -96,6 +120,19 @@ export function cancelStaffingQuestion(item: Pick<EventStaffingItemDTO, 'title' 
 	const claimed = item.claims.length;
 	const reopen = claimed === 0 ? '' : claimed === people ? ' Opening it again does not bring them back.' : ' Opening it again brings back only the assigned person.';
 	return `${question} ${lose}${reopen}`;
+}
+
+/** Says how many people are told that the item moves to these times. */
+export function movedStaffingNote(item: Pick<EventStaffingItemDTO, 'status' | 'startsAt' | 'endsAt' | 'filledCount'>, startsAt: string | null, endsAt: string | null, now = Date.now()) {
+	if (startsAt === (item.startsAt ?? null) && endsAt === (item.endsAt ?? null)) return null;
+	// The server tells nobody about an item that is over, or that starts in the past.
+	if (item.filledCount === 0 || item.status === 'completed' || item.status === 'cancelled' || (startsAt && Date.parse(startsAt) <= now)) return null;
+	return item.filledCount === 1 ? 'The person on it gets an email about the new time.' : `The ${item.filledCount} people on it get an email about the new time.`;
+}
+
+/** What an item becomes when somebody opens it again. */
+export function reopenedStaffingStatus(item: Pick<EventStaffingItemDTO, 'capacity' | 'filledCount'>): EventStaffingItemDTO['status'] {
+	return item.filledCount >= item.capacity ? 'assigned' : 'open';
 }
 
 export function staffingKindLabel(kind: EventStaffingItemDTO['kind']) {
