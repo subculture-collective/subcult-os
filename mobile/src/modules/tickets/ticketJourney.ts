@@ -111,9 +111,10 @@ export function ticketJourneySavedTicketStatus(ticket: TicketStatus) {
 }
 
 // The door list gets the server's own decision instead of a payment status.
-export function ticketJourneyDoorBadge(ticket: { status: string; admissionEligible: boolean }) {
-	if (ticket.status === 'checked_in') return 'Checked in';
-	return ticket.status === 'reserved' && ticket.admissionEligible === true ? 'Ready' : 'Not eligible';
+export function ticketJourneyDoorBadge(ticket: { status: string; admissionEligible: boolean; alreadyCheckedIn?: boolean }) {
+	if (ticket.admissionEligible !== true) return 'Not eligible';
+	if (ticket.status === 'checked_in') return ticket.alreadyCheckedIn ? 'Already checked in' : 'Checked in';
+	return ticket.status === 'reserved' ? 'Ready' : 'Not eligible';
 }
 
 export function ticketLookupInput(value: string) {

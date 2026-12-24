@@ -5,7 +5,7 @@ import {
 	doorCheckInButtonLabel,
 	formatTicketCode,
 	ticketJourneyCodeCopy,
-	ticketJourneyDoorStatusBadge,
+	ticketJourneyDoorState,
 	ticketJourneyPaymentBadge,
 	ticketJourneyPaymentLabel,
 	ticketJourneyPaymentSummary,
@@ -52,9 +52,17 @@ describe('ticketJourney helpers', () => {
 	it('formats ticket copy without changing the journey wording', () => {
 		expect(ticketJourneyStatusLabel('reserved')).toBe('Reserved');
 		expect(ticketJourneyStatusBadge({ status: 'checked_in', paymentStatus: 'free' })).toBe('Already checked in');
-		expect(ticketJourneyDoorStatusBadge('reserved')).toBe('Needs check-in');
 		expect(ticketJourneyCodeCopy({ status: 'checked_in', paymentStatus: 'free' })).toContain('already been scanned');
 		expect(ticketJourneyStatusCopy({ status: 'checked_in', paymentStatus: 'free' }, '2026-06-18T10:00:00Z')).toBe('Checked in at 2026-06-18T10:00:00Z');
+	});
+
+	it('tells the door who may come in', () => {
+		const ticket = { refusal: null, status: 'reserved' as const, alreadyCheckedIn: false };
+		expect(ticketJourneyDoorState(ticket).label).toBe('Reserved');
+		expect(ticketJourneyDoorState({ ...ticket, status: 'checked_in' })).toEqual({ label: 'Checked in', tone: 'success' });
+		const used = { ...ticket, status: 'checked_in' as const, alreadyCheckedIn: true };
+		expect(ticketJourneyDoorState(used)).toEqual({ label: 'Already checked in', tone: 'warning' });
+		expect(ticketJourneyDoorState({ ...used, refusal: 'Refunded.' })).toEqual({ label: 'Do not admit', tone: 'danger' });
 	});
 
 	it('formats payment labels and summaries', () => {

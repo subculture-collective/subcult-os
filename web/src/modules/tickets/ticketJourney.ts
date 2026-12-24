@@ -1,4 +1,4 @@
-import type { TicketDTO } from '../../domain';
+import type { DoorTicketDTO, TicketDTO } from '../../domain';
 
 export function ticketJourneyDisplayName(ticket: Pick<TicketDTO, 'displayName' | 'email'>) {
 	return ticket.displayName ?? ticket.email;
@@ -41,8 +41,12 @@ export function ticketJourneyStatusBadge(ticket: AdmissionTicket) {
 	return ticket.status === 'checked_in' ? 'Already checked in' : 'Bring to door';
 }
 
-export function ticketJourneyDoorStatusBadge(status: TicketDTO['status']) {
-	return status === 'checked_in' ? 'Door ready' : 'Needs check-in';
+/** Only a check-in made just now is good news. A used ticket that turns up again may be a copy. */
+export function ticketJourneyDoorState(ticket: Pick<DoorTicketDTO, 'refusal' | 'status' | 'alreadyCheckedIn'>) {
+	if (ticket.refusal) return { label: 'Do not admit', tone: 'danger' } as const;
+	if (ticket.alreadyCheckedIn) return { label: 'Already checked in', tone: 'warning' } as const;
+	if (ticket.status === 'checked_in') return { label: 'Checked in', tone: 'success' } as const;
+	return { label: 'Reserved', tone: 'neutral' } as const;
 }
 
 export function ticketJourneyStatusCopy(ticket: AdmissionTicket, checkedInAt: string) {

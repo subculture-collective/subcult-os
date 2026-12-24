@@ -6,6 +6,7 @@ import (
 	"encoding/json"
 	"net/http"
 	"net/http/httptest"
+	"net/url"
 	"strings"
 	"testing"
 	"time"
@@ -188,6 +189,79 @@ func doorCheckInAfterTicketLock(t *testing.T, change func(*testing.T, lifecycleF
 	}
 	if status != "reserved" {
 		t.Fatalf("lost door access checked in ticket: %s", status)
+	}
+}
+
+func TestDoorSaysWhyATicketDoesNotGiveEntry(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	eventID := mustString(t, createEvent(t, fx, "Door Reasons", 10), "id")
+	publishEvent(t, fx, eventID)
+	_, token := createDoorLink(t, fx, eventID, "Front door")
+	grantFixtureDoorPermission(t, fx)
+	door := "/api/events/" + eventID + "/door/"
+	search := func(link bool, query string) []any {
+		t.Helper()
+		if link {
+			var found []any
+			rec := assertLinkStatus(t, fx.app, eventID, token, "tickets?query="+url.QueryEscape(query), nil, http.StatusOK)
+			if err := json.Unmarshal(rec.Body.Bytes(), &found); err != nil {
+				t.Fatal(err)
+			}
+			return found
+		}
+		return getJSON(t, fx.app, fx.memberCookie, door+"tickets?query="+url.QueryEscape(query), http.StatusOK).JSON.([]any)
+	}
+
+	for status, words := range map[string]string{
+		"free": "", "paid": "",
+		"pending": "has not arrived", "cancelled": "cancelled or refunded", "refunded": "cancelled or refunded",
+	} {
+		name := "Guest " + status
+		ticketID := insertTicketWithPaymentStatus(t, fx, eventID, status+"@example.test", name, status, 1500, "usd")
+		code := ticketCode(t, fx, ticketID)
+		for _, link := range []bool{false, true} {
+			// A list of names holds only people the door can admit.
+			if byName := search(link, name); (len(byName) == 1) != (words == "") {
+				t.Fatalf("%s, link=%v: by name = %v", status, link, byName)
+			}
+			byCode := search(link, code)
+			if len(byCode) != 1 {
+				t.Fatalf("%s, link=%v: by code = %v", status, link, byCode)
+			}
+			ticket := mustObject(t, byCode[0])
+			refusal, _ := ticket["refusal"].(string)
+			if ticket["admissionEligible"] != (words == "") || (refusal == "") != (words == "") || !strings.Contains(refusal, words) {
+				t.Fatalf("%s, link=%v: ticket = %v", status, link, ticket)
+			}
+			if link && ticket["code"] != "" {
+				t.Fatalf("%s: a door link got the ticket code", status)
+			}
+			if words == "" {
+				if link {
+					continue // The signed-in door has let this guest in.
+				}
+				// A repeat is safe to send again, but it is not another admission.
+				for _, already := range []bool{false, true} {
+					in := mustObject(t, postJSON(t, fx.app, fx.memberCookie, door+"check-ins", map[string]any{"code": code}, http.StatusOK).JSON)
+					if in["status"] != "checked_in" || in["alreadyCheckedIn"] != already {
+						t.Fatalf("%s: check-in = %v, want already=%v", status, in, already)
+					}
+				}
+				if used := mustObject(t, search(false, code)[0]); used["alreadyCheckedIn"] != true {
+					t.Fatalf("%s: used ticket = %v", status, used)
+				}
+				continue
+			}
+			var refused string
+			if link {
+				refused = assertLinkStatus(t, fx.app, eventID, token, "check-ins", map[string]any{"code": code}, http.StatusConflict).Body.String()
+			} else {
+				refused = postJSON(t, fx.app, fx.memberCookie, door+"check-ins", map[string]any{"code": code}, http.StatusConflict).Body
+			}
+			if !strings.Contains(refused, refusal) {
+				t.Fatalf("%s, link=%v: check-in says %s, search says %s", status, link, refused, refusal)
+			}
+		}
 	}
 }
 

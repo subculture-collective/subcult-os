@@ -11,13 +11,11 @@ import {
   publicPageShellClass,
   publicPrimaryButtonClass,
   publicSecondaryButtonClass,
-  publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
 import {
   doorCheckInButtonLabel,
-  ticketJourneyDoorStatusBadge,
+  ticketJourneyDoorState,
   ticketJourneyDoorStatusCopy,
-  ticketJourneyStatusLabel,
 } from '../modules/tickets/ticketJourney';
 
 function formatHumanTime(value: string | null) {
@@ -46,15 +44,12 @@ function noticeClassName(kind: 'neutral' | 'success' | 'error') {
   return 'border-stroke-subtle bg-surface-panel text-fg-secondary';
 }
 
-function doorStatusPillTone(status: DoorTicketDTO['status']) {
-  return status === 'checked_in' ? 'success' : 'neutral';
-}
-
-function doorStatusCardClass(status: DoorTicketDTO['status']) {
-  return status === 'checked_in'
-    ? 'border-status-success/20 bg-status-surface-success text-status-success'
-    : 'border-stroke-subtle bg-surface-inset text-fg-primary';
-}
+const doorCardClasses = {
+  neutral: 'border-stroke-subtle bg-surface-inset text-fg-primary',
+  success: 'border-status-success/20 bg-status-surface-success text-status-success',
+  warning: 'border-status-warning/20 bg-status-surface-warning text-status-warning',
+  danger: 'border-status-danger/20 bg-status-surface-danger text-status-danger',
+};
 
 export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: string }) {
   const [query, setQuery] = useState('');
@@ -100,7 +95,12 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
         ? await doorLinkRequest<DoorTicketDTO[]>(eventId, doorToken, `tickets?query=${encodeURIComponent(trimmedQuery)}`)
         : await api<DoorTicketDTO[]>(`/api/events/${eventId}/door/tickets?query=${encodeURIComponent(trimmedQuery)}`);
       setResults(loaded);
-      setNotice(loaded.length === 0 ? { kind: 'neutral', text: `No matches for “${trimmedQuery}”.` } : { kind: 'success', text: `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} ready.` });
+      setNotice({
+        kind: 'neutral',
+        text: loaded.length === 0
+          ? `No matches for “${trimmedQuery}”. A full ticket code also finds a ticket that no longer gives entry, and says why.`
+          : `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} found.`,
+      });
     } catch (caught) {
       setResults([]);
       setError(caught instanceof Error ? caught.message : 'Unable to search tickets');
@@ -115,7 +115,6 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
       return;
     }
 
-    const wasAlreadyCheckedIn = ticket.status === 'checked_in';
     setCheckingIn(ticket.id);
     setError(null);
     setNotice(null);
@@ -129,7 +128,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
         return next.some((currentTicket) => currentTicket.id === updated.id) ? next : [updated, ...next];
       });
       const attendee = updated.displayName ?? 'Guest';
-      setNotice({ kind: 'success', text: wasAlreadyCheckedIn ? `Already checked in — ${attendee}` : `Checked in — ${attendee}` });
+      setNotice(updated.alreadyCheckedIn ? { kind: 'error', text: `Already checked in — ${attendee}` } : { kind: 'success', text: `Checked in — ${attendee}` });
     } catch (caught) {
       setResults([]);
       setError(caught instanceof Error ? caught.message : 'Unable to check in ticket');
@@ -195,16 +194,10 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
 
           {results.map((ticket) => (
             <article key={ticket.id} className={publicCardClass}>
-              <div className={`border px-4 py-4 ${doorStatusCardClass(ticket.status)}`}>
-                <div className="flex items-start justify-between gap-3">
-                  <div>
-                    <p className={publicEyebrowClass}>Status</p>
-                    <p className="mt-2 text-2xl font-bold tracking-[-0.03em]">{ticketJourneyStatusLabel(ticket.status)}</p>
-                  </div>
-                  <span className={publicStatusPillClass(doorStatusPillTone(ticket.status))}>{ticketJourneyDoorStatusBadge(ticket.status)}</span>
-                </div>
-
-                <p className="mt-3 text-sm text-fg-secondary">{ticketJourneyDoorStatusCopy(ticket.status, formatHumanTime(ticket.checkedInAt))}</p>
+              <div className={`border px-4 py-4 ${doorCardClasses[ticketJourneyDoorState(ticket).tone]}`}>
+                <p className={publicEyebrowClass}>Status</p>
+                <p className="mt-2 text-2xl font-bold tracking-[-0.03em]">{ticketJourneyDoorState(ticket).label}</p>
+                <p className="mt-3 text-base text-fg-secondary">{ticket.refusal ?? ticketJourneyDoorStatusCopy(ticket.status, formatHumanTime(ticket.checkedInAt))}</p>
               </div>
 
               <div className="mt-4 space-y-3">
@@ -217,15 +210,9 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
                   <p className="mt-2 break-words font-mono text-lg font-bold tracking-[0.08em] text-fg-primary sm:text-xl">{ticket.code}</p>
                 </div> : null}
 
-                <div className="grid gap-2 sm:grid-cols-2">
-                  <div className="rounded-2xl bg-surface-inset px-4 py-3 text-sm text-fg-secondary">
-                    <p className={publicEyebrowClass}>Checked in</p>
-                    <p className="mt-2 font-medium text-fg-primary">{formatHumanTime(ticket.checkedInAt)}</p>
-                  </div>
-                  <div className="rounded-2xl bg-surface-inset px-4 py-3 text-sm text-fg-secondary">
-                    <p className={publicEyebrowClass}>Admission</p>
-                    <p className="mt-2 font-medium text-fg-primary">{ticket.admissionEligible ? 'Eligible' : 'Not eligible'}</p>
-                  </div>
+                <div className="rounded-2xl bg-surface-inset px-4 py-3 text-sm text-fg-secondary">
+                  <p className={publicEyebrowClass}>Checked in</p>
+                  <p className="mt-2 font-medium text-fg-primary">{formatHumanTime(ticket.checkedInAt)}</p>
                 </div>
               </div>
 
