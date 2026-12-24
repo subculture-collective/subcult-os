@@ -86,7 +86,7 @@ curl -fsS -b "${member_cookie}" -H 'Content-Type: application/json' \
   "${api_url}/api/invitations/${invite_token}/accept" >/dev/null
 
 event_json="$(curl -fsS -b "${owner_cookie}" -H 'Content-Type: application/json' \
-  -d '{"title":"Alpha QA Night","startsAt":"2026-07-01T20:00:00Z","publicDescription":"Free community event.","locationDisplay":"Warehouse District","ticketAllocation":1}' \
+  -d '{"title":"Alpha QA Night","startsAt":"2099-07-01T20:00:00Z","publicDescription":"Free community event.","locationDisplay":"Warehouse District","ticketAllocation":1}' \
   "${api_url}/api/workspaces/${workspace_id}/events")"
 event_id="$(json_get id <<<"${event_json}")"
 
@@ -165,7 +165,7 @@ echo "Free alpha QA passed."
 echo "Running paid alpha QA..."
 
 paid_event_json="$(curl -fsS -b "${owner_cookie}" -H 'Content-Type: application/json' \
-  -d '{"title":"Alpha QA Paid Night","startsAt":"2026-07-02T20:00:00Z","publicDescription":"Paid community event.","locationDisplay":"Warehouse District","ticketAllocation":2,"pricingMode":"fixed","ticketPriceCents":1500,"ticketCurrency":"usd"}' \
+  -d '{"title":"Alpha QA Paid Night","startsAt":"2099-07-02T20:00:00Z","publicDescription":"Paid community event.","locationDisplay":"Warehouse District","ticketAllocation":2,"pricingMode":"fixed","ticketPriceCents":1500,"ticketCurrency":"usd"}' \
   "${api_url}/api/workspaces/${workspace_id}/events")"
 paid_event_id="$(json_get id <<<"${paid_event_json}")"
 

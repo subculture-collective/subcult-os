@@ -55,6 +55,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 		from events e
 		join workspaces w on w.id = e.workspace_id
 		where e.status = 'published' and e.public_slug is not null and `+eventShownSQL+`
+		  and `+eventNotOverSQL("$2")+`
 		  and (
 		    $1 = ''
 		    or position($1 in lower(e.title)) > 0
@@ -63,7 +64,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 		  )
 		order by e.starts_at asc, e.created_at asc
 		limit 100
-	`, query)
+	`, query, a.currentTime())
 	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not list public events")
 		return

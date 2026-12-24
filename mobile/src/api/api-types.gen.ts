@@ -1009,7 +1009,7 @@ export interface PublicEventDTO {
   ticketPriceCents: number;
   ticketCurrency: string;
   refundPolicy: string;
-  status: 'published' | 'postponed' | 'cancelled';
+  status: 'published' | 'postponed' | 'cancelled' | 'over';
   publicSlug: string;
   publicUrl: string;
   remainingTickets: number;

@@ -79,7 +79,8 @@ first:
   `unavailable`, `deleted`) → `{"kind": "none", "reason": "mapping_<status>"}`.
 - Otherwise, load the mapped local event: if it is not `published` or has
   no `public_slug` → `{"kind": "none", "reason": "event_not_published"}`
-  (or `event_not_found` if the row is somehow gone).
+  (or `event_not_found` if the row is somehow gone). If the show is over →
+  `event_over`.
 - Otherwise → `{"kind": "local", "eventSlug": ..., "reservationPath":
   "/api/public/events/{slug}/reservations"}`, the same reservation route
   `tickets.go` already serves.

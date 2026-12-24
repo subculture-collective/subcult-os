@@ -278,7 +278,8 @@ async function seedEvent(spec, index) {
   }
 
   // Tickets: free events take public reservations; paid events need Stripe
-  // checkout, so they only get an organizer test ticket.
+  // checkout, so they only get an organizer test ticket. A show that is over sells
+  // nothing, so its guests get test tickets too.
   const codes = [];
   if (live && price) {
     codes.push((await owner.post(`${ev}/test-ticket`)).data.code);
@@ -286,10 +287,10 @@ async function seedEvent(spec, index) {
     const count = Math.floor(spec.alloc * (spec.fill ?? 0));
     const guests = Array.from({ length: count }, (_, i) => i);
     await each(guests, async i => {
-      const ticket = (await new Session().post(`/api/public/events/${event.publicSlug}/reservations`, {
-        email: `guest-${index}-${i}@example.test`, displayName: guestName(index * 31 + i),
-      })).data;
-      codes.push(ticket.code);
+      const guest = { email: `guest-${index}-${i}@example.test`, displayName: guestName(index * 31 + i) };
+      const ticket = past ? await owner.post(`${ev}/test-ticket`, guest)
+        : await new Session().post(`/api/public/events/${event.publicSlug}/reservations`, guest);
+      codes.push(ticket.data.code);
     });
   }
 

@@ -135,7 +135,7 @@ event_id=""
 create_event() {
   local body
   body="$(curl -fsS -b "${owner_cookie}" -H 'Content-Type: application/json' \
-    -d '{"title":"Operations QA Night","startsAt":"2026-08-01T20:00:00Z","publicDescription":"Operations rehearsal.","locationDisplay":"Warehouse District","ticketAllocation":10}' \
+    -d '{"title":"Operations QA Night","startsAt":"2099-08-01T20:00:00Z","publicDescription":"Operations rehearsal.","locationDisplay":"Warehouse District","ticketAllocation":10}' \
     "${api_url}/api/workspaces/${workspace_id}/events")"
   event_id="$(json_get id <<<"${body}")"
   [[ -n "${event_id}" ]]
@@ -291,7 +291,7 @@ templated_event_id=""
 create_draft_for_template() {
   local body
   body="$(curl -fsS -b "${owner_cookie}" -H 'Content-Type: application/json' \
-    -d '{"title":"Placeholder","startsAt":"2026-09-01T20:00:00Z","publicDescription":"placeholder","locationDisplay":"placeholder","ticketAllocation":1}' \
+    -d '{"title":"Placeholder","startsAt":"2099-09-01T20:00:00Z","publicDescription":"placeholder","locationDisplay":"placeholder","ticketAllocation":1}' \
     "${api_url}/api/workspaces/${workspace_id}/events")"
   templated_event_id="$(json_get id <<<"${body}")"
   [[ -n "${templated_event_id}" ]]

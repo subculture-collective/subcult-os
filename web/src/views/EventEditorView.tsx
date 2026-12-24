@@ -30,7 +30,7 @@ import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPane
 import { CloseEventButton } from '../components/CloseEventButton';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { TimeZoneField } from '../components/TimeZoneField';
-import { formatShowTime } from '../modules/showTime/showTime';
+import { formatShowTime, showPhase } from '../modules/showTime/showTime';
 import { usePageTitle } from '../pageTitle';
 import { canPlanEvents, canPublishEvents, canWorkDoor } from '../modules/workspace/memberAuthority';
 import { EventArchivePanel } from '../components/EventArchivePanel';
@@ -70,18 +70,18 @@ function statusTone(status: EventDTO['status']) {
   }
 }
 
-function statusSummary({ status, cancelledAt }: EventDTO) {
-  switch (status) {
+function statusSummary(event: EventDTO) {
+  switch (event.status) {
     case 'draft':
       return 'Private until an owner publishes it.';
     case 'published':
-      return 'Live. The public page is up.';
+      return showPhase(event) === 'over' ? 'The show is over. The public page says so, and tickets are no longer on sale.' : 'Live. The public page is up.';
     case 'postponed':
       return 'Postponed. The public page says so, and nobody can buy a ticket or check in until the show has a new date.';
     case 'cancelled':
       return 'Cancelled. The public page says so, and nobody can buy a ticket or check in.';
     case 'end_of_night':
-      return `${cancelledAt ? 'Cancelled, then closed out' : 'Closed out'}. The report is on this page.`;
+      return `${event.cancelledAt ? 'Cancelled, then closed out' : 'Closed out'}. The report is on this page.`;
   }
 }
 

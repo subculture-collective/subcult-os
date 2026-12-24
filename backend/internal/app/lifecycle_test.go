@@ -3791,6 +3791,10 @@ func newLifecycleFixture(t *testing.T, shared ...*App) lifecycleFixture {
 		}
 		app = New(Config{AppEnv: "test", PublicWebURL: "http://public.test", SessionSecret: "test-secret"}, db)
 	}
+	if app.now == nil {
+		// A month before createEvent's shows, so that they are not over.
+		app.now = func() time.Time { return time.Date(2026, 6, 1, 20, 0, 0, 0, time.UTC) }
+	}
 	suffix := strings.ToLower(strings.ReplaceAll(t.Name(), "/", "-")) + fmt.Sprintf("-%d", time.Now().UnixNano())
 	ownerEmail := "owner+" + suffix + "@example.test"
 	memberEmail := "member+" + suffix + "@example.test"

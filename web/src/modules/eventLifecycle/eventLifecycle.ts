@@ -70,18 +70,3 @@ export function eventLifecycleSurface(status: EventStatus) {
 			return 'border-status-info/20 bg-status-surface-info';
 	}
 }
-
-export function eventLifecycleSummary(status: EventStatus) {
-	switch (status) {
-		case EVENT_STATUS_DRAFT:
-			return 'Private until you publish. Work through the checklist first.';
-		case EVENT_STATUS_PUBLISHED:
-			return 'Live. The public page is up. Run End of Night when the door closes.';
-		case EVENT_STATUS_POSTPONED:
-			return 'Postponed. The public page says so. Set its new date, or cancel it.';
-		case EVENT_STATUS_CANCELLED:
-			return 'Cancelled. The public page says so. Refund guests, then close the event.';
-		case EVENT_STATUS_END_OF_NIGHT:
-			return 'Closed out. The report is on this page.';
-	}
-}

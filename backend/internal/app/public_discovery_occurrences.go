@@ -232,12 +232,16 @@ func (a *App) resolveDiscoveryHandoff(ctx context.Context, occurrenceURI string)
 
 	var eventStatus string
 	var publicSlug sql.NullString
-	err = a.db.QueryRow(ctx, `select e.status, e.public_slug from events e where e.id = $1 and `+eventShownSQL, eventID).Scan(&eventStatus, &publicSlug)
+	var onSale bool
+	err = a.db.QueryRow(ctx, `select e.status, e.public_slug, `+eventNotOverSQL("$2")+` from events e where e.id = $1 and `+eventShownSQL, eventID, a.currentTime()).Scan(&eventStatus, &publicSlug, &onSale)
 	if err != nil {
 		return discoveryHandoffDTO{Kind: "none", Reason: "event_not_found"}
 	}
 	if eventStatus != "published" || !publicSlug.Valid || publicSlug.String == "" {
 		return discoveryHandoffDTO{Kind: "none", Reason: "event_not_published"}
+	}
+	if !onSale {
+		return discoveryHandoffDTO{Kind: "none", Reason: "event_over"}
 	}
 
 	slug := publicSlug.String
