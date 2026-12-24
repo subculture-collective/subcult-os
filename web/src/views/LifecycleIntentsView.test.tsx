@@ -24,7 +24,7 @@ describe('lifecycle worklist', () => {
     expect(await screen.findByText(new RegExp(intent.reason))).toBeTruthy();
     server.routes['GET /api/events/event-1/lifecycle-intents'] = refuse(403, 'forbidden');
     await userEvent.click(screen.getByRole('button', { name: 'Refresh worklist' }));
-    expect(await screen.findByText('forbidden')).toBeTruthy();
+    expect(await screen.findByText('You do not have access to this.')).toBeTruthy();
     expect(pageText()).not.toContain(intent.reason);
     expect(screen.queryByRole('option', { name: /Night Market/ })).toBeNull();
   });

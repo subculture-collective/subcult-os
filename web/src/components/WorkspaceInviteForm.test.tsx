@@ -2,8 +2,9 @@
 import { screen, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
-import type { DevEmailOutboxMessageDTO, WorkspaceRole } from '../domain';
+import type { DevEmailOutboxMessageDTO, EventDTO, WorkspaceRole } from '../domain';
 import { heldReply, refuse, renderAt } from '../test/dom';
+import { closedEvent, event, publishedEvent } from '../test/eventEditorApi';
 import { workspaceApi } from '../test/workspaceApi';
 import { buildOperatorGuidance, WorkspaceView } from '../views/WorkspaceView';
 
@@ -30,6 +31,26 @@ it.each<WorkspaceRole>(['organizer', 'finance', 'door', 'crew', 'participant'])(
   await open(role);
   expect(document.querySelector('#invite-member')).toBeNull();
   expect(buildOperatorGuidance([], 'workspace-1', role).actions.some((action) => action.href === '#invite-member')).toBe(false);
+});
+
+const live = { ...publishedEvent, id: 'live' };
+it.each<[WorkspaceRole, string[], string[], string[]]>([
+  ['owner', ['Create event', 'Import occurrences', 'Lifecycle worklist', 'Invite member'], ['Continue editing', 'Create next event'], ['Open Door', 'Share public page', 'End night']],
+  ['organizer', ['Create event', 'Import occurrences', 'Lifecycle worklist'], ['Continue editing', 'Create next event'], ['Open event', 'Share public page']],
+  ['finance', ['My assignments'], ['My assignments'], ['Open event', 'Share public page']],
+  ['door', ['My assignments'], ['My assignments'], ['Open Door', 'Share public page']],
+  ['crew', ['My assignments'], ['My assignments'], ['Open event', 'Share public page']],
+])('sends the %s on to what they can do', (role, empty, withDraft, withLive) => {
+  const labels = (events: EventDTO[]) => buildOperatorGuidance(events, 'workspace-1', role).actions.map((action) => action.label);
+  expect(labels([])).toEqual(empty);
+  expect(labels([event])).toEqual(withDraft);
+  expect(labels([live])).toEqual(withLive);
+});
+
+it.each<[WorkspaceRole, string[]]>([
+  ['owner', ['View report', 'Create next event']], ['organizer', ['Create event']], ['finance', ['View report']], ['crew', ['My assignments']],
+])('offers the %s a report only when they can read it', (role, offered) => {
+  expect(buildOperatorGuidance([closedEvent], 'workspace-1', role).actions.map((action) => action.label)).toEqual(offered);
 });
 
 it('links an owner without events to the form', () => {

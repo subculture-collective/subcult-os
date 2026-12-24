@@ -31,6 +31,8 @@ import { CloseEventButton } from '../components/CloseEventButton';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { TimeZoneField } from '../components/TimeZoneField';
 import { formatShowTime } from '../modules/showTime/showTime';
+import { usePageTitle } from '../pageTitle';
+import { canPlanEvents, canPublishEvents, canWorkDoor } from '../modules/workspace/memberAuthority';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventEmailPanel } from '../components/EventEmailPanel';
@@ -71,9 +73,9 @@ function statusTone(status: EventDTO['status']) {
 function statusSummary({ status, cancelledAt }: EventDTO) {
   switch (status) {
     case 'draft':
-      return 'Private until you publish. Work through the checklist first.';
+      return 'Private until an owner publishes it.';
     case 'published':
-      return 'Live. The public page is up. Run End of Night when the door closes.';
+      return 'Live. The public page is up.';
     case 'postponed':
       return 'Postponed. The public page says so, and nobody can buy a ticket or check in until the show has a new date.';
     case 'cancelled':
@@ -123,6 +125,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const canEditPricing = canManageFinance;
   const canSelectFreePricing = creating || canEditPricing;
   const financeAccessDenied = reportAccessDenied || settlementAccessDenied;
+  // Unknown until the workspace has loaded, so a page that waits for it offers less.
+  const role = currentWorkspace?.id === event?.workspaceId ? currentWorkspace?.role : undefined;
   const canManageArchive = closed && currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId;
   const canReviewApplications = currentWorkspace?.role === 'owner' && currentWorkspace?.id === event?.workspaceId;
   // Owners and organizers edit event details; finance may change pricing only.
@@ -141,6 +145,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
     [currentWorkspace?.members, participants],
   );
   const dirty = useMemo(() => !formsMatch(form, initialForm), [form, initialForm]);
+  usePageTitle(event?.title);
 
   useEffect(() => {
     let cancelled = false;
@@ -400,7 +405,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   Public page
                 </a>
               ) : null}
-              {effective && !effective.cancelledAt && !postponed ? (
+              {effective && canWorkDoor(role) && !effective.cancelledAt && !postponed ? (
                 <a className="btn-secondary px-4" href={`/door/${effective.id}`}>
                   Door
                 </a>
@@ -439,12 +444,14 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   <p className="mt-2 text-sm font-medium text-fg-primary">Not published yet</p>
                 )}
               </div>
-              <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
-                <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Door URL</p>
-                <a className="mt-2 block break-all text-sm text-fg-primary underline underline-offset-4" href={`/door/${effective.id}`}>
-                  /door/{effective.id}
-                </a>
-              </div>
+              {canWorkDoor(role) ? (
+                <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
+                  <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Door URL</p>
+                  <a className="mt-2 block break-all text-sm text-fg-primary underline underline-offset-4" href={`/door/${effective.id}`}>
+                    /door/{effective.id}
+                  </a>
+                </div>
+              ) : null}
               <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
                 <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Reserved / checked in</p>
                 <p className="mt-2 text-sm font-medium text-fg-primary">
@@ -685,7 +692,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {!creating && isDraftEvent(effective?.status) ? (
+              {!creating && isDraftEvent(effective?.status) && canPlanEvents(role) ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
                   <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Publish checklist</p>
                   <h2 className="mt-2 text-2xl font-bold text-fg-primary">Before you publish</h2>
@@ -710,21 +717,27 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               {!creating && isPublishedEvent(effective?.status) ? (
                 <section className="rounded-panel border border-status-success/20 bg-status-surface-success p-6">
                   <p className="text-xs uppercase tracking-[0.2em] text-status-success">Live event</p>
-                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">Next step: end of night</h2>
+                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">{canPublishEvents(role) ? 'Next step: end of night' : 'This show is live'}</h2>
                   <div className="mt-4 space-y-3 text-sm">
                     {effective.publicUrl ? (
                       <a className="block break-all border border-stroke-subtle bg-surface-inset px-4 py-3 text-fg-primary underline-offset-4 hover:underline" href={effective.publicUrl}>
                         Public page: {effective.publicUrl}
                       </a>
                     ) : null}
-                    <a className="block break-all border border-stroke-subtle bg-surface-inset px-4 py-3 text-fg-primary underline-offset-4 hover:underline" href={`/door/${effective.id}`}>
-                      Door URL: /door/{effective.id}
-                    </a>
+                    {canWorkDoor(role) ? (
+                      <a className="block break-all border border-stroke-subtle bg-surface-inset px-4 py-3 text-fg-primary underline-offset-4 hover:underline" href={`/door/${effective.id}`}>
+                        Door URL: /door/{effective.id}
+                      </a>
+                    ) : null}
                     <div className="rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-fg-primary">
                       Reserved {effective.reservedCount} · Checked in {effective.checkedInCount}
                     </div>
-                    {dirty ? <p className="text-sm text-status-warning">Save your changes before ending the night.</p> : null}
-                    <CloseEventButton key={effective.id} event={effective} disabled={actioning || saving || dirty} onClose={() => void handleEndOfNight()} />
+                    {canPublishEvents(role) ? (
+                      <>
+                        {dirty ? <p className="text-sm text-status-warning">Save your changes before ending the night.</p> : null}
+                        <CloseEventButton key={effective.id} event={effective} disabled={actioning || saving || dirty} onClose={() => void handleEndOfNight()} />
+                      </>
+                    ) : null}
                   </div>
                 </section>
               ) : null}
@@ -774,8 +787,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
                   <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Actions</p>
                   <div className="mt-4 flex flex-col gap-3">
-                    {isDraftEvent(effective.status) && dirty ? <p className="text-sm text-status-warning">Save your changes before publishing.</p> : null}
-                    {isDraftEvent(effective.status) ? (
+                    {isDraftEvent(effective.status) && role && !canPublishEvents(role) ? <p className="text-sm leading-6 text-fg-secondary">An owner publishes the event once it is ready.</p> : null}
+                    {isDraftEvent(effective.status) && canPublishEvents(role) && dirty ? <p className="text-sm text-status-warning">Save your changes before publishing.</p> : null}
+                    {isDraftEvent(effective.status) && canPublishEvents(role) ? (
                       <button className="btn-primary door-action px-4 text-left justify-start" type="button" onClick={handlePublish} disabled={actioning || saving || dirty}>
                         Publish public page
                       </button>
@@ -787,7 +801,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       </a>
                     ) : null}
 
-                    {isCancelledEvent(effective.status) || postponed ? null : (
+                    {isCancelledEvent(effective.status) || postponed || !canWorkDoor(role) ? null : (
                       <a className="btn-secondary door-action px-4 text-left justify-start" href={`/door/${effective.id}`}>
                         Open Door
                       </a>
@@ -799,7 +813,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
               {creating && hasWorkspace ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
                   <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Workspace link</p>
-                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Finish the draft here, then return to the workspace to publish or share it.</p>
+                  <p className="mt-2 text-sm leading-6 text-fg-secondary">Create the event here first. An owner then publishes it from its own page.</p>
                   <a className="btn-secondary mt-4 inline-flex px-4 text-sm" href="/workspace">
                     Back to workspace
                   </a>

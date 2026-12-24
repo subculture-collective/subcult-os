@@ -54,6 +54,7 @@ export function SettlementPanel({ eventId, canManage, cancelled, notices, onDeni
         setData(() => updated);
         setForm(emptySettlementAdjustmentForm());
       },
+      success: (updated) => `Added the adjustment. The net total is ${formatMoney(updated.netTotalCents, updated.currency)}.`,
       error: 'Unable to add adjustment',
     });
   }

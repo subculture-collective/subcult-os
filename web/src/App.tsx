@@ -20,6 +20,7 @@ import { LifecycleIntentsView } from './views/LifecycleIntentsView';
 import { VenueAccessIndexView } from './views/VenueAccessIndexView';
 import { DesignSystemView } from './views/DesignSystemView';
 import { AnnouncementChannelsView } from './views/AnnouncementChannelsView';
+import { pageTitle, usePageTitle } from './pageTitle';
 
 function getPathname() {
   if (typeof window === 'undefined') {
@@ -35,6 +36,7 @@ function getSegment(pathname: string, index: number) {
 
 export default function App() {
   const pathname = getPathname();
+  usePageTitle(pageTitle(pathname));
 
   if (import.meta.env.DEV && pathname === '/design-system') return <DesignSystemView />;
 

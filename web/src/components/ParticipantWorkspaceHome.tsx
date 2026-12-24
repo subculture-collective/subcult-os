@@ -1,13 +1,15 @@
+import type { ReactNode } from 'react';
 import type { WorkspaceDTO, WorkspaceSummaryDTO } from '../domain';
 import { roleLabel } from '../modules/workspace/memberAuthority';
 
 // Shown instead of the operator home when the signed-in person is a
 // participant in the selected workspace. Participants have no operator
 // access, so this page loads nothing beyond the workspace name and role.
-export function ParticipantWorkspaceHome({ workspace, workspaces, email }: {
+export function ParticipantWorkspaceHome({ workspace, workspaces, email, children }: {
   workspace: WorkspaceDTO;
   workspaces: WorkspaceSummaryDTO[];
   email: string | undefined;
+  children: ReactNode;
 }) {
   const others = workspaces.filter((summary) => summary.id !== workspace.id);
   return (
@@ -27,9 +29,9 @@ export function ParticipantWorkspaceHome({ workspace, workspaces, email }: {
         </p>
         <a className="btn-primary mt-4 inline-flex px-4" href="/participant">Open my shifts</a>
       </div>
-      {others.length > 0 ? (
-        <aside className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
-          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Other workspaces</p>
+      <aside className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
+        <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Other workspaces</p>
+        {others.length > 0 ? (
           <div className="mt-4 space-y-2">
             {others.map((summary) => (
               <a key={summary.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 hover:bg-surface-panel" href={`/workspace?workspaceId=${summary.id}`}>
@@ -38,8 +40,9 @@ export function ParticipantWorkspaceHome({ workspace, workspaces, email }: {
               </a>
             ))}
           </div>
-        </aside>
-      ) : null}
+        ) : null}
+        {children}
+      </aside>
     </section>
   );
 }

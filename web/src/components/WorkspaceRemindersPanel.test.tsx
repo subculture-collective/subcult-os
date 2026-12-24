@@ -52,7 +52,7 @@ it('drops the log when a sweep shows that access was lost', async () => {
   server.routes[read] = refuse(403, 'forbidden');
   await userEvent.click(screen.getByRole('button', { name: 'Run reminder sweep' }));
   await waitFor(() => expect(screen.queryByText('Reminder activity')).toBeNull());
-  expect(screen.getByRole('alert').textContent).toContain('forbidden');
+  expect(screen.getByRole('alert').textContent).toContain('You do not have access to this.');
 });
 
 it('stays when the contacts around it cannot load', async () => {

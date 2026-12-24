@@ -55,6 +55,7 @@ export function WorkspaceContactsPanel({ workspaceId, canManage, notices, childr
         setData((current) => sortContacts([...(current ?? []).filter((contact) => contact.id !== saved.id), saved]));
         resetEditor();
       },
+      success: (saved) => `Saved ${saved.displayName}.`,
       error: 'Unable to save contact',
     });
   }

@@ -59,6 +59,7 @@ export function EventCommitmentsPanel({ event, canManage, notices }: EventCommit
         setData((current) => sortCommitments([...(current ?? []), created]));
         setForm(emptyCommitmentForm());
       },
+      success: (created) => `Added ${created.title}.`,
       error: 'Unable to save commitment',
     });
   }
@@ -67,6 +68,7 @@ export function EventCommitmentsPanel({ event, canManage, notices }: EventCommit
     void change(commitmentId, {
       request: () => patchJSON<CommitmentDTO>(`${commitmentsUrl}/${commitmentId}`, { status }),
       done: (updated) => setData((current) => sortCommitments([...(current ?? []).filter((commitment) => commitment.id !== updated.id), updated])),
+      success: (updated) => `Updated ${updated.title}.`,
       error: 'Unable to update commitment',
     });
   }

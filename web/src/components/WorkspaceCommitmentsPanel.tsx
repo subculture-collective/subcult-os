@@ -13,11 +13,13 @@ type WorkspaceCommitmentsPanelProps = {
   /** Names the event of a commitment, and lists the events a new one can belong to. */
   events: Pick<EventDTO, 'id' | 'title' | 'timeZone'>[];
   canManage: boolean;
+  /** Crew get only the commitments that they own. */
+  onlyOwn: boolean;
   notices: PageNotices;
 };
 
 /** The workspace's commitments. Render it with a key that names the workspace. */
-export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, notices }: WorkspaceCommitmentsPanelProps) {
+export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, onlyOwn, notices }: WorkspaceCommitmentsPanelProps) {
   const { data: commitments, setData, loading, busy, change } = usePanel<CommitmentDTO[]>({
     load: () => loadWorkspaceCommitments(workspaceId).then(sortCommitments),
     loadError: 'Unable to load commitments',
@@ -49,6 +51,7 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
         setData((current) => sortCommitments([...(current ?? []), created]));
         setForm(emptyCommitmentForm());
       },
+      success: (created) => `Added ${created.title}.`,
       error: 'Unable to save commitment',
     });
   }
@@ -57,6 +60,7 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
     void change(commitmentId, {
       request: () => patchJSON<CommitmentDTO>(`${commitmentsUrl}/${commitmentId}`, { status }),
       done: (updated) => setData((current) => sortCommitments([...(current ?? []).filter((commitment) => commitment.id !== updated.id), updated])),
+      success: (updated) => `Updated ${updated.title}.`,
       error: 'Unable to update commitment',
     });
   }
@@ -85,7 +89,7 @@ export function WorkspaceCommitmentsPanel({ workspaceId, events, canManage, noti
 
       {commitments.length === 0 ? (
         <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
-          <p className="font-medium text-fg-primary">No commitments yet.</p>
+          <p className="font-medium text-fg-primary">{onlyOwn ? 'You have no commitments here.' : 'No commitments yet.'}</p>
         </div>
       ) : (
         <div className="space-y-3">

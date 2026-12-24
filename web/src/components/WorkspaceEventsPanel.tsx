@@ -4,6 +4,7 @@ import type { EventDTO, WorkspaceArchiveSummaryDTO, WorkspaceDTO } from '../doma
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import { formatShowTime } from '../modules/showTime/showTime';
+import { canPlanEvents, canPublishEvents, canWorkDoor } from '../modules/workspace/memberAuthority';
 import { loadWorkspaceArchives } from '../modules/workspace/workspaceLoaders';
 import {
   archiveLearningLoopCopy,
@@ -31,7 +32,7 @@ type WorkspaceEventsPanelProps = {
  */
 export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: WorkspaceEventsPanelProps) {
   const owner = workspace.role === 'owner';
-  const coordinator = owner || workspace.role === 'organizer';
+  const coordinator = canPlanEvents(workspace.role);
   const [query, setQuery] = useState(() => getRequestedArchiveQuery().trim());
   const { data: archives, setData, loading, busy, change } = usePanel<WorkspaceArchiveSummaryDTO[]>({
     load: () => coordinator ? loadWorkspaceArchives(workspace.id, query.trim()) : Promise.resolve(null),
@@ -82,16 +83,18 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
       <div className="mt-6 space-y-3">
         <div className="flex items-center justify-between gap-3">
           <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Events</p>
-          <a className="btn-primary px-3 text-xs" href={`/events/new?workspaceId=${workspace.id}`}>
-            New event
-          </a>
+          {coordinator ? (
+            <a className="btn-primary px-3 text-xs" href={`/events/new?workspaceId=${workspace.id}`}>
+              New event
+            </a>
+          ) : null}
         </div>
 
         <div className="space-y-3">
           {events.length === 0 ? (
             <div className="rounded-2xl border border-dashed border-stroke-subtle bg-surface-inset p-5 text-sm text-fg-secondary">
               <p className="font-medium text-fg-primary">No events yet</p>
-              <p className="mt-1 leading-6">Nothing on the sheet. New event starts a draft.</p>
+              <p className="mt-1 leading-6">{coordinator ? 'Nothing on the sheet. New event starts a draft.' : 'Shows appear here once an owner or organizer plans them.'}</p>
             </div>
           ) : null}
           {events.map((event) => {
@@ -113,35 +116,39 @@ export function WorkspaceEventsPanel({ workspace, events, onSeeded, notices }: W
               {!isDraftEvent(event.status) ? <p className="mt-3 text-sm leading-6 text-fg-secondary">{staffingStatusCopy(event)}</p> : null}
               <div className="mt-4 flex flex-wrap gap-2 text-sm">
                 <a className="btn-primary px-3" href={`/events/${event.id}`}>
-                  {isDraftEvent(event.status) ? 'Finish draft' : isClosedEvent(event.status) ? 'Open archive' : 'View editor'}
+                  {!coordinator ? 'Open event' : isDraftEvent(event.status) ? 'Finish draft' : isClosedEvent(event.status) ? 'Open archive' : 'View editor'}
                 </a>
-                {isDraftEvent(event.status) ? (
+                {isDraftEvent(event.status) && canPublishEvents(workspace.role) ? (
                   <a className="btn-secondary px-3" href={`/events/${event.id}`}>
                     Publish checklist
                   </a>
                 ) : null}
                 {isPublishedEvent(event.status) ? (
                   <>
-                    <a className="btn-secondary px-3" href={`/door/${event.id}`}>
-                      Open Door
-                    </a>
+                    {canWorkDoor(workspace.role) ? (
+                      <a className="btn-secondary px-3" href={`/door/${event.id}`}>
+                        Open Door
+                      </a>
+                    ) : null}
                     {event.publicUrl ? (
                       <a className="btn-secondary px-3" href={event.publicUrl}>
                         Share public page
                       </a>
                     ) : null}
-                    <a className="btn-secondary px-3" href={`/events/${event.id}`}>
-                      End night
-                    </a>
+                    {canPublishEvents(workspace.role) ? (
+                      <a className="btn-secondary px-3" href={`/events/${event.id}`}>
+                        End night
+                      </a>
+                    ) : null}
                   </>
                 ) : null}
-                {isClosedEvent(event.status) ? (
+                {isClosedEvent(event.status) && owner ? (
                   <>
                     <div className="rounded-2xl border border-status-info/20 bg-status-surface-info px-3 py-3 text-sm text-status-info">
                       <p className="text-[11px] uppercase tracking-[0.2em] text-status-info">Archive ready after closeout</p>
                       <p className="mt-2 leading-6">Use the private archive to seed the next draft from the event editor.</p>
                     </div>
-                    {owner && archives ? (
+                    {archives ? (
                       archive?.seededEventId ? (
                         <a className="btn-primary px-3" href={`/events/${archive.seededEventId}`}>
                           Open seeded draft

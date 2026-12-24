@@ -60,6 +60,7 @@ export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assign
         setBoard((current) => sortRunOfShowItems([...(current ?? []), created]));
         setForm(emptyRunOfShowForm());
       },
+      success: (created) => `Added ${created.title}.`,
       error: 'Unable to create staffing item',
     });
   }
@@ -71,6 +72,7 @@ export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assign
         replaceItem(updated);
         onChanged();
       },
+      success: (updated) => `Updated ${updated.title}.`,
       error: 'Unable to update staffing item',
     });
   }

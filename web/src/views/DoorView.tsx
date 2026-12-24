@@ -1,8 +1,10 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, postJSON } from '../api';
 import { doorLinkRequest } from '../modules/tickets/doorLink';
-import type { DoorTicketDTO } from '../domain';
+import type { DoorTicketDTO, EventDTO } from '../domain';
+import { formatShowTime } from '../modules/showTime/showTime';
+import { usePageTitle } from '../pageTitle';
 import {
   publicCardClass,
   publicEyebrowClass,
@@ -52,12 +54,23 @@ const doorCardClasses = {
 };
 
 export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: string }) {
+  const [show, setShow] = useState<EventDTO | null>(null);
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<DoorTicketDTO[]>([]);
   const [loading, setLoading] = useState(false);
   const [checkingIn, setCheckingIn] = useState<string | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<{ kind: 'neutral' | 'success' | 'error'; text: string } | null>(null);
+
+  usePageTitle(show && `Door: ${show.title}`);
+
+  useEffect(() => {
+    // A volunteer's link opens the guest list and nothing else. Without the name the page still works.
+    if (doorToken || !eventId) return;
+    let cancelled = false;
+    void api<EventDTO>(`/api/events/${eventId}`).then((loaded) => { if (!cancelled) setShow(loaded); }, () => undefined);
+    return () => { cancelled = true; };
+  }, [doorToken, eventId]);
 
   function handleClear() {
     setQuery('');
@@ -83,7 +96,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
 
     if (!eventId) {
       setLoading(false);
-      setError('Missing event ID. Open Door from Staff mode.');
+      setError('No show is chosen. Open the door from the page of an event.');
       return;
     }
 
@@ -111,7 +124,7 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
 
   async function handleCheckIn(ticket: DoorTicketDTO) {
     if (!eventId) {
-      setError('Missing event ID. Open Door from Staff mode.');
+      setError('No show is chosen. Open the door from the page of an event.');
       return;
     }
 
@@ -145,7 +158,13 @@ export function DoorView({ eventId, doorToken }: { eventId: string; doorToken?: 
           <h1 className="mt-2 text-4xl font-bold text-fg-primary">Guest List</h1>
           <p className={`mt-2 ${publicMutedTextClass}`}>{doorToken ? 'Search by name (at least three characters) or full ticket code. This link admits guests for this event only.' : 'Search by name, email or ticket code.'}</p>
 
-          <div className="mt-4 rounded-2xl bg-surface-inset px-4 py-3 text-sm font-medium text-fg-secondary">Event ID: {eventId || 'Missing'}</div>
+          {show ? (
+            <div className="mt-4 rounded-2xl bg-surface-inset px-4 py-3 text-sm text-fg-secondary [overflow-wrap:anywhere]">
+              <p className="font-bold text-fg-primary">{show.title}</p>
+              <p className="mt-1">{formatShowTime(show.startsAt, show.timeZone)} · {show.locationDisplay}</p>
+            </div>
+          ) : null}
+          {eventId ? null : <p className="mt-4 text-sm text-status-danger">No show is chosen. Open the door from the page of an event.</p>}
         </header>
 
         <form className={publicCardClass} onSubmit={handleSearch}>

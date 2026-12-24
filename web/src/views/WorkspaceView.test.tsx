@@ -55,7 +55,7 @@ describe('workspace', () => {
 
   it('shows crew the events they work without member, invitation or archive panels', async () => {
     const server = await open('crew');
-    expect(await screen.findByText('No commitments yet.')).toBeTruthy();
+    expect(await screen.findByText('You have no commitments here.')).toBeTruthy();
     expect(screen.queryByRole('button', { name: 'Add commitment' })).toBeNull();
     for (const refused of ['contacts', 'event-templates', 'reminders']) expect(server.sent(`GET /api/workspaces/workspace-1/${refused}`)).toHaveLength(0);
     expect(pageText()).toContain('Operator home');
@@ -123,12 +123,16 @@ describe('workspace selection', () => {
     expect(pageText()).not.toContain('No events yet');
   });
 
-  it('creates a first workspace', async () => {
+  it.each([
+    ['somebody without one', { ...user('owner'), workspaces: [] }],
+    ['crew of another', user('crew')],
+    ['a participant of another', user('participant')],
+  ])('creates a workspace for %s', async (_, viewer) => {
     const created = { id: 'workspace-3', name: 'New Room', role: 'owner' };
-    const server = workspaceApi('owner', {
-      'GET /api/me': { ...user('owner'), workspaces: [] },
+    const server = workspaceApi(viewer.workspaces[0]?.role ?? 'owner', {
+      'GET /api/me': viewer,
       'POST /api/workspaces': () => {
-        server.routes['GET /api/me'] = { ...user('owner'), workspaces: [created] };
+        server.routes['GET /api/me'] = { ...viewer, workspaces: [...viewer.workspaces, created] };
         return created;
       },
       'GET /api/workspaces/workspace-3': { ...workspace('owner'), ...created },
@@ -140,13 +144,17 @@ describe('workspace selection', () => {
       'GET /api/workspaces/workspace-3/commitments': [],
     });
     renderAt('/workspace', <WorkspaceView />);
-    await userEvent.type(await screen.findByLabelText('Workspace name'), ' New Room ');
+    const name = await screen.findByLabelText('Workspace name');
+    if (viewer.workspaces.length > 0) await userEvent.click(screen.getByText('New workspace'));
+    await userEvent.type(name, ' New Room ');
     await userEvent.click(screen.getByRole('button', { name: 'Create workspace' }));
     expect(await screen.findByRole('heading', { name: 'New Room' })).toBeTruthy();
     expect(server.sent('POST /api/workspaces')).toEqual([{ name: 'New Room' }]);
     expect(window.location.search).toBe('?workspaceId=workspace-3');
     // The person who made it is its first member.
     expect(pageText()).toContain(workspace('owner').members[0]!.email);
+    expect(screen.getByText('Created New Room. You can invite members or start the first event now.').getAttribute('role')).toBe('status');
+    expect(document.title).toBe('New Room | Subcult OS');
   });
 });
 

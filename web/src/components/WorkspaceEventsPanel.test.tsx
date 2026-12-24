@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event';
 import { expect, it } from 'vitest';
 import type { WorkspaceRole } from '../domain';
 import { heldReply, pageText, refuse, renderAt } from '../test/dom';
-import { closedEvent } from '../test/eventEditorApi';
+import { closedEvent, publishedEvent } from '../test/eventEditorApi';
 import { archiveSummary, workspaceApi } from '../test/workspaceApi';
 import { WorkspaceView } from '../views/WorkspaceView';
 
@@ -96,7 +96,7 @@ it('drops the archive when a search shows that access was lost', async () => {
   server.routes[archives] = refuse(403, 'forbidden');
   await userEvent.type(screen.getByLabelText('Search archives'), 'doors{Enter}');
   await waitFor(() => expect(screen.queryByText('Workspace archive')).toBeNull());
-  expect(screen.getByRole('alert').textContent).toContain('forbidden');
+  expect(screen.getByRole('alert').textContent).toContain('You do not have access to this.');
   expect(screen.getByRole('heading', { name: 'Night Market' })).toBeTruthy();
 });
 
@@ -104,4 +104,16 @@ it('does not ask for the archive on behalf of crew', async () => {
   const server = open({}, { viewer: 'crew' });
   expect(await screen.findByRole('heading', { name: 'Night Market' })).toBeTruthy();
   expect(server.sent(archives)).toHaveLength(0);
+});
+
+it.each<[WorkspaceRole, string[]]>([
+  ['owner', ['New event', 'View editor', 'Open Door', 'Share public page', 'End night']],
+  ['organizer', ['New event', 'View editor', 'Share public page']],
+  ['door', ['Open event', 'Open Door', 'Share public page']],
+  ['crew', ['Open event', 'Share public page']],
+])('offers the %s of a live show what the server lets them do', async (viewer, offered) => {
+  open({ [events]: [publishedEvent] }, { viewer });
+  const heading = await screen.findByRole('heading', { name: 'Night Market' });
+  const panel = heading.closest('article')!.parentElement!.parentElement!;
+  expect([...panel.querySelectorAll('a')].map((link) => link.textContent)).toEqual(offered);
 });

@@ -25,7 +25,7 @@ describe('participant portal', () => {
     await screen.findByText('Soundcheck');
     server.routes['GET /api/me/participant-portal'] = refuse(403, 'forbidden');
     await userEvent.click(screen.getByRole('button', { name: 'Refresh' }));
-    expect((await screen.findByRole('alert')).textContent).toBe('forbidden');
+    expect((await screen.findByRole('alert')).textContent).toBe('You do not have access to this.');
     for (const gone of ['Shifts you can claim', 'Soundcheck', 'Bring cables']) expect(pageText()).not.toContain(gone);
   });
 });

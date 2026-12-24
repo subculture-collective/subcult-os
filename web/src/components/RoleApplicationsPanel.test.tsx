@@ -48,7 +48,7 @@ it('drops the applications when a review shows that access was lost', async () =
   await accept();
   await waitFor(() => expect(screen.queryByText('Private review')).toBeNull());
   expect(screen.queryByText('Bring a keyboard.')).toBeNull();
-  expect(screen.getByText('forbidden')).toBeTruthy();
+  expect(screen.getByText('You do not have access to this.')).toBeTruthy();
 });
 
 it('invites an accepted applicant only when that is wanted and needed', async () => {

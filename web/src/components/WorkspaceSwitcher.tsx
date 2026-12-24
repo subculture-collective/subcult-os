@@ -1,8 +1,9 @@
+import type { ReactNode } from 'react';
 import type { WorkspaceDTO } from '../domain';
 import { roleLabel } from '../modules/workspace/memberAuthority';
 
 /** Links to every workspace the viewer belongs to. */
-export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: WorkspaceDTO[]; currentId: string }) {
+export function WorkspaceSwitcher({ workspaces, currentId, children }: { workspaces: WorkspaceDTO[]; currentId: string; children: ReactNode }) {
   return (
     <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Workspace access</p>
@@ -38,6 +39,7 @@ export function WorkspaceSwitcher({ workspaces, currentId }: { workspaces: Works
       <p className="mt-4 text-xs leading-6 text-fg-muted">
         The highlighted workspace is the one on screen.
       </p>
+      {children}
     </section>
   );
 }

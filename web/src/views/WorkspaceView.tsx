@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react';
 import { Brand } from '../ui/Brand';
-import type { FormEvent } from 'react';
 import { api, postJSON } from '../api';
 import { ATProtoIdentityPanel } from '../components/ATProtoIdentityPanel';
+import { CreateWorkspaceForm, NewWorkspace } from '../components/CreateWorkspaceForm';
 import { DevEmailOutbox } from '../components/DevEmailOutbox';
 import { WorkspaceCommitmentsPanel } from '../components/WorkspaceCommitmentsPanel';
 import { WorkspaceContactsPanel } from '../components/WorkspaceContactsPanel';
@@ -16,7 +16,9 @@ import { WorkspaceTemplatesPanel } from '../components/WorkspaceTemplatesPanel';
 import { ParticipantWorkspaceHome } from '../components/ParticipantWorkspaceHome';
 import { PendingInvitations } from '../components/PendingInvitations';
 import { MembershipAccess } from '../components/MembershipAccess';
-import { roleLabel } from '../modules/workspace/memberAuthority';
+import { usePageTitle } from '../pageTitle';
+import { ActionNotice } from '../ui/ActionNotice';
+import { canPlanEvents, canPublishEvents, canWorkDoor, roleLabel } from '../modules/workspace/memberAuthority';
 import { isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import { getRequestedWorkspaceId } from '../modules/workspace/workspaceModel';
 import { loadWorkspaceEvents, selectWorkspace } from '../modules/workspace/workspaceLoaders';
@@ -43,11 +45,13 @@ type OperatorGuidance = {
 };
 
 export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, role: WorkspaceRole | undefined): OperatorGuidance {
-  const newestDraft = events.find((event) => isDraftEvent(event.status)) ?? null;
+  const planner = canPlanEvents(role);
+  const newestDraft = planner ? events.find((event) => isDraftEvent(event.status)) ?? null : null;
   const newestPublished = events.find((event) => isPublishedEvent(event.status)) ?? null;
-  const newestClosed = events.find((event) => isClosedEvent(event.status)) ?? null;
+  // Only owners and finance can read a report.
+  const newestClosed = role === 'owner' || role === 'finance' ? events.find((event) => isClosedEvent(event.status)) ?? null : null;
 
-  if (events.length === 0) {
+  if (events.length === 0 && planner) {
     return {
       eyebrow: 'Start here',
       title: 'Create the first event',
@@ -79,12 +83,14 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
     return {
       eyebrow: 'Live now',
       title: `${newestPublished.title} is live`,
-      body: 'Check guests in at the Door. Run End of Night once the room has cleared.',
+      body: canPublishEvents(role) ? 'Check guests in at the Door. Run End of Night once the room has cleared.'
+        : canWorkDoor(role) ? 'Check guests in at the Door.' : 'Open the event for its times and shifts.',
       tone: 'emerald',
       actions: [
-        { label: 'Open Door', href: `/door/${newestPublished.id}`, variant: 'primary' },
+        canWorkDoor(role) ? { label: 'Open Door', href: `/door/${newestPublished.id}`, variant: 'primary' }
+          : { label: 'Open event', href: `/events/${newestPublished.id}`, variant: 'primary' },
         ...(newestPublished.publicUrl ? [{ label: 'Share public page', href: newestPublished.publicUrl, variant: 'secondary' as const }] : []),
-        { label: 'End night', href: `/events/${newestPublished.id}`, variant: 'ghost' },
+        ...(canPublishEvents(role) ? [{ label: 'End night', href: `/events/${newestPublished.id}`, variant: 'ghost' as const }] : []),
       ],
     };
   }
@@ -93,12 +99,22 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
     return {
       eyebrow: 'Wrapped',
       title: `Review ${newestClosed.title}`,
-      body: 'The report is in. Read it before you draft the next one.',
+      body: planner ? 'The report is in. Read it before you draft the next one.' : 'The report and the settlement are in.',
       tone: 'fuchsia',
       actions: [
         { label: 'View report', href: `/events/${newestClosed.id}`, variant: 'primary' },
-        { label: 'Create next event', href: `/events/new?workspaceId=${workspaceId}`, variant: 'secondary' },
+        ...(planner ? [{ label: 'Create next event', href: `/events/new?workspaceId=${workspaceId}`, variant: 'secondary' as const }] : []),
       ],
+    };
+  }
+
+  if (!planner) {
+    return {
+      eyebrow: 'Ready',
+      title: 'Nothing is live right now',
+      body: 'A show appears here once an owner publishes it.',
+      tone: 'zinc',
+      actions: [{ label: 'My assignments', href: '/participant', variant: 'primary' }],
     };
   }
 
@@ -144,12 +160,11 @@ export function WorkspaceView() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
   const [workspaceNotice, setWorkspaceNotice] = useState<string | null>(null);
-  const [workspaceName, setWorkspaceName] = useState('');
-  const [creatingWorkspace, setCreatingWorkspace] = useState(false);
   // The workspace to show, and what to say once it is there. A new object loads the page again.
   const [opened, setOpened] = useState(() => ({ id: getRequestedWorkspaceId(), notice: null as string | null }));
 
   const notices = { setError, setMessage: setWorkspaceNotice };
+  usePageTitle(workspace?.name);
 
   const workspaceSummaries = useMemo(() => me?.workspaces ?? [], [me]);
   const orderedEvents = useMemo(() => [...events].sort((left, right) => new Date(right.startsAt).getTime() - new Date(left.startsAt).getTime()), [events]);
@@ -166,7 +181,7 @@ export function WorkspaceView() {
   );
   // Owners and organizers plan events and see the workspace's coordination
   // data; crew, door and finance see the events they work and their own tasks.
-  const coordinator = workspace?.role === 'owner' || workspace?.role === 'organizer';
+  const coordinator = canPlanEvents(workspace?.role);
   const owner = workspace?.role === 'owner';
   const guidance = useMemo(() => buildOperatorGuidance(orderedEvents, workspace?.id ?? '', workspace?.role), [orderedEvents, workspace?.id, workspace?.role]);
 
@@ -235,26 +250,8 @@ export function WorkspaceView() {
     setOpened({ id, notice });
   }
 
-  async function handleCreateWorkspace(event: FormEvent<HTMLFormElement>) {
-    event.preventDefault();
-    const name = workspaceName.trim();
-    if (!name) {
-      setError('Enter a Workspace name before creating it.');
-      return;
-    }
-
-    setCreatingWorkspace(true);
-    setError(null);
-
-    try {
-      const created = await postJSON<WorkspaceDTO>('/api/workspaces', { name });
-      setWorkspaceName('');
-      openWorkspace(created.id, `Created ${created.name}. You can invite members or start the first event now.`);
-    } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to create workspace');
-    } finally {
-      setCreatingWorkspace(false);
-    }
+  function openCreated(created: WorkspaceDTO) {
+    openWorkspace(created.id, `Created ${created.name}. You can invite members or start the first event now.`);
   }
 
   const workspaceId = workspace?.id ?? '';
@@ -292,11 +289,11 @@ export function WorkspaceView() {
           </div>
         </header>
 
-        {error ? <div role="alert" className="rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">
+        {error && !workspace ? <div role="alert" className="rounded-2xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">
           <p>{error}</p>
-          {!workspace && !loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
+          {!loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
         </div> : null}
-        {workspaceNotice ? <p role="status" className="rounded-2xl border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm text-status-warning">{workspaceNotice}</p> : null}
+        <ActionNotice error={workspace ? error : null} message={workspaceNotice} onDismiss={() => { setError(null); setWorkspaceNotice(null); }} />
         {!loading && me ? (
           <PendingInvitations
             invitations={me.invitations}
@@ -335,23 +332,14 @@ export function WorkspaceView() {
               <p className="mt-2 text-sm leading-6 text-fg-secondary [overflow-wrap:anywhere]">Joining someone else&apos;s? Ask an owner to invite {me.email}. The invitation then shows here.</p>
             </div>
 
-            <form className="rounded-panel border border-stroke-subtle bg-surface-panel p-6" onSubmit={handleCreateWorkspace}>
-              <label className="block space-y-2 text-sm">
-                <span className="text-fg-secondary">Workspace name</span>
-                <input
-                  className="field py-3"
-                  value={workspaceName}
-                  onChange={(event) => setWorkspaceName(event.target.value)}
-                  required
-                />
-              </label>
-              <button className="btn-primary mt-4 w-full px-4" type="submit" disabled={creatingWorkspace}>
-                {creatingWorkspace ? 'Creating…' : 'Create workspace'}
-              </button>
-            </form>
+            <div className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
+              <CreateWorkspaceForm onCreated={openCreated} setError={setError} />
+            </div>
           </section>
         ) : workspace && workspace.role === 'participant' ? (
-          <ParticipantWorkspaceHome workspace={workspace} workspaces={workspaceSummaries} email={me?.email} />
+          <ParticipantWorkspaceHome workspace={workspace} workspaces={workspaceSummaries} email={me?.email}>
+            <NewWorkspace onCreated={openCreated} setError={setError} />
+          </ParticipantWorkspaceHome>
         ) : workspace ? (
           <>
             <section className="grid gap-6 lg:grid-cols-[1.15fr_0.85fr]">
@@ -482,7 +470,7 @@ export function WorkspaceView() {
                   </WorkspaceContactsPanel>
                 ) : null}
 
-                <WorkspaceCommitmentsPanel key={`commitments:${workspace.id}`} workspaceId={workspace.id} events={orderedEvents} canManage={owner} notices={notices} />
+                <WorkspaceCommitmentsPanel key={`commitments:${workspace.id}`} workspaceId={workspace.id} events={orderedEvents} canManage={owner} onlyOwn={!coordinator} notices={notices} />
               </div>
 
               <aside className="min-w-0 space-y-6">
@@ -510,7 +498,9 @@ export function WorkspaceView() {
                   />
                 ) : null}
 
-                <WorkspaceSwitcher workspaces={workspaceSummaries} currentId={workspace.id} />
+                <WorkspaceSwitcher workspaces={workspaceSummaries} currentId={workspace.id}>
+                  <NewWorkspace onCreated={openCreated} setError={setError} />
+                </WorkspaceSwitcher>
 
                 <DevEmailOutbox key={`outbox:${workspace.id}`} refresh={workspace.invitations.length} />
               </aside>

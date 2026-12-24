@@ -48,6 +48,7 @@ it('adds an adjustment once, shows the new totals and clears the form', async ()
   expect(await within(panel).findByText('Bar')).toBeTruthy();
   expect(panel.textContent).toContain('$40.00 USD');
   expect(within(panel).getByLabelText('Amount in USD')).toHaveProperty('value', '');
+  expect(screen.getByText('Added the adjustment. The net total is $40.00 USD.').getAttribute('role')).toBe('status');
   expect(server.sent(adjust)).toEqual([{ amountCents: 1250, label: 'Bar', reason: 'Recount' }]);
 });
 

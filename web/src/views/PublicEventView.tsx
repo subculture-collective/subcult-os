@@ -573,10 +573,11 @@ function PublicEventPage({ slug }: { slug: string }) {
                           </button>
                         </div>
 
-                        {draft.error ? <p className="mt-3 rounded-3xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">{draft.error}</p> : null}
-                        {draft.submitted ? (
-                          <p className="mt-3 rounded-3xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success">Application submitted for {role.name}. We received your interest and will follow up privately.</p>
-                        ) : null}
+                        {draft.error ? <p role="alert" className="mt-3 rounded-3xl border border-status-danger/20 bg-status-surface-danger px-4 py-3 text-sm text-status-danger">{draft.error}</p> : null}
+                        {/* Always on the page, so that a screen reader notices when its text changes. */}
+                        <p role="status" className={draft.submitted ? 'mt-3 rounded-3xl border border-status-success/20 bg-status-surface-success px-4 py-3 text-sm text-status-success' : 'sr-only'}>
+                          {draft.submitted ? `Application submitted for ${role.name}. We received your interest and will follow up privately.` : ''}
+                        </p>
                       </form>
                     );
                   })}
