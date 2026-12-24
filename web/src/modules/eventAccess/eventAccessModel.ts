@@ -1,4 +1,5 @@
 import type { AccessInformationRevisionDTO, EventAccessTopic } from '../../domain';
+import { readInputValue } from '../showTime/showTime';
 
 export const accessTopics: Array<{ topic: EventAccessTopic; label: string }> = [
   { topic: 'entry', label: 'Step-free entry' }, { topic: 'bathrooms', label: 'Step-free bathrooms' },
@@ -10,13 +11,9 @@ export const accessSourceLabels = { unknown: 'No source recorded', organizer_ass
 export function accessValues(topic: EventAccessTopic): Array<AccessInformationRevisionDTO['value']> {
   return topic === 'entry' || topic === 'bathrooms' ? ['unknown', 'yes', 'no'] : topic === 'seating' ? ['unknown', 'available', 'limited', 'not_available'] : ['unknown', 'known'];
 }
-export function accessTimestamp(value: string, original?: string): string | null {
-  if (!value) return null;
-  if (original?.slice(0, 16) === value) return original;
-  if (!/^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}$/.test(value)) throw new Error('Enter valid review and expiry times in UTC.');
-  const date = new Date(`${value}:00Z`);
-  if (Number.isNaN(date.getTime()) || date.toISOString().slice(0, 16) !== value) throw new Error('Enter valid review and expiry times in UTC.');
-  return date.toISOString();
+/** The time in a review field. A review has no place of its own, so people type the time where they are. */
+export function accessTimestamp(value: string, saved?: string): string | null {
+  return value ? readInputValue(value, saved, undefined) : null;
 }
 export function accessExpiry(entry: AccessInformationRevisionDTO, now: number) {
   return Boolean(entry.expiresAt && Date.parse(entry.expiresAt) <= now);

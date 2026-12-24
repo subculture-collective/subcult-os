@@ -5,11 +5,13 @@ import { AccessEntrySummary } from '../components/AccessEntrySummary';
 import { OccurrenceAccessComparison } from '../components/OccurrenceAccessComparison';
 import { Button } from '../ui/Button';
 import { accessSourceLabels, accessTimestamp, accessTopics, accessValueLabels, accessValues, nextAccessRetry, unknownAccessEntry, type AccessRetry } from '../modules/eventAccess/eventAccessModel';
+import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
+import { toInputValue, typedTimesNote } from '../modules/showTime/showTime';
 
 type Worksheet = { evaluatedAt: string; entries: AccessInformationRevisionDTO[] };
 type History = { topic: EventAccessTopic; revisions: AccessInformationRevisionDTO[]; nextBefore?: number };
 type Draft = { entry: AccessInformationRevisionDTO; reviewed: string; expires: string; reason: string };
-const draftFrom = (entry: AccessInformationRevisionDTO): Draft => ({ entry, reviewed: entry.reviewedAt?.slice(0, 16) ?? '', expires: entry.expiresAt?.slice(0, 16) ?? '', reason: '' });
+const draftFrom = (entry: AccessInformationRevisionDTO): Draft => ({ entry, reviewed: toInputValue(entry.reviewedAt ?? '', undefined), expires: toInputValue(entry.expiresAt ?? '', undefined), reason: '' });
 const control = 'field mt-1 py-3';
 
 export { AccessEntrySummary } from '../components/AccessEntrySummary';
@@ -85,7 +87,7 @@ function AccessInformationView({ eventId, workspaceId, placeId }: { eventId?: st
     {notice && <p role={denied ? 'alert' : 'status'} className="rounded-control border border-stroke-subtle p-3">{notice}</p>}
     {denied ? <p>Owner access is required. Private worksheet data has been cleared.</p> : !worksheet ? <div className="space-y-3"><p role="status">{notice ? 'No worksheet loaded. Try again to check your access and load the current information.' : 'Loading access information…'}</p>{notice && <Button variant="secondary" busy={busy} onClick={() => void refresh()}>Try loading again</Button>}</div> : <>
       <section aria-label="Current access information" className="space-y-4"><div className="flex flex-wrap items-center justify-between gap-3"><h2 className="text-xl font-bold">Current {scope} information</h2><Button variant="secondary" busy={busy} onClick={() => void refresh()}>Refresh information</Button></div>
-        <p className="text-xs text-fg-muted">Worksheet checked at {worksheet.evaluatedAt}. Refresh to check for newer corrections and elapsed review dates.</p>
+        <p className="text-xs text-fg-muted">Worksheet checked at {formatDateTime(worksheet.evaluatedAt)}. Refresh to check for newer corrections and elapsed review dates.</p>
         <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">{worksheet.entries.map((entry) => <article key={entry.topic} className="space-y-3 rounded-panel border border-stroke-subtle bg-surface-panel p-4"><h3 className="font-bold">{accessTopics.find((item) => item.topic === entry.topic)?.label}</h3><AccessEntrySummary entry={entry} evaluatedAt={worksheet.evaluatedAt} /><Button variant="ghost" disabled={busy} onClick={() => selectTopic(entry.topic)}>Edit {accessTopics.find((item) => item.topic === entry.topic)?.label.toLowerCase()}</Button></article>)}</div>
       </section>
       {eventId && <OccurrenceAccessComparison eventId={eventId} onAuthorizationLoss={() => { clearPrivate(); setDenied(true); setNotice('Owner access is no longer available. Private information has been cleared.'); }} />}
@@ -97,8 +99,9 @@ function AccessInformationView({ eventId, workspaceId, placeId }: { eventId?: st
             <label className="sm:col-span-2">Conditions and limits<textarea className={control} value={draft.entry.details} required={draft.entry.value === 'known'} maxLength={1000} onChange={(e) => setDraft((d) => ({ ...d, entry: { ...d.entry, details: e.target.value } }))} /></label>
             <label className="block space-y-2 text-sm">Source type<select className={control} value={draft.entry.sourceKind} onChange={(e) => setDraft((d) => ({ ...d, entry: { ...d.entry, sourceKind: e.target.value as AccessInformationRevisionDTO['sourceKind'] } }))}>{sources.map((source) => <option key={source} value={source}>{accessSourceLabels[source]}</option>)}</select></label>
             <label className="block space-y-2 text-sm">Source reference<input className={control} required maxLength={500} value={draft.entry.sourceReference} onChange={(e) => setDraft((d) => ({ ...d, entry: { ...d.entry, sourceReference: e.target.value } }))} /></label>
-            <label className="block space-y-2 text-sm">Review time (UTC)<input className={control} type="datetime-local" required value={draft.reviewed} onChange={(e) => setDraft((d) => ({ ...d, reviewed: e.target.value }))} /></label>
-            <label className="block space-y-2 text-sm">Review by (UTC, optional)<input className={control} type="datetime-local" value={draft.expires} onChange={(e) => setDraft((d) => ({ ...d, expires: e.target.value }))} /></label>
+            <label className="block space-y-2 text-sm">Reviewed at<input className={control} type="datetime-local" required value={draft.reviewed} onChange={(e) => setDraft((d) => ({ ...d, reviewed: e.target.value }))} /></label>
+            <label className="block space-y-2 text-sm">Review again by (optional)<input className={control} type="datetime-local" value={draft.expires} onChange={(e) => setDraft((d) => ({ ...d, expires: e.target.value }))} /></label>
+            <p className="text-xs text-fg-muted sm:col-span-2">{typedTimesNote(undefined)}</p>
           </>}
           <label className="sm:col-span-2">Reason for this update<textarea className={control} required maxLength={1000} value={draft.reason} onChange={(e) => setDraft((d) => ({ ...d, reason: e.target.value }))} /></label>
         </fieldset>
@@ -107,7 +110,7 @@ function AccessInformationView({ eventId, workspaceId, placeId }: { eventId?: st
         <Button type="submit" busy={busy} disabled={!draft.reason.trim()}>Save private revision</Button>
       </form>
       <section className="space-y-3" aria-label="Correction history"><h2 className="text-xl font-bold">Correction history · {accessTopics.find((item) => item.topic === draft.entry.topic)?.label}</h2><Button variant="secondary" busy={busy} onClick={() => void loadHistory()}>Load correction history</Button>
-        {history && <><ol className="space-y-3">{history.revisions.map((entry) => <li key={entry.id} className="space-y-2 rounded-control border border-stroke-subtle p-4"><p className="font-bold">Revision {entry.revision} · {accessValueLabels[entry.value]}</p><p className="whitespace-pre-wrap break-words">{entry.correctionReason}</p><p className="break-words text-xs text-fg-muted">Recorded: {entry.recordedAt}</p><AccessEntrySummary entry={entry} evaluatedAt={worksheet.evaluatedAt} /></li>)}</ol>{history.revisions.length === 0 && <p>No revisions recorded for this topic.</p>}{history.nextBefore && <Button variant="secondary" busy={busy} onClick={() => void loadHistory(true)}>Load older revisions</Button>}</>}
+        {history && <><ol className="space-y-3">{history.revisions.map((entry) => <li key={entry.id} className="space-y-2 rounded-control border border-stroke-subtle p-4"><p className="font-bold">Revision {entry.revision} · {accessValueLabels[entry.value]}</p><p className="whitespace-pre-wrap break-words">{entry.correctionReason}</p><p className="break-words text-xs text-fg-muted">Recorded: {entry.recordedAt && formatDateTime(entry.recordedAt)}</p><AccessEntrySummary entry={entry} evaluatedAt={worksheet.evaluatedAt} /></li>)}</ol>{history.revisions.length === 0 && <p>No revisions recorded for this topic.</p>}{history.nextBefore && <Button variant="secondary" busy={busy} onClick={() => void loadHistory(true)}>Load older revisions</Button>}</>}
       </section>
     </>}
   </main>;

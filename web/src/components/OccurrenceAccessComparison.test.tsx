@@ -13,7 +13,7 @@ describe('occurrence access comparison',()=>{
  it('keeps a positive venue assertion beside unknown event information',()=>{
   const comparison=fixture();comparison.venue!.entries[0]={...comparison.venue!.entries[0],value:'yes',effectiveValue:'yes',sourceKind:'venue_observation',sourceReference:'Synthetic venue visit',reviewedAt:'2026-09-30T00:00:00Z'};
   const html=renderToStaticMarkup(<AccessComparisonResult comparison={comparison}/>);
-  expect(html).toContain('Venue observation');expect(html).toContain('Venue information');expect(html).toContain('Event information');expect(html).toContain('Unknown does not mean no');expect(html).toContain('Occurrence revision:');expect(html).not.toContain('<form');
+  expect(html).toContain('Venue observation');expect(html).toContain('Venue information');expect(html).toContain('Event information');expect(html).toContain('Unknown does not mean no');expect(html).toContain('Occurrence last changed:');expect(html).not.toContain('<form');
  });
  it('shows a missing linked venue as unknown rather than an assurance',()=>{
   const comparison=fixture();comparison.venue=null;delete comparison.occurrence.placeId;

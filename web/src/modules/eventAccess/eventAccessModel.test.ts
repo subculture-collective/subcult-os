@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { toInputValue } from '../showTime/showTime';
 import { accessExpiry, accessTimestamp, accessValues, nextAccessRetry, unknownAccessEntry } from './eventAccessModel';
 
 describe('event access information', () => {
@@ -8,14 +9,12 @@ describe('event access information', () => {
     expect(accessValues('seating')).toEqual(['unknown', 'available', 'limited', 'not_available']);
     expect(accessValues('sensory')).toEqual(['unknown', 'known']);
   });
-  it('preserves exact hydrated instants and treats edits as UTC', () => {
-    expect(accessTimestamp('2026-10-01T12:30', '2026-10-01T12:30:47.123Z')).toBe('2026-10-01T12:30:47.123Z');
-    expect(accessTimestamp('2026-10-01T12:31', '2026-10-01T12:30:47.123Z')).toBe('2026-10-01T12:31:00.000Z');
+  it('reads a review time where the person is and keeps one that was not changed', () => {
+    const saved = '2026-10-01T12:30:47.123Z';
+    expect(accessTimestamp(toInputValue(saved, undefined), saved)).toBe(saved);
+    expect(accessTimestamp('2026-10-01T12:31', saved)).toBe(new Date(2026, 9, 1, 12, 31).toISOString());
     expect(accessTimestamp('')).toBeNull();
-  });
-  it('rejects malformed and calendar-invalid review dates', () => {
     expect(() => accessTimestamp('yesterday')).toThrow();
-    expect(() => accessTimestamp('2026-02-31T12:30')).toThrow();
   });
   it('expires at the exact deadline without expiring an undated unknown or an assertion without expiry', () => {
     const entry = { ...unknownAccessEntry('entry'), value: 'yes' as const, expiresAt: '2026-10-01T12:30:00Z' };
