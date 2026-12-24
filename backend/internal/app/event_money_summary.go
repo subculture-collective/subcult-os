@@ -75,6 +75,7 @@ type publicMoneySummaryDTO struct {
 type publicClosedShowDTO struct {
 	Title        string                `json:"title"`
 	StartsAt     string                `json:"startsAt"`
+	TimeZone     *string               `json:"timeZone"`
 	PublicSlug   string                `json:"publicSlug"`
 	MoneySummary publicMoneySummaryDTO `json:"moneySummary"`
 }
@@ -422,10 +423,10 @@ func (a *App) handlePublicMoneySummary(w http.ResponseWriter, r *http.Request) {
 	var eventID, revision string
 	var startsAt time.Time
 	err := a.db.QueryRow(r.Context(), `
-		select e.id, e.title, e.starts_at, coalesce(e.public_slug, e.id::text), m.revision, m.summary
+		select e.id, e.title, e.starts_at, e.time_zone, coalesce(e.public_slug, e.id::text), m.revision, m.summary
 		from events e join event_money_summaries m on m.event_id = e.id
 		where `+publicEventMatch+` and e.status = 'end_of_night'
-	`, r.PathValue("slug")).Scan(&eventID, &show.Title, &startsAt, &show.PublicSlug, &revision, &show.MoneySummary)
+	`, r.PathValue("slug")).Scan(&eventID, &show.Title, &startsAt, &show.TimeZone, &show.PublicSlug, &revision, &show.MoneySummary)
 	if errors.Is(err, pgx.ErrNoRows) {
 		writeError(w, http.StatusNotFound, "money summary not found")
 		return

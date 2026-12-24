@@ -14,11 +14,13 @@ import (
 )
 
 type eventDTO struct {
-	EndsAt            *string `json:"endsAt"`
-	ID                string  `json:"id"`
-	WorkspaceID       string  `json:"workspaceId"`
-	Title             string  `json:"title"`
-	StartsAt          string  `json:"startsAt"`
+	EndsAt      *string `json:"endsAt"`
+	ID          string  `json:"id"`
+	WorkspaceID string  `json:"workspaceId"`
+	Title       string  `json:"title"`
+	StartsAt    string  `json:"startsAt"`
+	// TimeZone is the IANA zone of the place where the show happens. Older events have none.
+	TimeZone          *string `json:"timeZone"`
 	PublicDescription string  `json:"publicDescription"`
 	LocationDisplay   string  `json:"locationDisplay"`
 	ImageURL          *string `json:"imageUrl"`
@@ -48,6 +50,7 @@ type eventRow struct {
 	WorkspaceID            string
 	Title                  string
 	StartsAt               time.Time
+	TimeZone               sql.NullString
 	PublicDescription      string
 	LocationDisplay        string
 	ImageURL               sql.NullString
@@ -77,6 +80,7 @@ type createEventRequest struct {
 	EndsAt            *string `json:"endsAt"`
 	Title             string  `json:"title"`
 	StartsAt          string  `json:"startsAt"`
+	TimeZone          *string `json:"timeZone"`
 	PublicDescription string  `json:"publicDescription"`
 	LocationDisplay   string  `json:"locationDisplay"`
 	ImageURL          string  `json:"imageUrl"`
@@ -92,6 +96,7 @@ type updateEventRequest struct {
 	PollOptionID      *string `json:"pollOptionId"`
 	Title             *string `json:"title"`
 	StartsAt          *string `json:"startsAt"`
+	TimeZone          *string `json:"timeZone"`
 	PublicDescription *string `json:"publicDescription"`
 	LocationDisplay   *string `json:"locationDisplay"`
 	ImageURL          *string `json:"imageUrl"`
@@ -114,7 +119,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := a.db.Query(r.Context(), `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
+		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
@@ -144,7 +149,7 @@ func (a *App) handleListEvents(w http.ResponseWriter, r *http.Request) {
 	events := make([]eventDTO, 0)
 	for rows.Next() {
 		var row eventRow
-		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+		if err := rows.Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not load events")
 			return
 		}
@@ -187,6 +192,11 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 	endsAt, endErr := parseEventEnd(req.EndsAt, sql.NullTime{}, startsAt)
 	if endErr != nil {
 		writeError(w, http.StatusBadRequest, endErr.Error())
+		return
+	}
+	timeZone, err := parseEventTimeZone(req.TimeZone, sql.NullString{})
+	if err != nil {
+		writeCommandError(w, err, "could not check the time zone")
 		return
 	}
 	if title == "" || publicDescription == "" || locationDisplay == "" {
@@ -235,10 +245,10 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 
 	var eventID string
 	if err := tx.QueryRow(r.Context(), `
-		insert into events (workspace_id, title, starts_at, public_description, location_display, image_url, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at, refund_note)
-		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, 'draft', $11, $12, $13)
+		insert into events (workspace_id, title, starts_at, public_description, location_display, image_url, ticket_allocation, pricing_mode, ticket_price_cents, ticket_currency, status, created_by_person_id, ends_at, refund_note, time_zone)
+		values ($1, $2, $3, $4, $5, nullif($6, ''), $7, $8, $9, $10, 'draft', $11, $12, $13, $14)
 		returning id
-	`, workspaceID, title, startsAt, publicDescription, locationDisplay, imageURL, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt, refundNote).Scan(&eventID); err != nil {
+	`, workspaceID, title, startsAt, publicDescription, locationDisplay, imageURL, req.TicketAllocation, pricingMode, ticketPriceCents, ticketCurrency, actorID, endsAt, refundNote, timeZone).Scan(&eventID); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create event")
 		return
 	}
@@ -247,6 +257,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		"workspaceId":       workspaceID,
 		"title":             title,
 		"startsAt":          startsAt.UTC().Format(time.RFC3339Nano),
+		"timeZone":          nullableString(timeZone),
 		"publicDescription": publicDescription,
 		"locationDisplay":   locationDisplay,
 		"imageUrl":          imageURL,
@@ -264,7 +275,7 @@ func (a *App) handleCreateEvent(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, PublicDescription: publicDescription, LocationDisplay: locationDisplay, ImageURL: sql.NullString{String: imageURL, Valid: imageURL != ""}, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, RefundNote: refundNote, Status: eventStatusDraft}
+	row := eventRow{ID: eventID, WorkspaceID: workspaceID, Title: title, StartsAt: startsAt, EndsAt: endsAt, TimeZone: timeZone, PublicDescription: publicDescription, LocationDisplay: locationDisplay, ImageURL: sql.NullString{String: imageURL, Valid: imageURL != ""}, TicketAllocation: req.TicketAllocation, PricingMode: pricingMode, TicketPriceCents: ticketPriceCents, TicketCurrency: ticketCurrency, RefundNote: refundNote, Status: eventStatusDraft}
 	writeJSON(w, http.StatusOK, a.eventDTOFromRow(row))
 }
 
@@ -341,11 +352,12 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		var start time.Time
 		var end sql.NullTime
+		var zone string
 		if !validUUID(*req.PollOptionID) {
 			writeError(w, http.StatusBadRequest, "invalid poll option")
 			return
 		}
-		err = tx.QueryRow(r.Context(), `select p.id,o.starts_at,o.ends_at from event_availability_polls p join event_availability_options o on o.poll_id=p.id where p.event_id=$1 and o.id=$2 for update of p`, event.ID, *req.PollOptionID).Scan(&chosenPoll, &start, &end)
+		err = tx.QueryRow(r.Context(), `select p.id,o.starts_at,o.ends_at,o.timezone from event_availability_polls p join event_availability_options o on o.poll_id=p.id where p.event_id=$1 and o.id=$2 for update of p`, event.ID, *req.PollOptionID).Scan(&chosenPoll, &start, &end, &zone)
 		if err != nil {
 			writeError(w, http.StatusNotFound, "poll option not found")
 			return
@@ -357,12 +369,15 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		req.StartsAt = &startValue
 		req.EndsAt = &endValue
+		if !event.TimeZone.Valid && req.TimeZone == nil {
+			req.TimeZone = &zone
+		}
 	}
-	if req.Title == nil && req.StartsAt == nil && req.EndsAt == nil && req.PublicDescription == nil && req.LocationDisplay == nil && req.ImageURL == nil && req.TicketAllocation == nil && req.PricingMode == nil && req.TicketPriceCents == nil && req.TicketCurrency == nil && req.RefundNote == nil {
+	if req.Title == nil && req.StartsAt == nil && req.EndsAt == nil && req.TimeZone == nil && req.PublicDescription == nil && req.LocationDisplay == nil && req.ImageURL == nil && req.TicketAllocation == nil && req.PricingMode == nil && req.TicketPriceCents == nil && req.TicketCurrency == nil && req.RefundNote == nil {
 		writeError(w, http.StatusBadRequest, "no changes provided")
 		return
 	}
-	if !coordinator && (req.Title != nil || req.StartsAt != nil || req.EndsAt != nil || req.PublicDescription != nil || req.LocationDisplay != nil || req.ImageURL != nil || req.TicketAllocation != nil) {
+	if !coordinator && (req.Title != nil || req.StartsAt != nil || req.EndsAt != nil || req.TimeZone != nil || req.PublicDescription != nil || req.LocationDisplay != nil || req.ImageURL != nil || req.TicketAllocation != nil) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
@@ -410,6 +425,7 @@ func (a *App) handleUpdateEvent(w http.ResponseWriter, r *http.Request) {
 		"title":             event.Title,
 		"startsAt":          event.StartsAt.UTC().Format(time.RFC3339Nano),
 		"endsAt":            nullableTimeString(event.EndsAt),
+		"timeZone":          nullableString(event.TimeZone),
 		"pollOptionId":      req.PollOptionID,
 		"publicDescription": event.PublicDescription,
 		"locationDisplay":   event.LocationDisplay,
@@ -464,6 +480,9 @@ func applyEventUpdate(next *eventRow, req updateEventRequest) error {
 		return refuse(http.StatusBadRequest, err.Error())
 	}
 	next.EndsAt = endsAt
+	if next.TimeZone, err = parseEventTimeZone(req.TimeZone, next.TimeZone); err != nil {
+		return err
+	}
 	if req.TicketAllocation != nil {
 		if *req.TicketAllocation < 0 {
 			return refuse(http.StatusBadRequest, "ticketAllocation must be non-negative")
@@ -563,13 +582,13 @@ func (a *App) loadEventDetails(ctx context.Context, eventID string) (eventRow, e
 		return row, pgx.ErrNoRows
 	}
 	err := a.db.QueryRow(ctx, `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
+		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount)
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount)
 	if err != nil {
 		return eventRow{}, err
 	}
@@ -596,7 +615,7 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 		return eventRow{}, err
 	}
 	if err := tx.QueryRow(ctx, `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.public_description, e.location_display, e.image_url,
+		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.public_description, e.location_display, e.image_url,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.status, e.cancelled_at, e.public_slug,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       (select count(*) from tickets t where t.event_id = e.id and t.status = 'checked_in' and t.payment_status <> 'cancelled') as checked_in_count,
@@ -606,7 +625,7 @@ func (a *App) loadEventDetailsForUpdate(ctx context.Context, tx pgx.Tx, eventID 
 		       (select count(*) from event_staffing_items esi where esi.event_id = e.id and esi.status = 'cancelled') as staffing_cancelled_count
 		from events e
 		where e.id = $1
-	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
+	`, eventID).Scan(&row.ID, &row.WorkspaceID, &row.Title, &row.StartsAt, &row.EndsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.RefundNote, &row.Status, &row.CancelledAt, &row.PublicSlug, &row.ReservedCount, &row.CheckedInCount, &row.StaffingOpenCount, &row.StaffingAssignedCount, &row.StaffingCompletedCount, &row.StaffingCancelledCount); err != nil {
 		return eventRow{}, err
 	}
 	return row, nil
@@ -619,6 +638,7 @@ func (a *App) eventDTOFromRow(row eventRow) eventDTO {
 		WorkspaceID:            row.WorkspaceID,
 		Title:                  row.Title,
 		StartsAt:               row.StartsAt.UTC().Format(time.RFC3339Nano),
+		TimeZone:               nullableString(row.TimeZone),
 		PublicDescription:      row.PublicDescription,
 		LocationDisplay:        row.LocationDisplay,
 		ImageURL:               nullableString(row.ImageURL),
@@ -682,6 +702,35 @@ func (a *App) publicSlugValue(row eventRow) string {
 		return row.PublicSlug.String
 	}
 	return ""
+}
+
+// parseEventTimeZone returns the requested zone, or the current one when none is requested.
+func parseEventTimeZone(requested *string, current sql.NullString) (sql.NullString, error) {
+	if requested == nil {
+		return current, nil
+	}
+	name := strings.TrimSpace(*requested)
+	if !validTimeZone(name) {
+		return current, refuse(http.StatusBadRequest, "timeZone must be a valid IANA time zone")
+	}
+	return sql.NullString{String: name, Valid: true}, nil
+}
+
+func validTimeZone(name string) bool {
+	if name == "" || name == "Local" || len(name) > 64 {
+		return false
+	}
+	_, err := time.LoadLocation(name)
+	return err == nil
+}
+
+// showLocation is the zone to tell the times of a show in: that of the event, or fallback for
+// an event without one.
+func showLocation(timeZone sql.NullString, fallback *time.Location) *time.Location {
+	if zone, err := time.LoadLocation(timeZone.String); timeZone.Valid && err == nil {
+		return zone
+	}
+	return fallback
 }
 
 func normalizeEventPricing(pricingMode string, ticketPriceCents int, ticketCurrency string) (string, int, string, error) {

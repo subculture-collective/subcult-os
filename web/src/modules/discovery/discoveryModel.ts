@@ -20,11 +20,6 @@ export function getRequestedDiscoveryQuery() {
 	return new URLSearchParams(window.location.search).get('q') ?? '';
 }
 
-export function formatDiscoveryDateTime(value: string) {
-	const date = new Date(value);
-	return Number.isNaN(date.getTime()) ? value : new Intl.DateTimeFormat([], { dateStyle: 'medium', timeStyle: 'short' }).format(date);
-}
-
 export function formatDiscoveryCurrency(cents: number, currency: string) {
 	return new Intl.NumberFormat([], { style: 'currency', currency: currency.toUpperCase() }).format(cents / 100);
 }

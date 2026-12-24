@@ -182,13 +182,8 @@ func validateOccurrenceSchedule(startsAt time.Time, endsAt sql.NullTime, timezon
 	if endsAt.Valid && !endsAt.Time.After(startsAt) {
 		return errors.New("endsAt must be after startsAt")
 	}
-	if timezone.Valid {
-		if timezone.String == "Local" || len(timezone.String) > 64 {
-			return errors.New("timezone must be a valid IANA timezone")
-		}
-		if _, err := time.LoadLocation(timezone.String); err != nil {
-			return errors.New("timezone must be a valid IANA timezone")
-		}
+	if timezone.Valid && !validTimeZone(timezone.String) {
+		return errors.New("timezone must be a valid IANA timezone")
 	}
 	return nil
 }

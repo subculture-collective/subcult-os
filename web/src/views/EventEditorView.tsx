@@ -2,7 +2,7 @@ import { TechSheetsPanel } from '../components/TechSheetsPanel';
 import { MoneyField } from '../components/MoneyField';
 import { AvailabilityPollsPanel } from '../components/AvailabilityPollsPanel';
 import type { PollOption } from '../modules/availabilityPolls/model';
-import { useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, patchJSON, postJSON } from '../api';
 import { eventLifecycleLabel as statusLabel, isCancelledEvent, isClosedEvent, isDraftEvent, isPostponedEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
@@ -10,7 +10,7 @@ import {
 	buildPayload,
 	buildStaffingMemberOptions,
 	emptyForm,
-	formatDateTime,
+	chooseTimeZone,
 	formFromEvent,
 	formsMatch,
 	getWorkspaceId,
@@ -28,6 +28,8 @@ import { canDownloadSettlementExport } from '../modules/eventEditor/settlementEx
 import { ActionNotice } from '../ui/ActionNotice';
 import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPanel';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
+import { TimeZoneField } from '../components/TimeZoneField';
+import { formatShowTime } from '../modules/showTime/showTime';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
 import { EventEmailPanel } from '../components/EventEmailPanel';
@@ -111,6 +113,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const closed = isClosedEvent(event?.status);
   const postponed = isPostponedEvent(event?.status);
   const startLocked = event !== null && (postponed || (isPublishedEvent(event.status) && event.reservedCount > 0));
+  const savedZone = event?.timeZone;
+  const zoneLocked = Boolean(savedZone) && !isDraftEvent(event?.status ?? 'draft');
+  const chooseZone = useCallback((timeZone: string) => setForm((current) => chooseTimeZone(current, timeZone, savedZone)), [savedZone]);
   const pricingLocked = (event?.reservedCount ?? 0) > 0 || closed;
   const financeWorkspaceID = event?.workspaceId ?? (creating ? workspaceId : undefined);
   const canManageFinance = canDownloadSettlementExport(currentWorkspace?.id, financeWorkspaceID, currentWorkspace?.role);
@@ -317,7 +322,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setEvent(moved);
       setForm(movedForm);
       setInitialForm(movedForm);
-      setMessage(postponed ? `The show is back on for ${formatDateTime(moved.startsAt)}.` : `The show moved to ${formatDateTime(moved.startsAt)}.`);
+      setMessage(postponed ? `The show is back on for ${formatShowTime(moved.startsAt, moved.timeZone)}.` : `The show moved to ${formatShowTime(moved.startsAt, moved.timeZone)}.`);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : postponed ? 'Unable to set the new date' : 'Unable to move the show');
     } finally {
@@ -508,6 +513,9 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   <span className="text-fg-secondary">Ends at (optional)</span>
                   <input className="field py-3" type="datetime-local" value={form.endsAt ?? ''} onChange={(e) => setForm((v) => ({ ...v, endsAt: e.target.value }))} disabled={closed || !isDraftEvent(event?.status ?? 'draft')} />
                 </label>
+
+                <TimeZoneField value={form.timeZone} optional={event !== null && !savedZone} disabled={closed || zoneLocked} onChange={chooseZone} />
+                <p className="text-sm leading-6 text-fg-secondary">{zoneLocked ? 'An owner can change the time zone by moving the show on this page.' : event && !savedZone ? 'Guests see this show in their own time zone until you choose the one where it happens. Choosing it does not move the show.' : 'The start and end are in this time zone. Everyone sees them in it.'}</p>
 
                 <label className="block space-y-2 text-sm">
                   <span className="text-fg-secondary">Location</span>
@@ -725,8 +733,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canReviewApplications && (postponed || isPublishedEvent(event.status)) ? (
                 <>
-                  <EventEmailPanel key={`${event.status}-email:${event.id}:${event.startsAt}`} eventId={event.id} about={postponed ? 'postponement' : 'move'} notices={notices} />
-                  <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}:${event.status}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
+                  <EventEmailPanel key={`${event.status}-email:${event.id}:${event.startsAt}:${event.timeZone}`} eventId={event.id} about={postponed ? 'postponement' : 'move'} notices={notices} />
+                  <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}:${event.timeZone}:${event.status}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
                   {postponed ? null : <PostponeShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onPostpone={() => void takeShowOff('postpone')} />}
                   <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void takeShowOff('cancel')} />
                 </>
@@ -753,7 +761,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {event?.cancelledAt && canReviewApplications ? <EventEmailPanel key={`cancellation-email:${event.id}`} eventId={event.id} about="cancellation" notices={notices} /> : null}
+              {event?.cancelledAt && canReviewApplications ? <EventEmailPanel key={`cancellation-email:${event.id}:${event.timeZone}`} eventId={event.id} about="cancellation" notices={notices} /> : null}
 
               {!creating && effective && !isClosedEvent(effective.status) ? (
                 <section className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">

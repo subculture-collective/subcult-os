@@ -117,7 +117,7 @@ func TestAvailabilityPollPrivateThreeRespondentJourneyAndPick(t *testing.T) {
 	}
 	chosen := poll.Options[1]
 	updated := patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID, map[string]any{"pollOptionId": chosen.ID}, 200)
-	if mustString(t, updated.JSON, "startsAt") != chosen.StartsAt || mustString(t, updated.JSON, "endsAt") != *chosen.EndsAt {
+	if mustString(t, updated.JSON, "startsAt") != chosen.StartsAt || mustString(t, updated.JSON, "endsAt") != *chosen.EndsAt || mustString(t, updated.JSON, "timeZone") != chosen.Timezone {
 		t.Fatalf("selected times=%s", updated.Body)
 	}
 	assertAvailabilityStatus(t, fx.app, id, token, edits[2], availabilityResponse{DisplayName: "Late", Answers: availabilityAnswers(poll, "yes")}, 409)

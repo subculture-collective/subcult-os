@@ -3,7 +3,7 @@ import { fireEvent, screen, waitFor, within } from '@testing-library/react';
 import userEvent from '@testing-library/user-event';
 import { describe, expect, it, vi } from 'vitest';
 import type { EventDTO, WorkspaceRole } from '../domain';
-import { toInputValue } from '../modules/eventEditor/eventEditorModel';
+import { toInputValue, viewerTimeZone } from '../modules/showTime/showTime';
 import { fakeApi, heldReply, refuse, renderAt } from '../test/dom';
 import { application, archive, cancellationEmail, cancelledEvent, closedEvent, event, eventEditorApi, eventEmailPath, moveEmail, notification, postponedEvent, postponementEmail, publishedEvent, report, settlement, staffingItem, workspace } from '../test/eventEditorApi';
 import { EventEditorView } from './EventEditorView';
@@ -47,6 +47,7 @@ describe('a new event', () => {
     expect(text()).toContain('Fixed paid pricing requires an owner or finance workspace role. Free events can still be created.');
     expect(screen.getByRole('radio', { name: /Fixed paid ticket/ })).toHaveProperty('disabled', true);
     expect(screen.getByRole('radio', { name: /Free reservation/ })).toHaveProperty('disabled', false);
+    expect(screen.getByLabelText<HTMLSelectElement>('Time zone')).toMatchObject({ value: viewerTimeZone(), required: true, disabled: false });
 
     reply.send(workspace('owner'));
     await waitFor(() => expect(screen.getByRole('radio', { name: /Fixed paid ticket/ }).closest('fieldset')).toHaveProperty('disabled', false));
@@ -110,12 +111,12 @@ describe('event details', () => {
       await ask();
       expect(screen.queryByRole('heading', { name: 'Tell your guests and crew' })).toBeNull();
       expect(text(section)).toContain('The show is already at this time.');
-      fireEvent.change(start, { target: { value: toInputValue('2026-06-01T23:00:00Z') } });
+      fireEvent.change(start, { target: { value: toInputValue('2026-06-01T23:00:00Z', null) } });
       await ask();
       expect(text(section)).toContain('Choose a start in the future.');
 
-      fireEvent.change(start, { target: { value: toInputValue('2026-06-20T23:00:00Z') } });
-      expect(within(section).getByLabelText<HTMLInputElement>('New end (optional)').value).toBe(toInputValue('2026-06-21T03:00:00Z'));
+      fireEvent.change(start, { target: { value: toInputValue('2026-06-20T23:00:00Z', null) } });
+      expect(within(section).getByLabelText<HTMLInputElement>('New end (optional)').value).toBe(toInputValue('2026-06-21T03:00:00Z', null));
       await ask();
       const question = within(section).getByRole('group', { name: 'Move the show' });
       for (const said of ['Move Night Market from', 'Tickets stay valid.', 'Open shifts move by the same amount of time.', 'Nobody is emailed until you ask for it, and nobody is refunded.']) expect(text(question)).toContain(said);
@@ -126,7 +127,7 @@ describe('event details', () => {
       await userEvent.click(within(section).getByRole('button', { name: 'Move the show' }));
       await waitFor(() => expect(text()).toContain('The show moved to'));
       expect(server.sent(move)).toEqual([{ startsAt: moved.startsAt, endsAt: moved.endsAt, moveShifts: true }]);
-      expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').value).toBe(toInputValue(moved.startsAt));
+      expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').value).toBe(toInputValue(moved.startsAt, null));
 
       await userEvent.click(await screen.findByRole('button', { name: 'Email 26 guests…' }));
       expect(text(screen.getByRole('group', { name: 'Email about the new time' }))).toContain('Your ticket is still valid.');
@@ -137,6 +138,46 @@ describe('event details', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('moves a show at the clock of the place it moves to', async () => {
+    vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-06-10T12:00:00Z') });
+    try {
+      const move = 'POST /api/events/event-1/move';
+      const shown: EventDTO = { ...publishedEvent, startsAt: '2026-06-14T00:00:00Z', endsAt: '2026-06-14T04:00:00Z', timeZone: 'America/New_York' };
+      const moved: EventDTO = { ...shown, startsAt: '2026-06-14T01:00:00.000Z', endsAt: '2026-06-14T05:00:00.000Z', timeZone: 'America/Chicago' };
+      const server = await open(shown, 'owner', { [move]: moved, [`GET ${eventEmailPath('move')}`]: moveEmail });
+      expect(within(details()).getByLabelText<HTMLSelectElement>('Time zone')).toMatchObject({ value: 'America/New_York', disabled: true });
+      expect(text(details())).toContain('An owner can change the time zone by moving the show on this page.');
+
+      const section = await panel('Move the show');
+      const field = (label: string) => within(section).getByLabelText<HTMLInputElement>(label);
+      expect([field('New start').value, field('New end (optional)').value]).toEqual(['2026-06-13T20:00', '2026-06-14T00:00']);
+      await userEvent.selectOptions(field('Time zone'), 'America/Chicago');
+      expect([field('New start').value, field('New end (optional)').value]).toEqual(['2026-06-13T20:00', '2026-06-14T00:00']);
+      await userEvent.click(within(section).getByRole('button', { name: 'Move the show…' }));
+      expect(text(section)).toContain('from Jun 13, 2026, 8:00 PM EDT to Jun 13, 2026, 8:00 PM CDT, until Jun 14, 2026, 12:00 AM CDT?');
+      await userEvent.click(within(section).getByRole('button', { name: 'Move the show' }));
+      expect(await screen.findByText('The show moved to Jun 13, 2026, 8:00 PM CDT.')).toBeTruthy();
+      expect(server.sent(move)).toEqual([{ startsAt: moved.startsAt, endsAt: moved.endsAt, timeZone: 'America/Chicago', moveShifts: true }]);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it('gives an event from before time zones its first one without moving it', async () => {
+    const saved: EventDTO = { ...publishedEvent, timeZone: 'Asia/Tokyo' };
+    const server = await open(publishedEvent, 'owner', { 'PATCH /api/events/event-1': saved });
+    const zone = () => within(details()).getByLabelText<HTMLSelectElement>('Time zone');
+    expect(zone()).toMatchObject({ value: '', required: false, disabled: false });
+    expect(text(details())).toContain('Choosing it does not move the show.');
+    await userEvent.selectOptions(zone(), 'Asia/Tokyo');
+    expect(within(details()).getByLabelText<HTMLInputElement>('Starts at').value).toBe(toInputValue(publishedEvent.startsAt, 'Asia/Tokyo'));
+    await userEvent.click(within(details()).getByRole('button', { name: /^Save/ }));
+    await waitFor(() => expect(zone().disabled).toBe(true));
+    const [sent] = server.sent('PATCH /api/events/event-1') as [Record<string, unknown>];
+    expect(sent.timeZone).toBe('Asia/Tokyo');
+    expect(Date.parse(String(sent.startsAt ?? publishedEvent.startsAt))).toBe(Date.parse(publishedEvent.startsAt));
   });
 
   it('postpones a show, then puts it back on for the date it had, and offers an email each time', async () => {

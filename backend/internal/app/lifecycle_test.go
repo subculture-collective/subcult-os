@@ -821,7 +821,8 @@ func TestReminderSweepAPIEmptyAndPermissions(t *testing.T) {
 
 func TestReminderSweepCommitments(t *testing.T) {
 	fx := newLifecycleFixture(t)
-	dueAt := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	due := time.Now().UTC().Add(-time.Hour)
+	dueAt := due.Format(time.RFC3339)
 	var memberPersonID string
 	if err := fx.app.db.QueryRow(t.Context(), `
 		select person_id
@@ -920,7 +921,7 @@ func TestReminderSweepCommitments(t *testing.T) {
 	if notificationRecipient != memberEmail {
 		t.Fatalf("expected reminder recipient %q, got %q", memberEmail, notificationRecipient)
 	}
-	for _, want := range []string{"Confirm projector", dueAt} {
+	for _, want := range []string{"Confirm projector", eventEmailTime(due, time.UTC)} {
 		if !strings.Contains(subject, want) || !strings.Contains(preview, want) || !strings.Contains(body, want) {
 			t.Fatalf("reminder copy missing %q: subject=%q preview=%q body=%q", want, subject, preview, body)
 		}
@@ -940,6 +941,7 @@ func TestReminderSweepStaffing(t *testing.T) {
 	slug := mustString(t, published, "publicSlug")
 	startsAt := time.Now().UTC().Add(2 * time.Hour)
 	startsAtText := startsAt.Format(time.RFC3339)
+	saidStart := eventEmailTime(startsAt, time.UTC)
 	ownerID := ownerPersonID(t, fx)
 	memberID := mustString(t, func() map[string]any {
 		var personID string
@@ -1068,9 +1070,9 @@ func TestReminderSweepStaffing(t *testing.T) {
 		}
 	}
 
-	assertStaffingReminderNotificationRecord(t, fx, openID, fx.email("owner"), "staffing.unassigned", "staffing_unassigned:"+openID+":"+fx.email("owner")+":"+startsAtText, "Benefit Show", "Open door shift", startsAtText, "Private staffing note")
-	assertStaffingReminderNotificationRecord(t, fx, assignedPersonID, fx.email("member"), "staffing.upcoming", "staffing_upcoming:"+assignedPersonID+":"+fx.email("member")+":"+startsAtText, "Benefit Show", "Assigned member shift", startsAtText, "Member staffing note")
-	assertStaffingReminderNotificationRecord(t, fx, assignedApplicationID, "alex@example.test", "staffing.upcoming", "staffing_upcoming:"+assignedApplicationID+":alex@example.test:"+startsAtText, "Benefit Show", "Assigned application shift", startsAtText, "Private application message")
+	assertStaffingReminderNotificationRecord(t, fx, openID, fx.email("owner"), "staffing.unassigned", "staffing_unassigned:"+openID+":"+fx.email("owner")+":"+startsAtText, "Benefit Show", "Open door shift", saidStart, "Private staffing note")
+	assertStaffingReminderNotificationRecord(t, fx, assignedPersonID, fx.email("member"), "staffing.upcoming", "staffing_upcoming:"+assignedPersonID+":"+fx.email("member")+":"+startsAtText, "Benefit Show", "Assigned member shift", saidStart, "Member staffing note")
+	assertStaffingReminderNotificationRecord(t, fx, assignedApplicationID, "alex@example.test", "staffing.upcoming", "staffing_upcoming:"+assignedApplicationID+":alex@example.test:"+startsAtText, "Benefit Show", "Assigned application shift", saidStart, "Private application message")
 
 	var excludedCount int
 	if err := fx.app.db.QueryRow(t.Context(), `

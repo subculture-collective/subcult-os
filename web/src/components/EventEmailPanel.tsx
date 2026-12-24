@@ -2,6 +2,7 @@ import { useState } from 'react';
 import { api, postJSON } from '../api';
 import type { EventEmailDTO, EventEmailsDTO } from '../domain';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { viewerTimeZone } from '../modules/showTime/showTime';
 import { Button } from '../ui/Button';
 
 function count(people: number, one: string, many: string) {
@@ -40,10 +41,11 @@ const NEWS = { cancellation: 'the cancellation', postponement: 'the postponement
 
 /**
  * Emails the guests and crew that a show is cancelled, postponed or has moved, once its owner
- * has read the messages and confirmed. The messages give times in the owner's time zone and name it.
+ * has read the messages and confirmed. The messages give times in the event's time zone, or in
+ * the owner's for an event without one, and name it.
  */
 export function EventEmailPanel({ eventId, about, notices }: { eventId: string; about: keyof typeof NEWS; notices: PageNotices }) {
-  const path = `/api/events/${eventId}/${about}-email?timeZone=${encodeURIComponent(Intl.DateTimeFormat().resolvedOptions().timeZone)}`;
+  const path = `/api/events/${eventId}/${about}-email?timeZone=${encodeURIComponent(viewerTimeZone())}`;
   const news = NEWS[about];
   const { data, setData, busy, change } = usePanel<EventEmailsDTO>({
     load: () => api<EventEmailsDTO>(path),

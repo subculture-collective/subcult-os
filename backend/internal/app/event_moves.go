@@ -13,6 +13,8 @@ type moveEventRequest struct {
 	StartsAt string `json:"startsAt"`
 	// EndsAt is the new end. Without it the show has no end time.
 	EndsAt *string `json:"endsAt"`
+	// TimeZone is the zone of the place where the show happens now. Without it the zone stays.
+	TimeZone *string `json:"timeZone"`
 	// MoveShifts moves the open shifts by as much as the start moves.
 	MoveShifts bool `json:"moveShifts"`
 }
@@ -49,7 +51,11 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 		return event.WorkspaceID, nil
 	}, func(tx pgx.Tx, actorID string) error {
 		before := event.eventRow
-		moved, err := event.move(ctx, a.currentTime(), startsAt, endsAt)
+		zone, err := parseEventTimeZone(req.TimeZone, event.TimeZone)
+		if err != nil {
+			return err
+		}
+		moved, err := event.move(ctx, a.currentTime(), startsAt, endsAt, zone)
 		if err != nil || !moved {
 			return err
 		}
@@ -79,6 +85,8 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 			"fromEndsAt":   nullableTimeString(before.EndsAt),
 			"startsAt":     event.StartsAt.UTC().Format(time.RFC3339Nano),
 			"endsAt":       nullableTimeString(event.EndsAt),
+			"fromTimeZone": nullableString(before.TimeZone),
+			"timeZone":     nullableString(event.TimeZone),
 			"shiftsMoved":  shifts,
 			"wasPostponed": before.Status == eventStatusPostponed,
 		})
@@ -91,7 +99,7 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 
 // move changes the time of a published show and reports whether it was another time. A
 // postponed show is published again, also when it returns to the time it had.
-func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt sql.NullTime) (bool, error) {
+func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt sql.NullTime, zone sql.NullString) (bool, error) {
 	lifecycle := e.lifecycle()
 	switch {
 	case lifecycle.IsCancelled():
@@ -101,7 +109,7 @@ func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt 
 	case !lifecycle.IsPublished() && !lifecycle.IsPostponed():
 		return false, refuse(http.StatusConflict, "event must be published first")
 	}
-	if !lifecycle.IsPostponed() && startsAt.Equal(e.StartsAt) && sameNullTime(endsAt, e.EndsAt) {
+	if !lifecycle.IsPostponed() && startsAt.Equal(e.StartsAt) && sameNullTime(endsAt, e.EndsAt) && zone == e.TimeZone {
 		return false, nil
 	}
 	if !startsAt.After(now) {
@@ -111,10 +119,10 @@ func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt 
 	if e.CheckedInCount > 0 {
 		return false, refuse(http.StatusConflict, "guests are already checked in, so this show cannot move")
 	}
-	if _, err := e.tx.Exec(ctx, `update events set status = 'published', starts_at = $2, ends_at = $3, updated_at = now() where id = $1`, e.ID, startsAt, endsAt); err != nil {
+	if _, err := e.tx.Exec(ctx, `update events set status = 'published', starts_at = $2, ends_at = $3, time_zone = $4, updated_at = now() where id = $1`, e.ID, startsAt, endsAt, zone); err != nil {
 		return false, err
 	}
-	e.Status, e.StartsAt, e.EndsAt = eventStatusPublished, startsAt, endsAt
+	e.Status, e.StartsAt, e.EndsAt, e.TimeZone = eventStatusPublished, startsAt, endsAt, zone
 	return true, nil
 }
 

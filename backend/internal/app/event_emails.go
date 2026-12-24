@@ -51,7 +51,8 @@ type eventEmail struct {
 }
 
 // handleEventEmails shows the messages and what became of them. A POST first queues them
-// for everyone who was not told yet. The times in them are in the timeZone of the request.
+// for everyone who was not told yet. The times in them are in the zone of the event, or in the
+// timeZone of the request for an event without one.
 func (a *App) handleEventEmails(compose func(context.Context, pgx.Tx, eventRow, *time.Location) (eventEmails, error)) http.HandlerFunc {
 	return func(w http.ResponseWriter, r *http.Request) {
 		w.Header().Set("Cache-Control", "private, no-store")
@@ -73,7 +74,7 @@ func (a *App) handleEventEmails(compose func(context.Context, pgx.Tx, eventRow, 
 			}
 			return event.WorkspaceID, nil
 		}, func(tx pgx.Tx, actorID string) error {
-			emails, err := compose(ctx, tx, event.eventRow, zone)
+			emails, err := compose(ctx, tx, event.eventRow, showLocation(event.TimeZone, zone))
 			if err != nil {
 				return err
 			}

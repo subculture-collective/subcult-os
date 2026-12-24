@@ -6,22 +6,24 @@ import (
 )
 
 type publicEventSummaryDTO struct {
-	ID                string `json:"id"`
-	Title             string `json:"title"`
-	StartsAt          string `json:"startsAt"`
-	PublicDescription string `json:"publicDescription"`
-	LocationDisplay   string `json:"locationDisplay"`
-	ImageURL          string `json:"imageUrl,omitempty"`
-	WorkspaceName     string `json:"workspaceName"`
-	PricingMode       string `json:"pricingMode" enum:"free,fixed"`
-	TicketPriceCents  int    `json:"ticketPriceCents"`
-	TicketCurrency    string `json:"ticketCurrency"`
-	RemainingTickets  int    `json:"remainingTickets"`
-	IsFull            bool   `json:"isFull"`
-	ApplicationsOpen  bool   `json:"applicationsOpen"`
-	Status            string `json:"status" enum:"published"`
-	PublicSlug        string `json:"publicSlug"`
-	PublicURL         string `json:"publicUrl"`
+	ID       string `json:"id"`
+	Title    string `json:"title"`
+	StartsAt string `json:"startsAt"`
+	// TimeZone is the IANA zone of the place where the show happens. Older events have none.
+	TimeZone          *string `json:"timeZone"`
+	PublicDescription string  `json:"publicDescription"`
+	LocationDisplay   string  `json:"locationDisplay"`
+	ImageURL          string  `json:"imageUrl,omitempty"`
+	WorkspaceName     string  `json:"workspaceName"`
+	PricingMode       string  `json:"pricingMode" enum:"free,fixed"`
+	TicketPriceCents  int     `json:"ticketPriceCents"`
+	TicketCurrency    string  `json:"ticketCurrency"`
+	RemainingTickets  int     `json:"remainingTickets"`
+	IsFull            bool    `json:"isFull"`
+	ApplicationsOpen  bool    `json:"applicationsOpen"`
+	Status            string  `json:"status" enum:"published"`
+	PublicSlug        string  `json:"publicSlug"`
+	PublicURL         string  `json:"publicUrl"`
 }
 
 func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
@@ -41,7 +43,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 	}
 
 	rows, err := a.db.Query(r.Context(), `
-		select e.id, e.title, e.starts_at, e.public_description, e.location_display, coalesce(e.image_url, ''), w.name,
+		select e.id, e.title, e.starts_at, e.time_zone, e.public_description, e.location_display, coalesce(e.image_url, ''), w.name,
 		       e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency,
 		       (select count(*) from tickets t where t.event_id = e.id and t.payment_status not in ('cancelled', 'refunded')) as reserved_count,
 		       exists (
@@ -73,10 +75,11 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 		var row struct {
 			ID, Title, PublicDescription, LocationDisplay, ImageURL, WorkspaceName, PricingMode, TicketCurrency, PublicSlug string
 			StartsAt                                                                                                        time.Time
+			TimeZone                                                                                                        *string
 			TicketAllocation, TicketPriceCents, ReservedCount                                                               int
 			ApplicationsOpen                                                                                                bool
 		}
-		if err := rows.Scan(&row.ID, &row.Title, &row.StartsAt, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.WorkspaceName, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.ReservedCount, &row.ApplicationsOpen, &row.PublicSlug); err != nil {
+		if err := rows.Scan(&row.ID, &row.Title, &row.StartsAt, &row.TimeZone, &row.PublicDescription, &row.LocationDisplay, &row.ImageURL, &row.WorkspaceName, &row.TicketAllocation, &row.PricingMode, &row.TicketPriceCents, &row.TicketCurrency, &row.ReservedCount, &row.ApplicationsOpen, &row.PublicSlug); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not read public event")
 			return
 		}
@@ -90,6 +93,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 			ID:                row.ID,
 			Title:             row.Title,
 			StartsAt:          row.StartsAt.UTC().Format(time.RFC3339Nano),
+			TimeZone:          row.TimeZone,
 			PublicDescription: row.PublicDescription,
 			LocationDisplay:   row.LocationDisplay,
 			ImageURL:          row.ImageURL,

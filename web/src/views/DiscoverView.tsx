@@ -20,7 +20,6 @@ import {
 	discoverySearchPlaceholder,
 	discoveryTitle,
 	discoveryViewEventLabel,
-	formatDiscoveryDateTime,
 	getRequestedDiscoveryQuery,
 } from '../modules/discovery/discoveryModel';
 import {
@@ -51,6 +50,7 @@ import {
 	publicSecondaryButtonClass,
 	publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
+import { formatShowTime } from '../modules/showTime/showTime';
 
 const DISCOVERY_MAP_WIDTH = 320;
 const DISCOVERY_MAP_HEIGHT = 160;
@@ -406,7 +406,7 @@ export function DiscoverView() {
 
 								<div className="flex h-full flex-col p-5">
 									<div className="flex flex-wrap items-start justify-between gap-x-3 gap-y-2">
-										<p className={publicEyebrowClass}>{formatDiscoveryDateTime(event.startsAt)}</p>
+										<p className={publicEyebrowClass}>{formatShowTime(event.startsAt, event.timeZone)}</p>
 										<span className={`${publicStatusPillClass(event.isFull ? 'danger' : 'neutral')} shrink-0`}>{discoveryRemainingLabel(event)}</span>
 									</div>
 									<h2 className="mt-3 text-3xl leading-none text-fg-primary [overflow-wrap:break-word]">{event.title}</h2>

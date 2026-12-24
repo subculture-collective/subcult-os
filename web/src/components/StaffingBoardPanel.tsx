@@ -2,7 +2,8 @@ import { useState, type FormEvent } from 'react';
 import { api, patchJSON, postJSON } from '../api';
 import type { EventRoleDTO, EventStaffingItemDTO } from '../domain';
 import { loadEventEditorStaffing } from '../modules/eventEditor/eventEditorLoaders';
-import { buildStaffingCounts, buildStaffingGroups, fromInputValue } from '../modules/eventEditor/eventEditorModel';
+import { buildStaffingCounts, buildStaffingGroups } from '../modules/eventEditor/eventEditorModel';
+import { fromInputValue } from '../modules/showTime/showTime';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import {
   buildCreateRunOfShowPayload,
@@ -51,8 +52,8 @@ export function StaffingBoardPanel({ eventId, canManage, roles, assignees, notic
     void change('new', {
       request: async () => postJSON<EventStaffingItemDTO>(`/api/events/${eventId}/staffing`, buildCreateRunOfShowPayload(
         form,
-        form.startsAt ? fromInputValue(form.startsAt) : null,
-        form.endsAt ? fromInputValue(form.endsAt) : null,
+        form.startsAt ? fromInputValue(form.startsAt, null) : null,
+        form.endsAt ? fromInputValue(form.endsAt, null) : null,
       )),
       done: (created) => {
         setBoard((current) => sortRunOfShowItems([...(current ?? []), created]));

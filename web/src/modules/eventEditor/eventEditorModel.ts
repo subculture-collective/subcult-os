@@ -9,6 +9,7 @@ import type {
 	EventTemplateDTO,
 } from '../../domain';
 import { sortRunOfShowItems } from '../runOfShow/runOfShowModel';
+import { fromInputValue, timeZones, toInputValue, viewerTimeZone } from '../showTime/showTime';
 
 export type FormState = {
 	title: string;
@@ -16,6 +17,8 @@ export type FormState = {
 	startsAtSource?: string;
 	endsAt?: string;
 	endsAtSource?: string;
+	/** Where the start and end are typed. Empty for an event without a zone, which uses the viewer's. */
+	timeZone: string;
 	publicDescription: string;
 	locationDisplay: string;
 	ticketAllocation: string;
@@ -58,20 +61,6 @@ export function getWorkspaceId() {
 	return new URLSearchParams(window.location.search).get('workspaceId') ?? '';
 }
 
-export function toInputValue(value: string) {
-	const date = new Date(value);
-	if (Number.isNaN(date.getTime())) {
-		return '';
-	}
-
-	const offset = date.getTimezoneOffset();
-	return new Date(date.getTime() - offset * 60_000).toISOString().slice(0, 16);
-}
-
-export function fromInputValue(value: string) {
-	return new Date(value).toISOString();
-}
-
 export function toRfc3339DateTime(value: string) {
 	if (!value) {
 		return undefined;
@@ -82,9 +71,12 @@ export function toRfc3339DateTime(value: string) {
 }
 
 export function emptyForm(): FormState {
+	const here = viewerTimeZone();
 	return {
 		title: '',
 		startsAt: '',
+		// A browser can also have a zone that names no place, such as Etc/Unknown.
+		timeZone: timeZones().includes(here) ? here : '',
 		publicDescription: '',
 		locationDisplay: '',
 		ticketAllocation: '1',
@@ -97,9 +89,10 @@ export function emptyForm(): FormState {
 export function formFromEvent(event: EventDTO): FormState {
 	return {
 		title: event.title,
-		startsAt: toInputValue(event.startsAt),
+		startsAt: toInputValue(event.startsAt, event.timeZone),
 		startsAtSource: event.startsAt,
-		...(event.endsAt !== undefined ? { endsAt: event.endsAt ? toInputValue(event.endsAt) : '', endsAtSource: event.endsAt ?? undefined } : {}),
+		...(event.endsAt !== undefined ? { endsAt: event.endsAt ? toInputValue(event.endsAt, event.timeZone) : '', endsAtSource: event.endsAt ?? undefined } : {}),
+		timeZone: event.timeZone ?? '',
 		publicDescription: event.publicDescription,
 		locationDisplay: event.locationDisplay,
 		ticketAllocation: String(event.ticketAllocation),
@@ -109,11 +102,28 @@ export function formFromEvent(event: EventDTO): FormState {
 	};
 }
 
+/**
+ * Puts the form in another time zone. The first zone of an event only says where a show is that
+ * has a time already, so the fields then show that time there. In any other case the times stay
+ * as they were typed, which moves the show.
+ */
+export function chooseTimeZone(form: FormState, timeZone: string, savedZone: string | null | undefined): FormState {
+	const reread = (typed: string, source?: string) =>
+		!savedZone && source && typed === toInputValue(source, form.timeZone) ? toInputValue(source, timeZone) : typed;
+	return {
+		...form,
+		timeZone,
+		startsAt: reread(form.startsAt, form.startsAtSource),
+		...(form.endsAt !== undefined ? { endsAt: reread(form.endsAt, form.endsAtSource) } : {}),
+	};
+}
+
 export function formsMatch(left: FormState, right: FormState) {
 	return (
 		left.title === right.title &&
 		left.startsAt === right.startsAt &&
 		(left.endsAt ?? '') === (right.endsAt ?? '') &&
+		left.timeZone === right.timeZone &&
 		left.publicDescription === right.publicDescription &&
 		left.locationDisplay === right.locationDisplay &&
 		left.ticketAllocation === right.ticketAllocation &&
@@ -249,15 +259,15 @@ export function settlementAdjustmentsLockedCopy() {
 }
 
 export function buildPayload(form: FormState) {
-	const source = form.startsAtSource;
-	const hydratedInput = source ? toInputValue(source) : '';
 	// Keep the exact server instant when the minute control is unchanged. This
 	// also retains which offset was selected during a repeated local hour.
-	const startsAt = source && hydratedInput && hydratedInput === form.startsAt ? source : fromInputValue(form.startsAt);
+	const read = (typed: string, source?: string) =>
+		source && typed && typed === toInputValue(source, form.timeZone) ? source : fromInputValue(typed, form.timeZone);
 	return {
 		title: form.title.trim(),
-		startsAt,
-		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? (form.endsAtSource && toInputValue(form.endsAtSource) === form.endsAt ? form.endsAtSource : fromInputValue(form.endsAt)) : '' } : {}),
+		startsAt: read(form.startsAt, form.startsAtSource),
+		...(form.endsAt !== undefined ? { endsAt: form.endsAt ? read(form.endsAt, form.endsAtSource) : '' } : {}),
+		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),
 		locationDisplay: form.locationDisplay.trim(),
 		ticketAllocation: Number(form.ticketAllocation),

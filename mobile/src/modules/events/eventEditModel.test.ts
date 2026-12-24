@@ -11,7 +11,7 @@ import {
 } from './eventEditModel';
 
 function event(startsAt: string): EventDTO {
-	return { id: 'event-a', workspaceId: 'workspace-a', title: 'Synthetic event', startsAt, endsAt: null,
+	return { id: 'event-a', workspaceId: 'workspace-a', title: 'Synthetic event', startsAt, endsAt: null, timeZone: null,
 		publicDescription: 'Description', locationDisplay: 'Room', imageUrl: null,
 		ticketAllocation: 2, pricingMode: 'free', ticketPriceCents: 0, ticketCurrency: 'usd', refundNote: '', refundPolicy: '',
 		reservedCount: 1, checkedInCount: 0, staffingOpenCount: 0, staffingAssignedCount: 0,

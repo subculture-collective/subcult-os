@@ -123,6 +123,8 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 		return false, err
 	}
 	endsAtChanged := !sameNullTime(next.EndsAt, e.EndsAt)
+	// The first zone only says where a show is that has a time already.
+	zoneChanged := next.TimeZone != e.TimeZone && e.TimeZone.Valid
 	switch {
 	case !lifecycle.CanChangeTitle(next.Title):
 		return false, refuse(http.StatusConflict, "title cannot change after publish")
@@ -130,14 +132,14 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 		return false, refuse(http.StatusConflict, "event is postponed; an owner can set its new date")
 	case !lifecycle.CanChangeStartsAt(next.StartsAt):
 		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist; an owner can move the show")
-	case endsAtChanged && !lifecycle.IsDraft():
+	case (endsAtChanged || zoneChanged) && !lifecycle.IsDraft():
 		return false, refuse(http.StatusConflict, "an owner can move a published show to another time")
 	case !lifecycle.CanChangeTicketAllocation(next.TicketAllocation):
 		return false, refuse(http.StatusConflict, "ticket allocation cannot go below reserved tickets")
 	case !lifecycle.CanChangePricing(next.PricingMode, next.TicketPriceCents, next.TicketCurrency):
 		return false, refuse(http.StatusConflict, "pricing cannot change after tickets exist")
 	}
-	if next.Title == e.Title && next.StartsAt.Equal(e.StartsAt) && !endsAtChanged &&
+	if next.Title == e.Title && next.StartsAt.Equal(e.StartsAt) && !endsAtChanged && next.TimeZone == e.TimeZone &&
 		next.PublicDescription == e.PublicDescription && next.LocationDisplay == e.LocationDisplay &&
 		next.ImageURL == e.ImageURL && next.TicketAllocation == e.TicketAllocation && samePricing(next, e.eventRow) && next.RefundNote == e.RefundNote {
 		return false, nil
@@ -155,10 +157,11 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 		    ticket_price_cents = $10,
 		    ticket_currency = $11,
 		    refund_note = $12,
+		    time_zone = $13,
 		    updated_at = now()
 		where id = $1
 	`, e.ID, next.Title, next.StartsAt, next.EndsAt, next.PublicDescription, next.LocationDisplay, next.ImageURL,
-		next.TicketAllocation, next.PricingMode, next.TicketPriceCents, next.TicketCurrency, next.RefundNote); err != nil {
+		next.TicketAllocation, next.PricingMode, next.TicketPriceCents, next.TicketCurrency, next.RefundNote, next.TimeZone); err != nil {
 		return false, err
 	}
 	e.eventRow = next
