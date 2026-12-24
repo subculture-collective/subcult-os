@@ -119,6 +119,27 @@ func TestEventPublicLinkPreviewDoesNotPersist(t *testing.T) {
 	}
 }
 
+// One person's lookups share a limit, whichever route asks for them.
+func TestLookupLimit(t *testing.T) {
+	most := lookupLimit.most
+	t.Cleanup(func() { lookupLimit.most = most })
+	lookupLimit.most = 3
+	fx, fetcher := newPublicLinkFixture(t)
+	links := "/api/events/" + mustString(t, createEvent(t, fx, "Signal Night", 100), "id") + "/public-links"
+	fetcher.setRecord(testPublicLinkURI, testPublicLinkDID, "creator.example.test", "bafyreicidone")
+	record := map[string]any{"publicUri": testPublicLinkURI}
+
+	postJSON(t, fx.app, fx.ownerCookie, links+"/preview", record, http.StatusOK)
+	linkID := mustString(t, postJSON(t, fx.app, fx.ownerCookie, links, record, http.StatusOK).JSON, "id")
+	postJSON(t, fx.app, fx.ownerCookie, links+"/"+linkID+"/refresh", nil, http.StatusOK)
+
+	for _, path := range []string{links + "/preview", links, links + "/" + linkID + "/refresh", "/api/v1/auth/atproto/start"} {
+		postJSON(t, fx.app, fx.ownerCookie, path, record, http.StatusTooManyRequests)
+	}
+	getJSON(t, fx.app, fx.ownerCookie, links, http.StatusOK)
+	postJSON(t, fx.app, fx.memberCookie, links+"/preview", record, http.StatusForbidden)
+}
+
 func TestEventPublicLinkPreviewRejectsInvalidRecord(t *testing.T) {
 	fx, fetcher := newPublicLinkFixture(t)
 	event := createEvent(t, fx, "Signal Night", 100)
