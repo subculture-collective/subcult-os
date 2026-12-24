@@ -56,11 +56,28 @@ it('asks for an assignee before sending anything', async () => {
 it.each([
   ['Clear assignee', { clearAssignee: true }],
   ['Mark completed', { status: 'completed' }],
-  ['Mark cancelled', { status: 'cancelled' }],
 ])('sends the change for "%s"', async (button, sent) => {
   const { server, board } = await openBoard({ [update]: staffingItem });
   await userEvent.click(await within(board).findByRole('button', { name: button }));
   await waitFor(() => expect(server.sent(update)).toEqual([sent]));
+});
+
+it('asks before it cancels a shift that people hold, and not when nobody does', async () => {
+  const empty = { ...staffingItem, id: 'staffing-2', title: 'Flyers', assignedPersonId: undefined, assigneeName: undefined, status: 'open', filledCount: 0 };
+  const cancelEmpty = 'PATCH /api/events/event-1/staffing/staffing-2';
+  const { server, board } = await openBoard({ [read]: [staffingItem, empty], [update]: { ...staffingItem, status: 'cancelled' }, [cancelEmpty]: { ...empty, status: 'cancelled' } });
+  await userEvent.click(await within(board).findByRole('button', { name: 'Mark cancelled…' }));
+  expect(within(board).getByText('Cancel “Load in”? One person loses their place.')).toBeTruthy();
+  await userEvent.click(within(board).getByRole('button', { name: 'Keep task' }));
+  expect(server.sent(update)).toEqual([]);
+  await userEvent.click(within(board).getByRole('button', { name: 'Mark cancelled…' }));
+  await userEvent.click(within(within(board).getByRole('group', { name: 'Mark cancelled' })).getByRole('button', { name: 'Mark cancelled' }));
+  await waitFor(() => expect(server.sent(update)).toEqual([{ status: 'cancelled' }]));
+
+  const flyers = (await within(board).findByText('Flyers')).closest('article')!;
+  await waitFor(() => expect(within(flyers).getByRole('button', { name: 'Mark cancelled' }).hasAttribute('disabled')).toBe(false));
+  await userEvent.click(within(flyers).getByRole('button', { name: 'Mark cancelled' }));
+  await waitFor(() => expect(server.sent(cancelEmpty)).toEqual([{ status: 'cancelled' }]));
 });
 
 it('reads and shows times in the zone of the show', async () => {

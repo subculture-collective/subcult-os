@@ -476,7 +476,6 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 	newRow := current
 	changed := false
 	assignmentChanged := false
-	assignmentRecipientEmail := ""
 
 	if requestedTitle != nil && *requestedTitle != current.Title {
 		newRow.Title = *requestedTitle
@@ -522,21 +521,21 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		newRow.AssignedPersonID = sql.NullString{}
 		newRow.AssignedApplicationID = sql.NullString{}
 	} else if requestedPersonID != nil {
-		var assigneeName string
+		var member bool
 		if err := tx.QueryRow(r.Context(), `
-			select coalesce(nullif(trim(p.display_name), ''), p.email), p.email
-			from workspace_members wm
-			join people p on p.id = wm.person_id
-			where wm.workspace_id = $1
-			  and wm.person_id = $2
-			  and wm.removed_at is null
-			  and wm.revoked_at is null
-			  and (wm.expires_at is null or wm.expires_at > now())
-		`, workspaceID, *requestedPersonID).Scan(&assigneeName, &assignmentRecipientEmail); err != nil {
+			select exists (
+				select 1
+				from workspace_members wm
+				where wm.workspace_id = $1
+				  and wm.person_id = $2
+				  and wm.removed_at is null
+				  and wm.revoked_at is null
+				  and (wm.expires_at is null or wm.expires_at > now())
+			)
+		`, workspaceID, *requestedPersonID).Scan(&member); err != nil || !member {
 			writeError(w, http.StatusBadRequest, "assignedPersonId must be an active workspace member")
 			return
 		}
-		_ = assigneeName
 		candidate := sql.NullString{String: *requestedPersonID, Valid: true}
 		if !current.AssignedPersonID.Valid || current.AssignedPersonID.String != candidate.String || current.AssignedApplicationID.Valid {
 			assignmentChanged = true
@@ -545,18 +544,19 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		newRow.AssignedPersonID = candidate
 		newRow.AssignedApplicationID = sql.NullString{}
 	} else if requestedApplicationID != nil {
-		var assigneeName string
+		var accepted bool
 		if err := tx.QueryRow(r.Context(), `
-			select applicant_name, applicant_email
-			from event_role_applications
-			where id = $1
-			  and event_id = $2
-			  and status in ('accepted', 'confirmed')
-		`, *requestedApplicationID, lockedEventID).Scan(&assigneeName, &assignmentRecipientEmail); err != nil {
+			select exists (
+				select 1
+				from event_role_applications
+				where id = $1
+				  and event_id = $2
+				  and status in ('accepted', 'confirmed')
+			)
+		`, *requestedApplicationID, lockedEventID).Scan(&accepted); err != nil || !accepted {
 			writeError(w, http.StatusBadRequest, "assignedApplicationId must be an accepted or confirmed application for this event")
 			return
 		}
-		_ = assigneeName
 		candidate := sql.NullString{String: *requestedApplicationID, Valid: true}
 		if !current.AssignedApplicationID.Valid || current.AssignedApplicationID.String != candidate.String || current.AssignedPersonID.Valid {
 			assignmentChanged = true
@@ -776,6 +776,11 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 	if newRow.CompletedByPersonID.Valid {
 		completedByArg = newRow.CompletedByPersonID.String
 	}
+	before, err := loadStaffingState(r.Context(), tx, current.ID)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load staffing item")
+		return
+	}
 	if _, err := tx.Exec(r.Context(), `
 		update event_staffing_items
 		set title = $3,
@@ -829,27 +834,9 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 
-	if assignmentChanged && updated.Status == "assigned" {
-		recipientEmail := normalizeEmail(assignmentRecipientEmail)
-		if recipientEmail != "" {
-			params := enqueueNotificationParams{
-				WorkspaceID:       workspaceID,
-				EventID:           lockedEventID,
-				RecipientEmail:    recipientEmail,
-				NotificationType:  "staffing.assignment",
-				RelatedType:       "event_staffing_item",
-				RelatedID:         updated.ID,
-				IdempotencyKey:    "staffing_assignment:" + updated.ID + ":" + recipientEmail,
-				Subject:           fmt.Sprintf("%s: staffing assignment for %s", eventTitle, updated.Title),
-				Body:              fmt.Sprintf("You have been assigned to %s at %s.", updated.Title, eventTitle),
-				Preview:           fmt.Sprintf("Assignment for %s", updated.Title),
-				CreatedByPersonID: actorID,
-			}
-			if _, err := a.enqueueNotification(txCtx, tx, params); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not enqueue notification")
-				return
-			}
-		}
+	if err := a.emailStaffingChange(txCtx, tx, before, actorID); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not enqueue notification")
+		return
 	}
 	auditMetadata := map[string]any{
 		"eventId":               lockedEventID,

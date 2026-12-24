@@ -850,12 +850,17 @@ func (a *App) handleAddStaffingClaim(w http.ResponseWriter, r *http.Request) {
 			writeError(w, http.StatusConflict, "shift is full")
 			return
 		}
-		var claimID, recipientEmail string
+		before, err := loadStaffingState(ctx, tx, place.ItemID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load staffing item")
+			return
+		}
+		var claimID string
 		if err := tx.QueryRow(ctx, `
 			insert into event_staffing_claims (staffing_item_id, event_id, person_id, source, created_by_person_id)
 			values ($1, $2, $3, 'organizer', $4)
-			returning id, (select email from people where id = $3)
-		`, place.ItemID, place.EventID, targetID, actorID).Scan(&claimID, &recipientEmail); err != nil {
+			returning id
+		`, place.ItemID, place.EventID, targetID, actorID).Scan(&claimID); err != nil {
 			writeError(w, http.StatusInternalServerError, "could not add assignment")
 			return
 		}
@@ -864,23 +869,9 @@ func (a *App) handleAddStaffingClaim(w http.ResponseWriter, r *http.Request) {
 			return
 		}
 		txCtx := context.WithValue(ctx, txContextKey{}, tx)
-		if recipient := normalizeEmail(recipientEmail); recipient != "" {
-			if _, err := a.enqueueNotification(txCtx, tx, enqueueNotificationParams{
-				WorkspaceID:       place.WorkspaceID,
-				EventID:           place.EventID,
-				RecipientEmail:    recipient,
-				NotificationType:  "staffing.assignment",
-				RelatedType:       "event_staffing_item",
-				RelatedID:         place.ItemID,
-				IdempotencyKey:    "staffing_assignment:" + place.ItemID + ":" + recipient,
-				Subject:           fmt.Sprintf("%s: staffing assignment for %s", place.EventTitle, place.Title),
-				Body:              fmt.Sprintf("You have been assigned to %s at %s.", place.Title, place.EventTitle),
-				Preview:           fmt.Sprintf("Assignment for %s", place.Title),
-				CreatedByPersonID: actorID,
-			}); err != nil {
-				writeError(w, http.StatusInternalServerError, "could not enqueue notification")
-				return
-			}
+		if err := a.emailStaffingChange(txCtx, tx, before, actorID); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not enqueue notification")
+			return
 		}
 		if err := a.audit(txCtx, actorID, "staffing.claimed", "event_staffing_claim", claimID, map[string]any{
 			"eventId":        place.EventID,
@@ -949,6 +940,11 @@ func (a *App) handleRemoveStaffingClaim(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if status == "active" {
+		before, err := loadStaffingState(ctx, tx, place.ItemID)
+		if err != nil {
+			writeError(w, http.StatusInternalServerError, "could not load staffing item")
+			return
+		}
 		if _, err := tx.Exec(ctx, `
 			update event_staffing_claims
 			set status = 'removed', ended_at = now(), ended_by_person_id = $2
@@ -962,6 +958,10 @@ func (a *App) handleRemoveStaffingClaim(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		txCtx := context.WithValue(ctx, txContextKey{}, tx)
+		if err := a.emailStaffingChange(txCtx, tx, before, actorID); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not enqueue notification")
+			return
+		}
 		if err := a.audit(txCtx, actorID, "staffing.claim_removed", "event_staffing_claim", claimID, map[string]any{
 			"eventId":        place.EventID,
 			"staffingItemId": place.ItemID,

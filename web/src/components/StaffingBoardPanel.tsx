@@ -7,12 +7,14 @@ import { fromInputValue, typedTimesNote } from '../modules/showTime/showTime';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
 import {
   buildCreateRunOfShowPayload,
+  cancelStaffingQuestion,
   emptyRunOfShowForm,
   sortRunOfShowItems,
   staffingKindLabel,
   staffingStatusLabel,
   staffingWindowLabel,
 } from '../modules/runOfShow/runOfShowModel';
+import { ConfirmAction } from '../ui/ConfirmAction';
 import { StaffingShiftClaimsPanel } from './StaffingShiftClaimsPanel';
 
 type Option = { value: string; label: string };
@@ -90,7 +92,7 @@ export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assign
       <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Staffing</p>
       <h2 className="mt-2 text-2xl font-bold text-fg-primary">Staffing board</h2>
       <a className="mt-2 inline-block text-sm underline underline-offset-4" href={`/events/${eventId}/input-list`}>Open private input list / tech sheets</a>
-      <p className="mt-2 text-sm leading-6 text-fg-secondary">Track tasks and shifts, then assign them to workspace members or accepted participants.</p>
+      <p className="mt-2 text-sm leading-6 text-fg-secondary">Track tasks and shifts, then assign them to workspace members or accepted participants. People get an email when they get or lose a place on one that is still to come.</p>
 
       <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(7.5rem,100%),1fr))] gap-3">
         {([
@@ -296,14 +298,26 @@ export function StaffingBoardPanel({ eventId, timeZone, canManage, roles, assign
                             >
                               Mark completed
                             </button>
-                            <button
-                              className="btn-danger px-4 text-sm"
-                              type="button"
-                              onClick={() => updateItem(item.id, { status: 'cancelled' })}
-                              disabled={busy !== null || item.status === 'cancelled'}
-                            >
-                              Mark cancelled
-                            </button>
+                            {item.filledCount > 0 && item.status !== 'cancelled' ? (
+                              <ConfirmAction
+                                action="Mark cancelled"
+                                question={cancelStaffingQuestion(item)}
+                                keep={`Keep ${item.kind}`}
+                                opening="danger"
+                                confirming="danger"
+                                disabled={busy !== null}
+                                onConfirm={() => updateItem(item.id, { status: 'cancelled' })}
+                              />
+                            ) : (
+                              <button
+                                className="btn-danger px-4 text-sm"
+                                type="button"
+                                onClick={() => updateItem(item.id, { status: 'cancelled' })}
+                                disabled={busy !== null || item.status === 'cancelled'}
+                              >
+                                Mark cancelled
+                              </button>
+                            )}
                           </div>
                         </div>
                       ) : null}

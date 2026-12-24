@@ -82,6 +82,22 @@ export function staffingStatusLabel(status: EventStaffingItemDTO['status']) {
 }
 }
 
+/** Asks before an item is cancelled, and says what that means for the people on it. */
+export function cancelStaffingQuestion(item: Pick<EventStaffingItemDTO, 'title' | 'status' | 'startsAt' | 'filledCount' | 'claims'>, now = Date.now()) {
+	const question = `Cancel “${item.title}”?`;
+	const people = item.filledCount;
+	if (people === 0) return question;
+	// The server tells nobody about an item that has started or is completed.
+	const told = item.status !== 'completed' && (!item.startsAt || Date.parse(item.startsAt) > now);
+	const lose = people === 1
+		? `One person loses their place${told ? ' and gets an email' : ''}.`
+		: `${people} people lose their place${told ? ' and get an email' : ''}.`;
+	// Cancelling ends the claimed places and keeps the one assigned person.
+	const claimed = item.claims.length;
+	const reopen = claimed === 0 ? '' : claimed === people ? ' Opening it again does not bring them back.' : ' Opening it again brings back only the assigned person.';
+	return `${question} ${lose}${reopen}`;
+}
+
 export function staffingKindLabel(kind: EventStaffingItemDTO['kind']) {
 	return kind === 'task' ? 'Task' : 'Shift';
 }

@@ -1739,7 +1739,7 @@ func TestEventStaffingUpdateAPI(t *testing.T) {
 		t.Fatalf("unexpected member assignment response: %#v", assignedMemberObj)
 	}
 	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 1, 1)
-	assertStaffingAssignmentNotificationRecord(t, fx, taskID, memberEmail, "staffing.assignment", "staffing_assignment:"+taskID+":"+memberEmail, "Night Market", "Opening checklist", "Check lights and radios.")
+	assertStaffingAssignmentNotificationRecord(t, fx, taskID, memberEmail, "staffing.assignment", "Night Market", "Opening checklist", "Check lights and radios.")
 
 	repeatAssignedMember := patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/staffing/"+taskID, map[string]any{"assignedPersonId": memberID}, http.StatusOK)
 	if !reflect.DeepEqual(assignedMember.JSON, repeatAssignedMember.JSON) {
@@ -1774,7 +1774,7 @@ func TestEventStaffingUpdateAPI(t *testing.T) {
 	if clearedObj["status"] != "open" {
 		t.Fatalf("expected cleared assignee to reopen item, got %#v", clearedObj)
 	}
-	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 1, 1)
+	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 2, 2)
 	for _, field := range []string{"assignedPersonId", "assignedApplicationId", "assigneeName"} {
 		if _, ok := clearedObj[field]; ok {
 			t.Fatalf("expected cleared item to omit %s, got %#v", field, clearedObj)
@@ -1786,8 +1786,8 @@ func TestEventStaffingUpdateAPI(t *testing.T) {
 	if assignedApplicationObj["status"] != "assigned" || assignedApplicationObj["assignedApplicationId"] != acceptedAppID || assignedApplicationObj["assigneeName"] != "Alex Applicant" {
 		t.Fatalf("unexpected application assignment response: %#v", assignedApplicationObj)
 	}
-	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 2, 2)
-	assertStaffingAssignmentNotificationRecord(t, fx, taskID, "alex@example.test", "staffing.assignment", "staffing_assignment:"+taskID+":alex@example.test", "Night Market", "Opening checklist", "Happy to help.")
+	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 3, 3)
+	assertStaffingAssignmentNotificationRecord(t, fx, taskID, "alex@example.test", "staffing.assignment", "Night Market", "Opening checklist", "Happy to help.")
 
 	for _, payload := range []map[string]any{
 		{"assignedApplicationId": submittedAppID},
@@ -1804,7 +1804,7 @@ func TestEventStaffingUpdateAPI(t *testing.T) {
 	if completedObj["status"] != "completed" || completedAt == "" || completedBy != ownerID {
 		t.Fatalf("unexpected completed response: %#v", completedObj)
 	}
-	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 2, 2)
+	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 3, 3)
 
 	var beforeCount int
 	if err := fx.app.db.QueryRow(t.Context(), `
@@ -1838,7 +1838,7 @@ func TestEventStaffingUpdateAPI(t *testing.T) {
 	if cancelledObj["status"] != "cancelled" {
 		t.Fatalf("unexpected cancelled response: %#v", cancelledObj)
 	}
-	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 2, 2)
+	assertStaffingAssignmentNotificationCounts(t, fx, eventID, 3, 3)
 	for _, field := range []string{"completedAt", "completedByPersonId"} {
 		if _, ok := cancelledObj[field]; ok {
 			t.Fatalf("expected cancelled item to omit %s, got %#v", field, cancelledObj)
@@ -2509,21 +2509,21 @@ func assertStaffingAssignmentNotificationCounts(t *testing.T, fx lifecycleFixtur
 	}
 }
 
-func assertStaffingAssignmentNotificationRecord(t *testing.T, fx lifecycleFixture, staffingID, wantRecipient, wantType, wantKey, eventTitle, staffingTitle, forbiddenText string) {
+func assertStaffingAssignmentNotificationRecord(t *testing.T, fx lifecycleFixture, staffingID, wantRecipient, wantType, eventTitle, staffingTitle, forbiddenText string) {
 	t.Helper()
-	var notificationType, idempotencyKey, recipientEmail, subject, preview, body string
+	var notificationType, recipientEmail, subject, preview, body string
 	if err := fx.app.db.QueryRow(t.Context(), `
-		select n.notification_type, n.idempotency_key, n.recipient_email, n.subject, n.preview, o.body
+		select n.notification_type, n.recipient_email, n.subject, n.preview, o.body
 		from notification_events n
 		join email_outbox o on o.id = n.email_outbox_id
 		where n.related_id = $1
 		order by n.created_at desc
 		limit 1
-	`, staffingID).Scan(&notificationType, &idempotencyKey, &recipientEmail, &subject, &preview, &body); err != nil {
+	`, staffingID).Scan(&notificationType, &recipientEmail, &subject, &preview, &body); err != nil {
 		t.Fatal(err)
 	}
-	if notificationType != wantType || idempotencyKey != wantKey || recipientEmail != wantRecipient {
-		t.Fatalf("unexpected staffing notification identity for %s: type=%q key=%q recipient=%q", staffingID, notificationType, idempotencyKey, recipientEmail)
+	if notificationType != wantType || recipientEmail != wantRecipient {
+		t.Fatalf("unexpected staffing notification identity for %s: type=%q recipient=%q", staffingID, notificationType, recipientEmail)
 	}
 	if !strings.Contains(subject, eventTitle) || !strings.Contains(subject, staffingTitle) {
 		t.Fatalf("notification subject missing event/staffing: %q", subject)

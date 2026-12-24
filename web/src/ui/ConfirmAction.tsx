@@ -8,7 +8,7 @@ interface ConfirmActionProps {
   /** The button that leaves things as they are. */
   keep: string;
   /** How the button looks before it is pressed, and the one that confirms. */
-  opening?: 'primary' | 'secondary';
+  opening?: 'primary' | 'secondary' | 'danger';
   confirming?: 'primary' | 'danger';
   className?: string;
   disabled: boolean;
