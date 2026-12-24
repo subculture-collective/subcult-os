@@ -417,7 +417,8 @@ function PublicEventPage({ slug }: { slug: string }) {
                     </p>
                   </section>
                 ) : reservation ? (
-                  <section className="rounded-panel border border-status-success/20 bg-status-surface-success p-5">
+                  // Visitor statistics record neither this block nor what a guest copies from it.
+                  <section onCopy={(event) => event.stopPropagation()} className="rr-block rounded-panel border border-status-success/20 bg-status-surface-success p-5">
                     <p className={publicEyebrowClass}>Reservation confirmed</p>
                     <h2 className="mt-3 text-2xl font-bold text-fg-primary">Your ticket is ready</h2>
 

@@ -27,6 +27,11 @@ a string field can have in its `enum:"a,b"` tag, list a new route in
 replies, and name fields a response must never carry in `privateFields`. Request
 types stay hand-written in each client.
 
+Pages run no inline scripts and load scripts only from the site itself, because of the
+headers in `web/nginx.conf`; the Vite server does not send them. Private pages switch the
+hosting server's visitor statistics off. On a public page, put anything that belongs to one
+person in an element with the class `rr-block`. See `docs/development/web-response-headers.md`.
+
 Private stage plots use a separate `MEDIA_S3_PRIVATE_BUCKET` whose policy denies
 anonymous reads and public ACLs. Never reuse the public artwork bucket or return
 object-store URLs. Keep tech sheets out of public DTOs, publication and projection;

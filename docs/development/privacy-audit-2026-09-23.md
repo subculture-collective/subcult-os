@@ -42,6 +42,8 @@ No CSV/JSON bulk-export endpoint exists in this codebase today (grep for `export
 
 No metrics/tracing/analytics SDK is wired into `backend/internal/app` (no Prometheus, OpenTelemetry, or third-party analytics import). The only outbound signal beyond HTTP responses is the transactional email queue (`enqueueEmail`/`email_delivery.go`), which is not telemetry and is address-scoped to the actual recipient by design.
 
+The audit did not cover what the hosting server adds to the pages. See [visitor statistics](web-response-headers.md#visitor-statistics) (2026-12-24).
+
 ## At-rest email in audit/outbox tables
 
 `audit_entries.metadata` stores plaintext email addresses for `ticket.reserved` and `ticket.payment_started` (both intentionally: the actor is the ticket holder, and `audit_entries` has no HTTP read path). `email_outbox` necessarily stores the plaintext recipient to deliver the message. `GET /api/dev/email-outbox` (`email_outbox.go`) returns 404 when `config.AppEnv == "production"` and otherwise requires a valid session (`requirePersonID`). Before this slice it listed the newest 25 rows for any signed-in person, which let one workspace read another workspace's plaintext invitation and ticket recipients in development and staging environments. It is now scoped to messages addressed to the caller's own account email, the caller's own identity challenges, and invitations or ticket confirmations that belong to a workspace the caller is currently a member of. `TestDevEmailOutboxScopedToCaller` pins this.
