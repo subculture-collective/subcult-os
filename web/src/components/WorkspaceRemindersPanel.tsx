@@ -2,6 +2,7 @@ import { postJSON } from '../api';
 import type { ReminderEventDTO } from '../domain';
 import { formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { plainWords } from '../modules/plainWords';
 import { loadWorkspaceReminders } from '../modules/workspace/workspaceLoaders';
 
 type WorkspaceRemindersPanelProps = {
@@ -63,11 +64,11 @@ export function WorkspaceRemindersPanel({ workspaceId, canManage, notices }: Wor
                 <div>
                   <p className="text-sm font-semibold text-fg-primary">{reminder.subject}</p>
                   <p className="mt-1 text-sm text-fg-secondary">
-                    {reminder.recipientEmail} · {reminder.reminderType}
+                    {reminder.recipientEmail} · {plainWords(reminder.reminderType)}
                   </p>
                 </div>
                 <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                  {reminder.status}
+                  {plainWords(reminder.status)}
                 </span>
               </div>
 

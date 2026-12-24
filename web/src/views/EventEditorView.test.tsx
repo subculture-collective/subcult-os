@@ -453,7 +453,7 @@ describe('role applications and participants', () => {
   it('keeps the message out of the participant roster', async () => {
     await open(publishedEvent, 'owner');
     const roster = await panel('Participant roster');
-    for (const shown of ['Accepted participants', 'Performer', 'Alex', 'confirmed']) expect(text(roster)).toContain(shown);
+    for (const shown of ['Accepted participants', 'Performer', 'Alex', 'Confirmed']) expect(text(roster)).toContain(shown);
     expect(text(roster)).not.toContain('Bring a keyboard.');
   });
 });
@@ -526,7 +526,7 @@ describe('activity', () => {
     await open(closedEvent, 'organizer', { 'GET /api/events/event-1/notifications': [notification, second] });
     const activity = await panel('Notification activity');
     await within(activity).findByText(/2 queued notifications/);
-    for (const shown of ['alex@example.com', 'role_application.accepted', 'Application accepted for Performer', 'staffing.assignment', 'morgan@example.com']) expect(text(activity)).toContain(shown);
+    for (const shown of ['alex@example.com', 'Role application accepted', 'Application accepted for Performer', 'Staffing assignment', 'morgan@example.com']) expect(text(activity)).toContain(shown);
     for (const hidden of ['Bring a keyboard.', 'Bring the banner.', 'Move doors earlier.', 'Counted short at closeout']) expect(text(activity)).not.toContain(hidden);
     const reminders = await panel('Reminder activity');
     expect(await within(reminders).findByText('Reminder subject')).toBeTruthy();
@@ -561,7 +561,7 @@ describe('archive', () => {
   it('shows the record and offers the next draft', async () => {
     await open(closedEvent, 'owner');
     const record = await panel('Private archive');
-    for (const shown of ['Created', 'Updated', 'report-1', 'settlement-1', 'Participant record', 'Blair', 'accepted', 'Staffing record', 'Door shift',
+    for (const shown of ['Created', 'Updated', 'report-1', 'settlement-1', 'Participant record', 'Blair', 'Role PerformerAccepted', 'Staffing record', 'Door shift',
       'Unresolved staffing. Check it before planning the next draft.', 'Back to workspace archive', 'Private notes stay in the archive. The next draft starts clean.',
       'Use these notes while planning the next event.', 'Seed next draft', 'Move doors earlier.']) expect(text(record)).toContain(shown);
     expect(text(record)).not.toContain('alex@example.com');

@@ -4,6 +4,7 @@ import type { EventRoleApplicationDTO, EventRoleDTO } from '../domain';
 import { loadEventEditorApplications } from '../modules/eventEditor/eventEditorLoaders';
 import { applicationReviewStatusOptions, buildRoleNameById, formatDateTime } from '../modules/eventEditor/eventEditorModel';
 import { usePanel, type PageNotices } from '../modules/panels/usePanel';
+import { plainWords } from '../modules/plainWords';
 
 type RoleApplicationsPanelProps = {
   eventId: string;
@@ -78,7 +79,7 @@ export function RoleApplicationsPanel({ eventId, roles, canReview, notices, onRe
                     <p className="mt-1 text-sm text-fg-secondary">{application.applicantEmail}{application.access ? ` · ${accessNotes[application.access]}` : ''}</p>
                   </div>
                   <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[0.7rem] font-semibold uppercase tracking-[0.2em] text-fg-primary">
-                    {application.status}
+                    {plainWords(application.status)}
                   </span>
                 </div>
 

@@ -238,7 +238,7 @@ func (a *App) handleApplyCulturalImport(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if req.Mode == "create" && (!fields["name"] || !fields["startsAt"]) {
-		writeError(w, 400, "create requires name and startsAt")
+		writeError(w, 400, "A new listing needs the name and the start time.")
 		return
 	}
 	if req.Mode == "correction" && (req.OccurrenceID == "" || req.ExpectedUpdatedAt == "") {

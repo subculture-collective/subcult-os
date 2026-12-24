@@ -34,7 +34,7 @@ func cleanRefundNote(pricingMode, note string) (string, error) {
 	}
 	note = strings.TrimSpace(note)
 	if utf8.RuneCountInString(note) > maxRefundNoteLength {
-		return "", refuse(http.StatusBadRequest, fmt.Sprintf("refundNote must be %d characters or fewer", maxRefundNoteLength))
+		return "", refuse(http.StatusBadRequest, fmt.Sprintf("The note can have at most %d characters.", maxRefundNoteLength))
 	}
 	return note, nil
 }

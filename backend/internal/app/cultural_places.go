@@ -106,12 +106,12 @@ func validatePlaceCoordinates(coordinatesPublic bool, lat, lon *string) (sql.Nul
 		return sql.NullString{}, sql.NullString{}, nil
 	}
 	if lat == nil || lon == nil || strings.TrimSpace(*lat) == "" || strings.TrimSpace(*lon) == "" {
-		return sql.NullString{}, sql.NullString{}, errors.New("publicLatitude and publicLongitude are required when coordinatesPublic is true")
+		return sql.NullString{}, sql.NullString{}, errors.New("Enter the latitude and longitude, or keep them private.")
 	}
 	latitude := strings.TrimSpace(*lat)
 	longitude := strings.TrimSpace(*lon)
 	if len(latitude) > 20 || len(longitude) > 20 {
-		return sql.NullString{}, sql.NullString{}, errors.New("publicLatitude and publicLongitude must be 20 characters or fewer")
+		return sql.NullString{}, sql.NullString{}, errors.New("Latitude and longitude can each have at most 20 characters.")
 	}
 	return sql.NullString{String: latitude, Valid: true}, sql.NullString{String: longitude, Valid: true}, nil
 }

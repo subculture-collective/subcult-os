@@ -198,11 +198,11 @@ func (a *App) handleCreateChannelBinding(w http.ResponseWriter, r *http.Request)
 	label := strings.TrimSpace(req.Label)
 	serverID, channelID := strings.TrimSpace(req.ServerID), strings.TrimSpace(req.ChannelID)
 	if label == "" || len([]rune(label)) > 80 {
-		writeError(w, http.StatusBadRequest, "label must be 1..80 characters")
+		writeError(w, http.StatusBadRequest, "Enter a label of at most 80 characters.")
 		return
 	}
 	if !discordSnowflake.MatchString(serverID) || !discordSnowflake.MatchString(channelID) {
-		writeError(w, http.StatusBadRequest, "serverId and channelId must be Discord snowflake ids")
+		writeError(w, http.StatusBadRequest, "Enter the Discord server ID and channel ID, each a number of 17 to 20 digits.")
 		return
 	}
 	tx, err := a.db.Begin(r.Context())

@@ -124,16 +124,16 @@ func (a *App) handleCreateListmonkBinding(w http.ResponseWriter, r *http.Request
 	label, sender, disclosure := strings.TrimSpace(req.Label), normalizeEmail(req.SenderAddress), strings.TrimSpace(req.DisclosureVersion)
 	switch {
 	case label == "" || len([]rune(label)) > 80:
-		writeError(w, http.StatusBadRequest, "label must be 1..80 characters")
+		writeError(w, http.StatusBadRequest, "Enter a label of at most 80 characters.")
 		return
 	case req.ListID < 1 || req.ListID > 1<<31-1 || req.TemplateID < 1 || req.TemplateID > 1<<31-1:
-		writeError(w, http.StatusBadRequest, "listId and templateId must be positive listmonk ids")
+		writeError(w, http.StatusBadRequest, "Enter the list ID and the template ID from listmonk, both above zero.")
 		return
 	case !listmonkSenderAddress.MatchString(sender):
-		writeError(w, http.StatusBadRequest, "senderAddress must be an email address")
+		writeError(w, http.StatusBadRequest, "Enter the email address of the sender.")
 		return
 	case disclosure == "" || len([]rune(disclosure)) > 80:
-		writeError(w, http.StatusBadRequest, "disclosureVersion must be 1..80 characters")
+		writeError(w, http.StatusBadRequest, "Enter the disclosure version, at most 80 characters.")
 		return
 	}
 	var kork *korkPolicyBody
@@ -141,7 +141,7 @@ func (a *App) handleCreateListmonkBinding(w http.ResponseWriter, r *http.Request
 		listURL, urlOK := normalizeKorkListURL(req.KorkPolicy.ListURL)
 		kork = &korkPolicyBody{ListURL: listURL, Sender: req.KorkPolicy.Sender, Purpose: req.KorkPolicy.Purpose, Disclosure: req.KorkPolicy.Disclosure}
 		if !urlOK || kork.Sender == "" || len(kork.Sender) > 200 || kork.Purpose == "" || len(kork.Purpose) > 200 || kork.Disclosure == "" || len(kork.Disclosure) > 1000 {
-			writeError(w, http.StatusBadRequest, "korkPolicy needs an https listUrl and the exact sender, purpose and disclosure text")
+			writeError(w, http.StatusBadRequest, "Kork receipts need the https:// address of the list and the exact sender, purpose and disclosure text.")
 			return
 		}
 	}

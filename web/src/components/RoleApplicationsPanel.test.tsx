@@ -38,7 +38,7 @@ it('keeps the chosen status after a failed review', async () => {
   const panel = await accept();
   expect(await screen.findByText('could not review application')).toBeTruthy();
   expect(within(panel).getByLabelText('Status')).toHaveProperty('value', 'accepted');
-  expect(within(panel).getByText('submitted', { selector: 'span' })).toBeTruthy();
+  expect(within(panel).getByText('Submitted', { selector: 'span' })).toBeTruthy();
 });
 
 it('drops the applications when a review shows that access was lost', async () => {

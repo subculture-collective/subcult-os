@@ -238,7 +238,7 @@ func (a *App) handleCreateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if utf8.RuneCountInString(participantRequirements) > 2000 {
-		writeError(w, http.StatusBadRequest, "participantRequirements must be 2000 characters or fewer")
+		writeError(w, http.StatusBadRequest, "The requirements can have at most 2000 characters.")
 		return
 	}
 	startsAt, err := parseOptionalRFC3339Time(req.StartsAt)
@@ -252,7 +252,7 @@ func (a *App) handleCreateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if startsAt != nil && endsAt != nil && endsAt.Before(*startsAt) {
-		writeError(w, http.StatusBadRequest, "endsAt must be greater than or equal to startsAt")
+		writeError(w, http.StatusBadRequest, "The end cannot be before the start.")
 		return
 	}
 
@@ -358,7 +358,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 	if req.ParticipantRequirements != nil {
 		requirements := strings.TrimSpace(*req.ParticipantRequirements)
 		if utf8.RuneCountInString(requirements) > 2000 {
-			writeError(w, http.StatusBadRequest, "participantRequirements must be 2000 characters or fewer")
+			writeError(w, http.StatusBadRequest, "The requirements can have at most 2000 characters.")
 			return
 		}
 		requestedParticipantRequirements = &requirements
@@ -374,7 +374,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if startsAt != nil && endsAt != nil && endsAt.Before(*startsAt) {
-		writeError(w, http.StatusBadRequest, "endsAt must be greater than or equal to startsAt")
+		writeError(w, http.StatusBadRequest, "The end cannot be before the start.")
 		return
 	}
 	var requestedPersonID *string
@@ -411,7 +411,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if req.ReleaseCutoffHours != nil && (*req.ReleaseCutoffHours < 0 || *req.ReleaseCutoffHours > maxStaffingReleaseCutoffHours) {
-		writeError(w, http.StatusBadRequest, fmt.Sprintf("releaseCutoffHours must be between 0 and %d", maxStaffingReleaseCutoffHours))
+		writeError(w, http.StatusBadRequest, fmt.Sprintf("The number of hours must be between 0 and %d.", maxStaffingReleaseCutoffHours))
 		return
 	}
 	var requestedRoleIDs []string
@@ -421,7 +421,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 		for _, raw := range *req.ClaimRoleIDs {
 			roleID := strings.ToLower(strings.TrimSpace(raw))
 			if !validUUID(roleID) {
-				writeError(w, http.StatusBadRequest, "claimRoleIds must be roles of this event")
+				writeError(w, http.StatusBadRequest, "Choose roles of this event.")
 				return
 			}
 			if _, ok := seen[roleID]; ok {
@@ -431,7 +431,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 			requestedRoleIDs = append(requestedRoleIDs, roleID)
 		}
 		if len(requestedRoleIDs) > 50 {
-			writeError(w, http.StatusBadRequest, "claimRoleIds must contain 50 roles or fewer")
+			writeError(w, http.StatusBadRequest, "Choose at most 50 roles.")
 			return
 		}
 	}
@@ -533,7 +533,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 				  and (wm.expires_at is null or wm.expires_at > now())
 			)
 		`, workspaceID, *requestedPersonID).Scan(&member); err != nil || !member {
-			writeError(w, http.StatusBadRequest, "assignedPersonId must be an active workspace member")
+			writeError(w, http.StatusBadRequest, "Choose someone who is in this workspace.")
 			return
 		}
 		candidate := sql.NullString{String: *requestedPersonID, Valid: true}
@@ -554,7 +554,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 				  and status in ('accepted', 'confirmed')
 			)
 		`, *requestedApplicationID, lockedEventID).Scan(&accepted); err != nil || !accepted {
-			writeError(w, http.StatusBadRequest, "assignedApplicationId must be an accepted or confirmed application for this event")
+			writeError(w, http.StatusBadRequest, "Choose someone whose application for this event is accepted or confirmed.")
 			return
 		}
 		candidate := sql.NullString{String: *requestedApplicationID, Valid: true}
@@ -595,7 +595,7 @@ func (a *App) handleUpdateEventStaffing(w http.ResponseWriter, r *http.Request) 
 			return
 		}
 		if matched != len(requestedRoleIDs) {
-			writeError(w, http.StatusBadRequest, "claimRoleIds must be roles of this event")
+			writeError(w, http.StatusBadRequest, "Choose roles of this event.")
 			return
 		}
 		if !sameStringSet(currentRoleIDs, requestedRoleIDs) {

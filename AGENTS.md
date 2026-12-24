@@ -27,6 +27,10 @@ a string field can have in its `enum:"a,b"` tag, list a new route in
 replies, and name fields a response must never carry in `privateFields`. Request
 types stay hand-written in each client.
 
+A refusal that a person can reach from a form is a sentence that says what to do, because
+the clients show it as it is. Name an API field only where nothing but a script can fail
+the check. Show statuses and types of the API as words (`plainWords` on the website).
+
 Pages run no inline scripts and load scripts only from the site itself, because of the
 headers in `web/nginx.conf`; the Vite server does not send them. Private pages switch the
 hosting server's visitor statistics off. On a public page, put anything that belongs to one

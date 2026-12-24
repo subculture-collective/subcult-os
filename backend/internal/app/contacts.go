@@ -115,7 +115,7 @@ func (a *App) handleCreateContact(w http.ResponseWriter, r *http.Request) {
 
 	displayName := strings.TrimSpace(req.DisplayName)
 	if displayName == "" {
-		writeError(w, http.StatusBadRequest, "displayName is required")
+		writeError(w, http.StatusBadRequest, "Enter a name.")
 		return
 	}
 	notes := strings.TrimSpace(req.Notes)
@@ -205,7 +205,7 @@ func (a *App) handleUpdateContact(w http.ResponseWriter, r *http.Request) {
 	if req.DisplayName != nil {
 		displayName := strings.TrimSpace(*req.DisplayName)
 		if displayName == "" {
-			writeError(w, http.StatusBadRequest, "displayName is required")
+			writeError(w, http.StatusBadRequest, "Enter a name.")
 			return
 		}
 		requestedDisplayName = &displayName

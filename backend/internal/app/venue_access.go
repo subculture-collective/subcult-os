@@ -99,7 +99,7 @@ func (a *App) handleCreateVenueAccessPlace(w http.ResponseWriter, r *http.Reques
 	req.Name = strings.TrimSpace(req.Name)
 	key, err := uuid.Parse(req.RequestKey)
 	if err != nil || key == uuid.Nil || req.Name == "" || !accessTextValid(req.Name, 600) {
-		writeError(w, 400, "a bounded venue name and nonzero requestKey are required")
+		writeError(w, 400, "Enter a venue name of at most 600 characters.")
 		return
 	}
 	tx, err := a.db.Begin(r.Context())

@@ -64,7 +64,7 @@ func parseEventEnd(input *string, previous sql.NullTime, start time.Time) (sql.N
 		}
 	}
 	if end.Valid && !end.Time.After(start) {
-		return end, errors.New("endsAt must be after startsAt")
+		return end, errors.New("The end must be after the start.")
 	}
 	return end, nil
 }
@@ -108,7 +108,7 @@ func (a *App) handleCreateAvailabilityPoll(w http.ResponseWriter, r *http.Reques
 	for _, option := range req.Options {
 		zone, err := time.LoadLocation(option.Timezone)
 		if err != nil || option.Timezone == "" || zone == time.Local || option.StartsAt.IsZero() || option.EndsAt != nil && !option.EndsAt.After(option.StartsAt) {
-			writeError(w, http.StatusBadRequest, "options require valid instants, intervals and IANA timezones")
+			writeError(w, http.StatusBadRequest, "Every option needs a start and a time zone, and an end after the start if it has one.")
 			return
 		}
 		key := option.StartsAt.UTC().Format(time.RFC3339Nano)

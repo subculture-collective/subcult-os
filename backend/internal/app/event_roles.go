@@ -198,7 +198,7 @@ func (a *App) handleCreateEventRole(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if req.Capacity < 0 {
-		writeError(w, http.StatusBadRequest, "capacity must be non-negative")
+		writeError(w, http.StatusBadRequest, "The number of places cannot be negative.")
 		return
 	}
 	rolePublic := true
@@ -259,7 +259,7 @@ func (a *App) handleUpdateEventRole(w http.ResponseWriter, r *http.Request) {
 		requestedDescription = &description
 	}
 	if req.Capacity != nil && *req.Capacity < 0 {
-		writeError(w, http.StatusBadRequest, "capacity must be non-negative")
+		writeError(w, http.StatusBadRequest, "The number of places cannot be negative.")
 		return
 	}
 

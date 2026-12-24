@@ -106,19 +106,19 @@ func validateFinanceLine(req *financeLineReq) (*time.Time, *time.Time, error) {
 		return nil, nil, errors.New("invalid direction")
 	}
 	if req.AmountCents < 0 || req.AmountCents > 1000000000 {
-		return nil, nil, errors.New("amountCents must be 0..1000000000")
+		return nil, nil, errors.New("The amount must be between 0 and 10,000,000.")
 	}
 	if req.AmountCents == 0 && req.CorrectsLineID == nil {
-		return nil, nil, errors.New("original amountCents must be positive")
+		return nil, nil, errors.New("Enter an amount above zero.")
 	}
 	if len(req.Currency) != 3 || strings.IndexFunc(req.Currency, func(r rune) bool { return r < 'a' || r > 'z' }) >= 0 {
-		return nil, nil, errors.New("currency must be a lowercase three-letter code")
+		return nil, nil, errors.New("Enter the currency as three letters, such as usd.")
 	}
 	if req.Label == "" || len(req.Label) > 240 || strings.IndexFunc(req.Label, unicode.IsControl) >= 0 {
-		return nil, nil, errors.New("invalid label")
+		return nil, nil, errors.New("Enter a label on one line, at most 240 characters.")
 	}
 	if req.Reason == "" || len(req.Reason) > 2000 || strings.IndexFunc(req.Reason, unicode.IsControl) >= 0 {
-		return nil, nil, errors.New("invalid reason")
+		return nil, nil, errors.New("Enter a reason on one line, at most 2000 characters.")
 	}
 	if !validFinanceUUID(req.RequestKey) {
 		return nil, nil, errors.New("requestKey must be UUID")
@@ -140,7 +140,7 @@ func validateFinanceLine(req *financeLineReq) (*time.Time, *time.Time, error) {
 	}
 	if req.EntryType == "actual_payment" {
 		if occurred == nil {
-			return nil, nil, errors.New("occurredAt is required for actual_payment")
+			return nil, nil, errors.New("Enter when the payment was made.")
 		}
 	} else if occurred != nil {
 		return nil, nil, errors.New("occurredAt only applies to actual_payment")
@@ -317,7 +317,7 @@ func (a *App) handleCreateEventFinanceLine(w http.ResponseWriter, r *http.Reques
 		var typ, dir, currency string
 		err = tx.QueryRow(txCtx, "select entry_type,direction,currency from event_finance_lines where id=$1 and event_id=$2 and corrects_line_id is null", payableID, event.ID).Scan(&typ, &dir, &currency)
 		if err != nil || typ != "payable" || dir != "expense" || currency != req.Currency {
-			writeError(w, 400, "payableLineId must reference same-event original payable with matching currency")
+			writeError(w, 400, "Choose an amount owed for this event in the same currency.")
 			return
 		}
 	}

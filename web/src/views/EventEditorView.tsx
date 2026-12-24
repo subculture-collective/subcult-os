@@ -26,6 +26,7 @@ import {
 	loadEventEditorWorkspace,
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
+import { plainWords } from '../modules/plainWords';
 import { ActionNotice } from '../ui/ActionNotice';
 import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPanel';
 import { CloseEventButton } from '../components/CloseEventButton';
@@ -143,7 +144,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       members: buildStaffingMemberOptions(currentWorkspace?.members ?? []),
       participants: participants.map((participant) => ({
         value: `participant:${participant.applicationId}`,
-        label: `${participant.applicantName} • ${participant.roleName} • ${participant.status}`,
+        label: `${participant.applicantName} • ${participant.roleName} • ${plainWords(participant.status)}`,
       })),
     }),
     [currentWorkspace?.members, participants],

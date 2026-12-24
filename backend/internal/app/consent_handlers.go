@@ -73,7 +73,7 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 	}
 	recipient := normalizeEmail(req.RecipientAddress)
 	if !validEmail(recipient) {
-		writeError(w, http.StatusBadRequest, "recipientAddress is required")
+		writeError(w, http.StatusBadRequest, "Enter an email address.")
 		return
 	}
 	// Only announcement grants are meaningful to record: transactional
