@@ -75,20 +75,21 @@ func lockEventForTickets(ctx context.Context, tx pgx.Tx, kind ticketKind, slugOr
 	return event, nil
 }
 
-// maxTicketsPerAddress is how many tickets of one show an email address can hold, so that
-// one person cannot take them all.
+// maxTicketsPerAddress is how many tickets of one show an email address can get, so that one
+// person cannot take them all. A free ticket that was given back still counts: each one sends
+// two emails to an address that may not belong to the person who asked.
 const maxTicketsPerAddress = 10
 
-// countHeldTickets counts the event's tickets, and those of one address. It runs after
+// countHeldTickets counts the event's tickets, and those that one address got. It runs after
 // the caller has locked the event row. It must be a
 // separate statement: a statement that began before it waited on that row lock
 // can otherwise keep a snapshot from before the previous reservation's commit.
 func countHeldTickets(ctx context.Context, tx pgx.Tx, eventID, email string) (held, byAddress int, err error) {
 	err = tx.QueryRow(ctx, `
-		select count(*), count(*) filter (where email = $2)
+		select count(*) filter (where payment_status not in ('cancelled', 'refunded')),
+		       count(*) filter (where email = $2 and (payment_status not in ('cancelled', 'refunded') or amount_cents = 0))
 		from tickets
 		where event_id = $1
-		  and payment_status not in ('cancelled', 'refunded')
 	`, eventID, email).Scan(&held, &byAddress)
 	return held, byAddress, err
 }
@@ -111,7 +112,7 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 	case ticketJourneyIsFull(event.TicketAllocation, held):
 		return ticketRow{}, &ticketRefusal{http.StatusConflict, "event is full"}
 	case kind != testTicket && byAddress >= maxTicketsPerAddress:
-		return ticketRow{}, &ticketRefusal{http.StatusConflict, fmt.Sprintf("this email address already has %d tickets for this show, and that is the most it can have", byAddress)}
+		return ticketRow{}, &ticketRefusal{http.StatusConflict, fmt.Sprintf("this email address already got %d tickets for this show, and that is the most it can have", byAddress)}
 	case kind == freeTicket && pricing != "free":
 		return ticketRow{}, &ticketRefusal{http.StatusConflict, "paid checkout is required for this event"}
 	}

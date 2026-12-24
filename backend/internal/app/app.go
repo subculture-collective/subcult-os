@@ -330,6 +330,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/brevo/webhook", a.handleBrevoWebhook)
 	a.mux.HandleFunc("POST /api/backline/receipts", a.handleBacklineReceipt)
 	a.mux.HandleFunc("GET /api/tickets/{code}", a.handleGetTicket)
+	a.mux.HandleFunc("POST /api/tickets/{code}/give-back", a.handleGiveBackTicket)
 	a.mux.HandleFunc("GET /api/events/{eventID}/input-list", a.handleInputList)
 	a.mux.HandleFunc("PUT /api/events/{eventID}/input-list/order", a.handleOrderInputList)
 	a.mux.HandleFunc("PUT /api/events/{eventID}/tech-sheets/{actID}", a.handlePutTechSheet)

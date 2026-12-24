@@ -4,6 +4,7 @@ import (
 	"net/http"
 	"strings"
 	"testing"
+	"time"
 )
 
 func TestOneAddressHoldsOnlySoManyTickets(t *testing.T) {
@@ -14,7 +15,7 @@ func TestOneAddressHoldsOnlySoManyTickets(t *testing.T) {
 		postJSON(t, fx.app, nil, path, map[string]any{"email": fx.email("one")}, http.StatusOK)
 	}
 	refused := postJSON(t, fx.app, nil, path, map[string]any{"email": strings.ToUpper(fx.email("one"))}, http.StatusConflict)
-	if !strings.Contains(refused.Body, "already has 10 tickets") {
+	if !strings.Contains(refused.Body, "already got 10 tickets") {
 		t.Fatal(refused.Body)
 	}
 	postJSON(t, fx.app, nil, path, map[string]any{"email": fx.email("two")}, http.StatusOK)
@@ -113,4 +114,92 @@ func TestOnlyAFreeTicketThatNobodyUsedIsCancelled(t *testing.T) {
 	setCancelled(nil)
 	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/end-of-night", map[string]any{}, http.StatusOK)
 	refused(eventID, late, http.StatusConflict, "has closed")
+}
+
+func TestGuestGivesAFreeTicketBack(t *testing.T) {
+	r := newRefundFixture(t)
+	fx := r.lifecycleFixture
+	start := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC) // createEvent's start.
+	fx.app.now = func() time.Time { return start.AddDate(0, 0, -3) }
+	eventID := mustString(t, createEvent(t, fx, "Free Show", 2), "id")
+	slug := mustString(t, publishEvent(t, fx, eventID), "publicSlug")
+	reserve := func(who string, want int) string {
+		t.Helper()
+		reply := postJSON(t, fx.app, nil, "/api/public/events/"+slug+"/reservations", map[string]any{"email": fx.email(who)}, want)
+		if want != http.StatusOK {
+			return ""
+		}
+		return mustString(t, reply.JSON, "code")
+	}
+	giveBack := func(code string, want int) testResponse {
+		t.Helper()
+		return postJSON(t, fx.app, nil, "/api/tickets/"+code+"/give-back", map[string]any{}, want)
+	}
+	lastEmail := func(who string) string {
+		t.Helper()
+		var body string
+		if err := fx.app.db.QueryRow(t.Context(), `select coalesce(max(body), '') from email_outbox where related_type = 'ticket_cancelled' and recipient_email = $1`, fx.email(who)).Scan(&body); err != nil {
+			t.Fatal(err)
+		}
+		return body
+	}
+
+	kept, given := reserve("kept", http.StatusOK), reserve("given", http.StatusOK)
+	reserve("next", http.StatusConflict) // Full.
+	for range 2 {
+		if ticket := mustObject(t, giveBack(given, http.StatusOK).JSON); ticket["paymentStatus"] != "cancelled" || ticket["code"] != given {
+			t.Fatalf("ticket = %v", ticket)
+		}
+	}
+	if body := lastEmail("given"); !strings.Contains(body, "Your free ticket for Free Show was given back") || !strings.HasSuffix(body, fx.app.publicEventURL(slug)) {
+		t.Fatalf("email = %q", body)
+	}
+	var told, logged int
+	if err := fx.app.db.QueryRow(t.Context(), `
+		select (select count(*) from email_outbox where related_type = 'ticket_cancelled' and recipient_email = $1),
+		       (select count(*) from audit_entries a join tickets t on t.id::text = a.subject_id::text where t.code = $2 and a.action = 'ticket.given_back' and a.actor_person_id is null)
+	`, fx.email("given"), given).Scan(&told, &logged); err != nil {
+		t.Fatal(err)
+	}
+	if told != 1 || logged != 1 {
+		t.Fatalf("emails = %d, audit entries = %d", told, logged)
+	}
+	next := reserve("next", http.StatusOK) // The place is free again.
+
+	giveBack("nothing", http.StatusNotFound)
+	if refused := giveBack(r.code, http.StatusConflict); !strings.Contains(refused.Body, "Ask the organizer about a refund.") {
+		t.Fatal(refused.Body)
+	}
+	setStatus := func(status string) {
+		t.Helper()
+		if _, err := fx.app.db.Exec(t.Context(), `update tickets set status = $2 where code = $1`, next, status); err != nil {
+			t.Fatal(err)
+		}
+	}
+	setStatus("checked_in")
+	giveBack(next, http.StatusConflict)
+	setStatus("reserved")
+	fx.app.now = func() time.Time { return start.AddDate(0, 0, 1) }
+	giveBack(kept, http.StatusConflict)
+
+	// A postponed show has no new tickets to offer, and its old date does not matter.
+	fx.app.now = func() time.Time { return start.AddDate(0, 0, -3) }
+	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/postpone", map[string]any{}, http.StatusOK)
+	fx.app.now = func() time.Time { return start.AddDate(0, 0, 1) }
+	giveBack(kept, http.StatusOK)
+	if body := lastEmail("kept"); !strings.HasSuffix(body, "contact the organizer.") {
+		t.Fatalf("email = %q", body)
+	}
+}
+
+func TestGivingTicketsBackDoesNotAllowMore(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	fx.app.now = func() time.Time { return time.Date(2026, 6, 28, 20, 0, 0, 0, time.UTC) }
+	eventID := mustString(t, createEvent(t, fx, "Free Show", 60), "id")
+	path := "/api/public/events/" + mustString(t, publishEvent(t, fx, eventID), "publicSlug") + "/reservations"
+	for range maxTicketsPerAddress {
+		code := mustString(t, postJSON(t, fx.app, nil, path, map[string]any{"email": fx.email("one")}, http.StatusOK).JSON, "code")
+		postJSON(t, fx.app, nil, "/api/tickets/"+code+"/give-back", map[string]any{}, http.StatusOK)
+	}
+	postJSON(t, fx.app, nil, path, map[string]any{"email": fx.email("one")}, http.StatusConflict)
 }

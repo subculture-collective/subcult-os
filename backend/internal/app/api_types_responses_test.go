@@ -113,6 +113,7 @@ var responseTypes = map[string]string{
 	"POST /api/public/events/{slug}/role-applications":                                                     "EventRoleApplicationDTO",
 	"GET /api/public/events/{slug}/roles":                                                                  "EventRoleDTO[]",
 	"GET /api/tickets/{code}":                                                                              "TicketDTO",
+	"POST /api/tickets/{code}/give-back":                                                                   "TicketDTO",
 	"GET /api/v1/auth/atproto/links":                                                                       "ATProtoLinksDTO",
 	"POST /api/v1/auth/atproto/start":                                                                      "ATProtoStartDTO",
 	"POST /api/workspaces":                                                                                 "WorkspaceDTO",

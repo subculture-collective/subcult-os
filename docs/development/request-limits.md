@@ -6,7 +6,7 @@ the code; none is a setting.
 | What | Limit | Counted for | Kept in |
 | --- | --- | --- | --- |
 | Tickets, free and paid | 60 in 10 minutes | the network | memory |
-| Tickets, free and paid, that count at the same time | 10 for each show | the email address | database |
+| Tickets, free and paid. A free one still counts after it was cancelled or given back | 10 for each show | the email address | database |
 | Sign-ups | 30 in an hour | the network | memory |
 | Signing in, confirming an email and recovering an account, together | 100 in 10 minutes | the network | memory |
 | Applications for a role | 30 in an hour | the network | memory |
