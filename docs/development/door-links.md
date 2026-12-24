@@ -29,7 +29,19 @@ Two simultaneous scans produce one admission and one `409 already checked in`.
 
 Search requires three characters, matches names literally and codes only in
 full, never searches email, and returns at most 20 admission-only records. A
-link's records carry no ticket code, because `GET /api/tickets/{code}` answers
+name lists only tickets that are free or paid, so abandoned checkouts and
+refunds do not fill the list. A full code also finds a ticket that no longer
+gives entry, with the reason in words for door staff (`refusal`): the payment
+has not arrived, or the ticket was cancelled, refunded or never paid for. The
+signed-in door works the same way, and a refused check-in answers with the same
+sentence.
+
+The signed-in door answers a repeated check-in with success, so a request can be
+sent again after a lost reply. `alreadyCheckedIn` tells the two apart: it is false
+only in the answer that admitted the guest. The door page and the app show a used
+ticket as a warning, because it may be a copy.
+
+A link's records carry no ticket code, because `GET /api/tickets/{code}` answers
 with the guest's email; the client checks a guest in by ticket ID instead. Search
 and check-in share a database-backed budget of 60 requests per link per minute.
 Responses are `private, no-store`; requests, headers and tokens are not logged.

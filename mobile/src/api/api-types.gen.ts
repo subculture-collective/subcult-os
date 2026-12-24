@@ -322,8 +322,10 @@ export interface DoorTicketDTO {
   code: string;
   displayName: string | null;
   admissionEligible: boolean;
+  refusal: string | null;
   status: 'reserved' | 'checked_in';
   checkedInAt: string | null;
+  alreadyCheckedIn: boolean;
 }
 
 export interface EventAccessHistoryDTO {

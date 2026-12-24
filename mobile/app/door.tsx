@@ -17,6 +17,8 @@ import {
   doorCheckInButtonLabel,
 } from '@/modules/tickets/ticketJourney';
 
+const doorTones = { Ready: 'neutral', 'Checked in': 'success', 'Already checked in': 'warning', 'Not eligible': 'danger' } as const;
+
 export default function DoorScreen() {
   const tokens = useThemeTokens();
   const styles = useThemedStyles(createStyles);
@@ -48,7 +50,7 @@ export default function DoorScreen() {
     try {
       const loaded = await searchDoorTickets(eventID, trimmed);
       setResults(loaded);
-      setNotice(loaded.length === 0 ? `No matches for “${trimmed}”.` : `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} found.`);
+      setNotice(loaded.length === 0 ? `No matches for “${trimmed}”. A full ticket code also finds a ticket that no longer gives entry, and says why.` : `${loaded.length} ticket${loaded.length === 1 ? '' : 's'} found.`);
     } catch (caught) {
       setResults([]);
       setError(caught instanceof Error ? caught.message : 'Unable to search tickets');
@@ -118,11 +120,12 @@ export default function DoorScreen() {
         {results.map((ticket) => (
           <View key={ticket.id} style={styles.resultCard}>
             <View style={styles.resultHeader}>
-              <Pill tone={ticket.status === 'checked_in' ? 'success' : 'neutral'}>{ticketJourneyDoorBadge(ticket)}</Pill>
+              <Pill tone={doorTones[ticketJourneyDoorBadge(ticket)]}>{ticketJourneyDoorBadge(ticket)}</Pill>
               <Ticket size={20} color={tokens.color.text.muted} />
             </View>
             <Text style={styles.guestName}>{ticket.displayName ?? 'Guest'}</Text>
-            <Text style={styles.guestMeta}>{ticket.code} · {{ 'Checked in': 'Already admitted', Ready: 'Ready for entry', 'Not eligible': 'Do not admit' }[ticketJourneyDoorBadge(ticket)]}</Text>
+            <Text style={styles.guestMeta}>{ticket.code} · {{ 'Checked in': 'Admitted', 'Already checked in': 'This ticket was used before', Ready: 'Ready for entry', 'Not eligible': 'Do not admit' }[ticketJourneyDoorBadge(ticket)]}</Text>
+            {ticket.refusal ? <Text style={styles.errorText}>{ticket.refusal}</Text> : null}
             <View style={styles.divider} />
             <PrimaryButton
               disabled={ticketJourneyDoorBadge(ticket) !== 'Ready'}

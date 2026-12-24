@@ -81,8 +81,13 @@ type doorTicketDTO struct {
 	Code              string  `json:"code"`
 	DisplayName       *string `json:"displayName"`
 	AdmissionEligible bool    `json:"admissionEligible"`
-	Status            string  `json:"status" enum:"reserved,checked_in"`
-	CheckedInAt       *string `json:"checkedInAt"`
+	// Refusal tells door staff why the ticket does not give entry. It is null when it does.
+	Refusal     *string `json:"refusal"`
+	Status      string  `json:"status" enum:"reserved,checked_in"`
+	CheckedInAt *string `json:"checkedInAt"`
+	// AlreadyCheckedIn is false in the answer to the check-in that admitted the guest, and
+	// true whenever a used ticket turns up after that.
+	AlreadyCheckedIn bool `json:"alreadyCheckedIn"`
 }
 
 type reserveTicketRequest struct {
@@ -581,17 +586,17 @@ func (a *App) handleDoorTicketSearch(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "use at least three characters of a name or ticket code")
 		return
 	}
+	// Abandoned checkouts and refunds would fill a list of names, so a ticket that no longer
+	// gives entry is found only by its full code.
 	rows, err := a.db.Query(r.Context(), `
 		select id, event_id, email, display_name, code, status, payment_status, amount_cents, currency, checked_in_at
 		from tickets
 		where event_id = $1
-		  and payment_status in ('free', 'paid')
-		  and (
+		  and (code = $4 or (payment_status in ('free', 'paid') and (
 			(not $3 and lower(email) like '%' || $2 || '%')
 			or strpos(lower(coalesce(display_name, '')), $2) > 0
 			or (not $3 and strpos(lower(code), $2) > 0)
-			or ($3 and code = $4)
-		  )
+		  )))
 		order by created_at desc
 		limit case when $3 then 20 else null end
 	`, event.ID, query, isLink, strings.TrimSpace(r.URL.Query().Get("query")))
@@ -699,16 +704,8 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusInternalServerError, "could not load event")
 		return
 	}
-	if event.CancelledAt.Valid {
-		writeError(w, http.StatusConflict, "This show was cancelled, so nobody can be checked in.")
-		return
-	}
-	if event.Status == eventStatusPostponed {
-		writeError(w, http.StatusConflict, "This show is postponed, so nobody can be checked in.")
-		return
-	}
-	if !ticketJourneyCanCheckIn(ticket.PaymentStatus) {
-		writeError(w, http.StatusConflict, "ticket is not eligible for check-in")
+	if refusal := doorRefusal(event, ticket.PaymentStatus); refusal != nil {
+		writeError(w, http.StatusConflict, *refusal)
 		return
 	}
 	if ticketJourneyIsCheckedIn(ticket.Status) {
@@ -756,7 +753,9 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
-	writeJSON(w, http.StatusOK, a.doorTicketDTOFromRow(event, ticket, isLink))
+	admitted := a.doorTicketDTOFromRow(event, ticket, isLink)
+	admitted.AlreadyCheckedIn = false
+	writeJSON(w, http.StatusOK, admitted)
 }
 
 // publicEventMatch finds the event e a public link names in $1: by its readable
@@ -857,6 +856,24 @@ func (a *App) ticketDTOFromRow(row ticketRow) ticketDTO {
 	return dto
 }
 
+// doorRefusal says why a ticket does not give entry, or nil when it does.
+func doorRefusal(event eventRow, paymentStatus string) *string {
+	var refusal string
+	switch {
+	case event.CancelledAt.Valid:
+		refusal = "This show was cancelled, so nobody can be checked in."
+	case event.Status == eventStatusPostponed:
+		refusal = "This show is postponed, so nobody can be checked in."
+	case ticketJourneyCanCheckIn(paymentStatus):
+		return nil
+	case ticketJourneyIsPaymentPending(paymentStatus):
+		refusal = "The payment for this ticket has not arrived. If the guest just paid, search again in a minute."
+	default:
+		refusal = "This ticket was cancelled or refunded, or was never paid for."
+	}
+	return &refusal
+}
+
 // doorTicketDTOFromRow leaves the code out for a door link. The code is the
 // guest's own credential: GET /api/tickets/{code} answers with their email.
 func (a *App) doorTicketDTOFromRow(event eventRow, row ticketRow, isLink bool) doorTicketDTO {
@@ -864,13 +881,16 @@ func (a *App) doorTicketDTOFromRow(event eventRow, row ticketRow, isLink bool) d
 	if isLink {
 		code = ""
 	}
+	refusal := doorRefusal(event, row.PaymentStatus)
 	return doorTicketDTO{
 		ID:                row.ID,
 		Code:              code,
 		DisplayName:       nullableString(row.DisplayName),
-		AdmissionEligible: ticketJourneyCanCheckIn(row.PaymentStatus) && !event.CancelledAt.Valid && event.Status != eventStatusPostponed,
+		AdmissionEligible: refusal == nil,
+		Refusal:           refusal,
 		Status:            row.Status,
 		CheckedInAt:       nullableTimeString(row.CheckedInAt),
+		AlreadyCheckedIn:  ticketJourneyIsCheckedIn(row.Status),
 	}
 }
 

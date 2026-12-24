@@ -100,6 +100,9 @@ describe('ticketJourney', () => {
 		expect(ticketJourneyDoorBadge({ status: 'reserved', admissionEligible: false })).toBe('Not eligible');
 		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: true })).toBe('Checked in');
 		expect(ticketJourneyDoorBadge({ status: 'transferred', admissionEligible: true })).toBe('Not eligible');
+		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: true, alreadyCheckedIn: true })).toBe('Already checked in');
+		// Refunded, or its show cancelled, after the guest came in.
+		expect(ticketJourneyDoorBadge({ status: 'checked_in', admissionEligible: false })).toBe('Not eligible');
 	});
 
 	it('normalizes lookup input without changing internal spaces', () => {
