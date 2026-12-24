@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"net/http"
+	"slices"
 	"testing"
 	"time"
 
@@ -208,6 +209,42 @@ func TestEmailTerminalOutcomes(t *testing.T) {
 				t.Fatalf("terminal=%s %q %s %+v", state, body, code, report)
 			}
 		})
+	}
+}
+
+func TestEmailsThatSomebodyWaitsForGoFirst(t *testing.T) {
+	a := emailFixture(t)
+	a.consentCheckOverride = func(context.Context, string, string, string, string) error { return nil }
+	var workspaceID string
+	if err := a.db.QueryRow(t.Context(), `insert into workspaces (name) values ('Night Market Crew') returning id::text`).Scan(&workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	for minutesAgo, email := range []struct{ purpose, relatedType, subject string }{
+		{consentPurposeTransactional, "ticket", "second ticket"},
+		{consentPurposeTransactional, "identity_verification", "first sign-up"},
+		{consentPurposeTransactional, "event_cancellation", "last, cancelled"},
+		{consentPurposeTransactional, "event_postponement", "postponed"},
+		{consentPurposeTransactional, "event_move", "moved"},
+		{consentPurposeAnnouncement, "announcement", "oldest announcement"},
+	} {
+		id, err := a.enqueueEmail(t.Context(), email.purpose, outgoingEmail{Recipient: "guest@example.test", Subject: email.subject, Body: "x", RelatedType: email.relatedType, WorkspaceID: workspaceID})
+		if err != nil {
+			t.Fatal(err)
+		}
+		if _, err := a.db.Exec(t.Context(), `update email_outbox set next_attempt_at = now() - $2 * interval '1 minute' where id = $1`, id, minutesAgo+1); err != nil {
+			t.Fatal(err)
+		}
+	}
+	var sent []string
+	send := func(_ context.Context, m mailprovider.Message) (string, error) {
+		sent = append(sent, m.Subject)
+		return m.ID, nil
+	}
+	if _, err := a.processEmailDeliveries(t.Context(), send, 10); err != nil {
+		t.Fatal(err)
+	}
+	if want := []string{"first sign-up", "second ticket", "oldest announcement", "moved", "postponed", "last, cancelled"}; !slices.Equal(sent, want) {
+		t.Fatalf("sent %q, want %q", sent, want)
 	}
 }
 

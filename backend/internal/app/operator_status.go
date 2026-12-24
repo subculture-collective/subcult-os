@@ -26,12 +26,12 @@ type OperatorProblem struct {
 var operatorChecks = []struct{ name, query string }{
 	{"mail_waiting", `
 		select next_attempt_at from email_outbox
-		where delivery_status in ('pending', 'leased')
+		where delivery_status in ('pending', 'leased') and not ` + waitsForBlockSQL + `
 		  and greatest(next_attempt_at, lease_until) < now() - interval '15 minutes'`},
 	// A sign-in or recovery link that its owner no longer needs is given up as well.
 	{"mail_given_up", `
 		select created_at from email_outbox e
-		where delivery_status in ('failed', 'quarantined') and created_at > now() - interval '2 days'
+		where delivery_status in ('failed', 'quarantined') and created_at > now() - interval '2 days' and not ` + waitsForBlockSQL + `
 		  and not exists (select 1 from identity_challenges c where c.id = e.related_id and c.consumed_at is not null)`},
 	{"announcement_waiting", `
 		select scheduled_for from announcements
@@ -43,7 +43,7 @@ var operatorChecks = []struct{ name, query string }{
 		  and greatest(next_attempt_at, lease_expires_at) < now() - interval '15 minutes'
 		union all
 		select next_attempt_at from announcement_listmonk_deliveries
-		where status in ('pending', 'sending')
+		where status in ('pending', 'sending') and not ` + inBlockedWorkspaceSQL("workspace_id") + `
 		  and greatest(next_attempt_at, lease_expires_at) < now() - interval '15 minutes'`},
 	// Nothing sends these again until an organizer asks for it.
 	{"announcement_undelivered", `
