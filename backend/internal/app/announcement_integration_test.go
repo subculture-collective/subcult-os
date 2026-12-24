@@ -9,6 +9,7 @@ import (
 	"time"
 
 	mailprovider "git.subcult.tv/PatrickFanella/subcult-os/internal/mail"
+	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5/pgxpool"
 )
 
@@ -435,5 +436,59 @@ func TestAnnouncementWithdrawLinkTokenWorksThroughPublicRoute(t *testing.T) {
 	}
 	if withdrawnAt == nil {
 		t.Fatal("expected the grant to be withdrawn via the message withdrawal token")
+	}
+}
+
+// A draft can change until it is scheduled. Then its words are approved.
+func TestAnnouncementDraftCanChangeUntilItIsScheduled(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	path := "/api/workspaces/" + fx.workspaceID + "/announcements"
+	id := mustString(t, postJSON(t, fx.app, fx.ownerCookie, path, map[string]any{"subject": "Frist", "body": "New dates."}, http.StatusOK).JSON, "id")
+	text := map[string]any{"subject": " First\nshow ", "body": " New dates are up.\n\nSee you there. "}
+	saved := mustObject(t, patchJSON(t, fx.app, fx.ownerCookie, path+"/"+id, text, http.StatusOK).JSON)
+	if saved["subject"] != "First show" || saved["body"] != "New dates are up.\n\nSee you there." || saved["status"] != announcementStatusDraft {
+		t.Fatalf("the draft did not change: %#v", saved)
+	}
+	patchJSON(t, fx.app, fx.memberCookie, path+"/"+id, text, http.StatusForbidden)
+	patchJSON(t, fx.app, fx.ownerCookie, path+"/"+uuid.NewString(), text, http.StatusNotFound)
+	for _, refused := range []map[string]any{
+		{"subject": " ", "body": "Text"}, {"subject": "Subject", "body": "\n"},
+		{"subject": strings.Repeat("é", maxAnnouncementSubject+1), "body": "Text"}, {"subject": "Subject", "body": strings.Repeat("é", maxAnnouncementBody+1)},
+	} {
+		patchJSON(t, fx.app, fx.ownerCookie, path+"/"+id, refused, http.StatusBadRequest)
+		postJSON(t, fx.app, fx.ownerCookie, path, refused, http.StatusBadRequest)
+	}
+	postJSON(t, fx.app, fx.ownerCookie, path+"/"+id+"/schedule", map[string]any{"scheduledFor": time.Now().Add(time.Hour).UTC().Format(time.RFC3339)}, http.StatusOK)
+	patchJSON(t, fx.app, fx.ownerCookie, path+"/"+id, map[string]any{"subject": "Changed", "body": "After approval"}, http.StatusConflict)
+	if after := mustObject(t, getJSON(t, fx.app, fx.ownerCookie, path+"/"+id, http.StatusOK).JSON); after["subject"] != "First show" {
+		t.Fatalf("a scheduled announcement changed: %#v", after)
+	}
+}
+
+// People must be able to tell who writes to them, and why.
+func TestAnnouncementEmailsNameTheWorkspace(t *testing.T) {
+	fx := consentDeliveryFixture(t)
+	if _, err := fx.app.db.Exec(t.Context(), `update workspaces set name = E'Night\nMarket  Crew' where id = $1`, fx.workspaceID); err != nil {
+		t.Fatal(err)
+	}
+	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/consent-grants", map[string]any{
+		"channel": "email", "recipientAddress": fx.email("asked"), "purpose": "announcement", "disclosureVersion": "v1", "source": "operator_recorded",
+	}, http.StatusOK)
+	insertVerifiedAnnouncementGrant(t, fx, fx.email("confirmed"))
+	draftDueAnnouncement(t, fx)
+	if _, err := RunAnnouncementDispatch(t.Context(), fx.app.config, fx.app.db, 1); err != nil {
+		t.Fatal(err)
+	}
+	for recipient, want := range map[string][]string{
+		"asked":     {"Do you want announcements from Night Market Crew?", "Night Market Crew would like to email you about its shows."},
+		"confirmed": {"Update", "you want announcements from Night Market Crew."},
+	} {
+		var subject, body string
+		if err := fx.app.db.QueryRow(t.Context(), `select subject, body from email_outbox where recipient_email = $1`, fx.email(recipient)).Scan(&subject, &body); err != nil {
+			t.Fatal(err)
+		}
+		if subject != want[0] || !strings.Contains(body, want[1]) {
+			t.Errorf("%s: subject %q, body without %q", recipient, subject, want[1])
+		}
 	}
 }

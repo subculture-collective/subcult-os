@@ -94,7 +94,7 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context, skip []string) (dispa
 	}
 	defer func() { _ = tx.Rollback(ctx) }()
 
-	var announcementID, workspaceID, subject, body string
+	var announcementID, workspaceID, workspace, subject, body string
 	defer func() {
 		if err != nil && announcementID != "" {
 			err = &announcementFailure{announcementID: announcementID, cause: err}
@@ -111,8 +111,8 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context, skip []string) (dispa
 		)
 		update announcements a set status = $2, updated_at = now()
 		from candidate where a.id = candidate.id
-		returning a.id::text, a.workspace_id::text, a.subject, a.body
-	`, announcementStatusScheduled, announcementStatusDispatching, skip).Scan(&announcementID, &workspaceID, &subject, &body)
+		returning a.id::text, a.workspace_id::text, (select name from workspaces where id = a.workspace_id), a.subject, a.body
+	`, announcementStatusScheduled, announcementStatusDispatching, skip).Scan(&announcementID, &workspaceID, &workspace, &subject, &body)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return false, 0, 0, nil
 	}
@@ -223,7 +223,8 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context, skip []string) (dispa
 		}
 
 		withdrawLink := strings.TrimRight(a.config.PublicWebURL, "/") + "/consent/withdraw?token=" + withdrawToken
-		messageBody := body + "\n\nTo stop receiving these messages: " + withdrawLink
+		messageBody := body + "\n\nYou get this because you confirmed that you want announcements from " + emailWords(workspace) +
+			".\nTo stop receiving these messages: " + withdrawLink
 
 		outboxID, err := a.enqueueAnnouncementEmail(ctx, tx, workspaceID, rec.recipientAddress, subject, messageBody, announcementID)
 		if err != nil {

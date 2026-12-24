@@ -390,12 +390,14 @@ export function WorkspaceView() {
                       </div>
                       <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-xs uppercase tracking-[0.2em] text-fg-secondary">{roleLabel(workspace.role)}</span>
                     </div>
-                    {workspace.role === 'owner' ? (
+                    {coordinator ? (
                       <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Workspace tools">
-                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/lifecycle-intents`}>Open lifecycle worklist</a>
-                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/venue-access`}>Venue access worksheets</a>
-                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/members`}>Manage members</a>
-                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/announcements`}>Announcement channels</a>
+                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/announcements`}>Announcements</a>
+                        {owner ? <>
+                          <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/lifecycle-intents`}>Open lifecycle worklist</a>
+                          <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/venue-access`}>Venue access worksheets</a>
+                          <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/members`}>Manage members</a>
+                        </> : null}
                       </nav>
                     ) : null}
 

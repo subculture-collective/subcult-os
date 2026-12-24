@@ -40,6 +40,7 @@ var apiTypes = map[string]any{
 	"CulturalImportPreviewDTO":      culturalImportPreviewDTO{},
 	"CulturalImportPreviewErrorDTO": culturalImportPreviewErrorDTO{},
 	"CulturalProfileDTO":            culturalProfileDTO{},
+	"ConsentGrantDTO":               consentGrantDTO{},
 	"CurrentUserDTO":                CurrentUserDTO{},
 	"CurrentWorkspaceDTO":           currentWorkspaceDTO{},
 	"DevEmailOutboxMessageDTO":      emailOutboxDTO{},

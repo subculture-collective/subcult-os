@@ -34,7 +34,7 @@ type consentGrantDTO struct {
 	Purpose           string  `json:"purpose"`
 	Scope             string  `json:"scope"`
 	DisclosureVersion string  `json:"disclosureVersion"`
-	Source            string  `json:"source"`
+	Source            string  `json:"source" enum:"explicit_form,operator_recorded,kork_receipt"`
 	GrantedAt         string  `json:"grantedAt"`
 	VerifiedAt        *string `json:"verifiedAt,omitempty"`
 	WithdrawnAt       *string `json:"withdrawnAt,omitempty"`
@@ -117,7 +117,7 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 	`, workspaceID, req.Channel, recipient, req.Purpose, req.Scope, hashed, req.DisclosureVersion, req.Source, actorID).Scan(&grantID)
 	if err != nil {
 		if isUniqueViolation(err) {
-			writeError(w, http.StatusConflict, "an active consent grant already exists for this recipient and purpose")
+			writeError(w, http.StatusConflict, "This address is already on the list. To ask again, remove it and add it once more.")
 			return
 		}
 		writeError(w, http.StatusInternalServerError, "could not record consent grant")
@@ -134,13 +134,20 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	if lastMinute > 0 || recent >= maxDailyConfirmations {
-		writeError(w, http.StatusTooManyRequests, "this address already got a confirmation email; try again later")
+		writeError(w, http.StatusTooManyRequests, "This address got a confirmation email a short while ago. Try again later.")
 		return
 	}
 
-	confirmPath := "/consent/confirm?token=" + token
-	subject := "Confirm your subscription"
-	body := subject + "\n\n" + strings.TrimRight(a.config.PublicWebURL, "/") + confirmPath
+	var workspace string
+	if err := tx.QueryRow(r.Context(), `select name from workspaces where id = $1`, workspaceID).Scan(&workspace); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not load workspace")
+		return
+	}
+	workspace = emailWords(workspace)
+	subject := "Do you want announcements from " + workspace + "?"
+	body := workspace + " would like to email you about its shows. If you want that, confirm it here:\n\n" +
+		strings.TrimRight(a.config.PublicWebURL, "/") + "/consent/confirm?token=" + token +
+		"\n\nIf not, do nothing. You then get no announcements."
 	txCtx := context.WithValue(r.Context(), txContextKey{}, tx)
 	if _, err := a.enqueueEmail(txCtx, consentPurposeTransactional, outgoingEmail{Recipient: recipient, Subject: subject, Body: body, RelatedType: "consent_verification", RelatedID: grantID}); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not enqueue verification email")
@@ -221,7 +228,7 @@ func (a *App) handleConfirmConsentGrant(w http.ResponseWriter, r *http.Request) 
 	}
 	token := r.PathValue("token")
 	if token == "" {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This link does not work any more.")
 		return
 	}
 
@@ -234,7 +241,7 @@ func (a *App) handleConfirmConsentGrant(w http.ResponseWriter, r *http.Request) 
 		return
 	}
 	if result.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This link does not work any more.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "verified"})
@@ -270,7 +277,7 @@ func (a *App) handleWithdrawConsentGrant(w http.ResponseWriter, r *http.Request)
 	}
 	token := r.PathValue("token")
 	if token == "" {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This link does not work any more.")
 		return
 	}
 	result, err := a.db.Exec(r.Context(), `
@@ -290,7 +297,7 @@ func (a *App) handleWithdrawConsentGrant(w http.ResponseWriter, r *http.Request)
 		return
 	}
 	if result.RowsAffected() == 0 {
-		writeError(w, http.StatusNotFound, "not found")
+		writeError(w, http.StatusNotFound, "This link does not work any more.")
 		return
 	}
 	writeJSON(w, http.StatusOK, map[string]string{"status": "withdrawn"})

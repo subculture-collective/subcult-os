@@ -194,6 +194,7 @@ func (a *App) routes() {
 	a.mux.HandleFunc("POST /api/workspaces/{workspaceID}/announcements", a.handleCreateAnnouncement)
 	a.mux.HandleFunc("GET /api/workspaces/{workspaceID}/announcements", a.handleListAnnouncements)
 	a.mux.HandleFunc("GET /api/workspaces/{workspaceID}/announcements/{announcementID}", a.handleGetAnnouncement)
+	a.mux.HandleFunc("PATCH /api/workspaces/{workspaceID}/announcements/{announcementID}", a.handleUpdateAnnouncement)
 	a.mux.HandleFunc("GET /api/workspaces/{workspaceID}/announcements/{announcementID}/preview", a.handlePreviewAnnouncement)
 	a.mux.HandleFunc("POST /api/workspaces/{workspaceID}/announcements/{announcementID}/schedule", a.handleScheduleAnnouncement)
 	a.mux.HandleFunc("POST /api/workspaces/{workspaceID}/announcements/{announcementID}/cancel", a.handleCancelAnnouncement)
