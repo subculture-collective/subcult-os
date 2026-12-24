@@ -213,6 +213,10 @@ func (a *App) handleScheduleAnnouncement(w http.ResponseWriter, r *http.Request)
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if err := refuseIfBlocked(r.Context(), a.db, workspaceID); err != nil {
+		writeCommandError(w, err, "could not schedule announcement")
+		return
+	}
 	announcementID := r.PathValue("announcementID")
 
 	var req scheduleAnnouncementRequest

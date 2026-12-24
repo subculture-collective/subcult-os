@@ -52,6 +52,8 @@ type currentWorkspaceDTO struct {
 	Role        string          `json:"role" enum:"owner,organizer,finance,door,crew,member,participant"`
 	Members     []memberDTO     `json:"members"`
 	Invitations []invitationDTO `json:"invitations"`
+	// BlockedReason is set while the person who runs the site keeps the workspace blocked.
+	BlockedReason *string `json:"blockedReason"`
 }
 
 type workspaceArchiveSummaryDTO struct {
@@ -123,6 +125,22 @@ func (a *App) handleCreateWorkspace(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
+
+	var ownsBlocked bool
+	if err := tx.QueryRow(r.Context(), `
+		select exists (
+			select 1 from workspace_members m
+			where m.person_id = $1 and m.role = 'owner' and m.removed_at is null and m.revoked_at is null
+			  and `+inBlockedWorkspaceSQL("m.workspace_id")+`
+		)
+	`, personID).Scan(&ownsBlocked); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not check workspaces")
+		return
+	}
+	if ownsBlocked {
+		writeError(w, http.StatusConflict, "the people who run this site have blocked a workspace that you own, so you cannot create another one")
+		return
+	}
 
 	var workspaceID string
 	if err := tx.QueryRow(r.Context(), `
@@ -234,7 +252,7 @@ func (a *App) handleListWorkspaceArchives(w http.ResponseWriter, r *http.Request
 func (a *App) loadCurrentWorkspace(ctx context.Context, personID string) (currentWorkspaceDTO, error) {
 	var workspace currentWorkspaceDTO
 	err := a.db.QueryRow(ctx, `
-		select w.id, w.name, wm.role
+		select w.id, w.name, wm.role, w.blocked_reason
 		from workspace_members wm
 		join workspaces w on w.id = wm.workspace_id
 		where wm.person_id = $1
@@ -243,7 +261,7 @@ func (a *App) loadCurrentWorkspace(ctx context.Context, personID string) (curren
 		  and (wm.expires_at is null or wm.expires_at > now())
 		order by w.created_at desc, w.name
 		limit 1
-	`, personID).Scan(&workspace.ID, &workspace.Name, &workspace.Role)
+	`, personID).Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.BlockedReason)
 	if err != nil {
 		return currentWorkspaceDTO{}, err
 	}
@@ -253,7 +271,7 @@ func (a *App) loadCurrentWorkspace(ctx context.Context, personID string) (curren
 func (a *App) loadWorkspace(ctx context.Context, personID string, workspaceID string) (currentWorkspaceDTO, error) {
 	var workspace currentWorkspaceDTO
 	err := a.db.QueryRow(ctx, `
-		select w.id, w.name, wm.role
+		select w.id, w.name, wm.role, w.blocked_reason
 		from workspace_members wm
 		join workspaces w on w.id = wm.workspace_id
 		where wm.person_id = $1
@@ -261,7 +279,7 @@ func (a *App) loadWorkspace(ctx context.Context, personID string, workspaceID st
 		  and wm.removed_at is null
 		  and wm.revoked_at is null
 		  and (wm.expires_at is null or wm.expires_at > now())
-	`, personID, workspaceID).Scan(&workspace.ID, &workspace.Name, &workspace.Role)
+	`, personID, workspaceID).Scan(&workspace.ID, &workspace.Name, &workspace.Role, &workspace.BlockedReason)
 	if err != nil {
 		return currentWorkspaceDTO{}, err
 	}

@@ -212,6 +212,16 @@ in the API image (#262). [Reported pages](../runbooks/reported-pages.md) says wh
 - Tickets, the door, refunds, reminders and emails do not look at it.
 - The audit log records `event.hidden` with the reason, and `event.shown`, without a person.
 
+The command `workspace-block` does this for all events of a workspace, also later ones (#275).
+
+- `workspaces.blocked_reason` holds the reason. `eventShownSQL` in `tickets.go` leaves out both
+  kinds of hidden pages; use it for every public read of an event. An event without a reason of
+  its own gives the workspace's reason in `hiddenReason`.
+- `refuseIfBlocked` in `workspace_blocking.go` stops what writes to people who are neither
+  guests nor members yet: invitations, consent requests and announcements. Call it in every
+  new route that does. The dispatch worker passes over the announcements of a blocked
+  workspace, and `ops-status` does not report them as late.
+
 ## State matrix
 
 Cancelling, moving and postponing the show, above, cover the operator part of a

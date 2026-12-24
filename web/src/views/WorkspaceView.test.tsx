@@ -76,6 +76,13 @@ describe('workspace', () => {
     expect(server.sent('GET /api/workspaces/workspace-1/events')).toHaveLength(0);
   });
 
+  it.each(['owner', 'crew', 'participant'] as const)('tells %s why the workspace is blocked', async (viewer) => {
+    await open(viewer, { 'GET /api/workspaces/workspace-1': { ...workspace(viewer), blockedReason: 'Reported by three guests.' } });
+    const notice = screen.getByRole('region', { name: 'Blocked workspace' });
+    expect(notice.textContent).toContain('Reason: Reported by three guests.');
+    expect(notice.textContent).toContain('refunds and cancelling a show still work');
+  });
+
   it('stays usable when private panels are refused', async () => {
     await open('owner', {
       'GET /api/workspaces/workspace-1/contacts': refuse(403, 'forbidden'),

@@ -292,6 +292,7 @@ export interface CurrentWorkspaceDTO {
   role: 'owner' | 'organizer' | 'finance' | 'door' | 'crew' | 'member' | 'participant';
   members: MemberDTO[];
   invitations: InvitationDTO[];
+  blockedReason: string | null;
 }
 
 export interface DevEmailOutboxMessageDTO {

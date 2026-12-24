@@ -110,7 +110,8 @@ announcements with `for update skip locked`, one at a time, each fully
 inside its own transaction:
 
 1. Claim: `scheduled` rows with `scheduled_for <= now()`, oldest first;
-   mark `status = dispatching`.
+   mark `status = dispatching`. Rows of a workspace that the person who runs
+   the site has blocked wait until the block is lifted (#275).
 2. Re-derive the raw candidate audience fresh, inside the same
    transaction — one verified `announcement`-purpose grant per address,
    preferring its active grant over historical withdrawals.

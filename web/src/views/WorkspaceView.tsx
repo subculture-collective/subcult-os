@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { Brand } from '../ui/Brand';
 import { api, postJSON } from '../api';
 import { ATProtoIdentityPanel } from '../components/ATProtoIdentityPanel';
+import { BlockedWorkspaceNotice } from '../components/BlockedWorkspaceNotice';
 import { CreateWorkspaceForm, NewWorkspace } from '../components/CreateWorkspaceForm';
 import { DevEmailOutbox } from '../components/DevEmailOutbox';
 import { WorkspaceCommitmentsPanel } from '../components/WorkspaceCommitmentsPanel';
@@ -328,6 +329,7 @@ export function WorkspaceView() {
           {!loading ? <button type="button" className="btn-secondary mt-3 px-4 text-sm" onClick={() => window.location.reload()}>Retry workspace</button> : null}
         </div> : null}
         <ActionNotice error={workspace ? error : null} message={workspaceNotice} onDismiss={() => { setError(null); setWorkspaceNotice(null); }} />
+        {!loading && workspace?.blockedReason ? <BlockedWorkspaceNotice reason={workspace.blockedReason} /> : null}
         {!loading && me ? (
           <PendingInvitations
             invitations={me.invitations}

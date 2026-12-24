@@ -53,6 +53,10 @@ func (a *App) handleCreateConsentGrant(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if err := refuseIfBlocked(r.Context(), a.db, workspaceID); err != nil {
+		writeCommandError(w, err, "could not record consent grant")
+		return
+	}
 
 	var req createConsentGrantRequest
 	if err := decodeJSON(r, &req); err != nil {

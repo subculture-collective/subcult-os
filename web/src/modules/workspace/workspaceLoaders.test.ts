@@ -5,7 +5,7 @@ import { loadCurrentWorkspace, selectWorkspace } from './workspaceLoaders';
 
 vi.mock('../../api', async () => ({...await vi.importActual('../../api'), api: vi.fn()}));
 afterEach(() => vi.clearAllMocks());
-const selected = { id: 'chosen', name: 'Chosen room', role: 'owner', members: [], invitations: [] };
+const selected = { id: 'chosen', name: 'Chosen room', role: 'owner', members: [], invitations: [], blockedReason: null };
 const fallback = { ...selected, id: 'fallback', name: 'Fallback room' };
 const user = {id:'person',email:'synthetic@example.test',displayName:'Operator',workspaces:[fallback],invitations:[]} as CurrentUserDTO;
 const failure = (status: number) => new ApiError(status, `Synthetic ${status}`, {});

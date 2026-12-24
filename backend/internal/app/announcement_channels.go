@@ -437,6 +437,10 @@ func (a *App) handleCreateBacklineHandoff(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusForbidden, "forbidden")
 		return
 	}
+	if err := refuseIfBlocked(r.Context(), a.db, workspaceID); err != nil {
+		writeCommandError(w, err, "could not create handoff")
+		return
+	}
 	announcementID := r.PathValue("announcementID")
 	var req createBacklineHandoffRequest
 	if err := decodeJSON(r, &req); err != nil {
@@ -552,6 +556,10 @@ func (a *App) handleRetryChannelHandoff(w http.ResponseWriter, r *http.Request) 
 	actorID, ok := a.requirePermission(r, workspaceID, permManageAnnouncements)
 	if !ok {
 		writeError(w, http.StatusForbidden, "forbidden")
+		return
+	}
+	if err := refuseIfBlocked(r.Context(), a.db, workspaceID); err != nil {
+		writeCommandError(w, err, "could not retry handoff")
 		return
 	}
 	announcementID, handoffID := r.PathValue("announcementID"), r.PathValue("handoffID")

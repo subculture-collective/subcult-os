@@ -104,7 +104,7 @@ func (a *App) dispatchOneAnnouncement(ctx context.Context, skip []string) (dispa
 		with candidate as (
 			select id from announcements
 			where status = $1 and scheduled_for is not null and scheduled_for <= now()
-			  and id <> all($3::uuid[])
+			  and id <> all($3::uuid[]) and not `+inBlockedWorkspaceSQL("workspace_id")+`
 			order by scheduled_for
 			limit 1
 			for update skip locked
