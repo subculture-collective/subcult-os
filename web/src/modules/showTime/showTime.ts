@@ -39,6 +39,18 @@ export function formatShowTimeInFull(value: string, timeZone: TimeZone) {
   return format(value, timeZone, { weekday: 'long', month: 'long' });
 }
 
+/** When a show ends. Within a day of the start, the time alone says it. */
+export function formatShowEnd(show: { startsAt: string; endsAt: string; timeZone?: TimeZone }) {
+  const sameNight = Date.parse(show.endsAt) - Date.parse(show.startsAt) < day;
+  return format(show.endsAt, show.timeZone, sameNight ? { year: undefined, day: undefined } : { month: 'short' });
+}
+
+/** Where a show is in time. One without an end is over half a day after its start. */
+export function showPhase(show: { startsAt: string; endsAt?: string | null }, now = Date.now()) {
+  if (now < Date.parse(show.startsAt)) return 'before';
+  return now < (show.endsAt ? Date.parse(show.endsAt) : Date.parse(show.startsAt) + day / 2) ? 'on' : 'over';
+}
+
 /** What the clocks in the zone say, to the minute, as the time in UTC that reads the same. */
 function clockTime(instant: number, timeZone: TimeZone) {
   const parts = new Intl.DateTimeFormat('en-US', {

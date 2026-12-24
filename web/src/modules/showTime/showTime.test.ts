@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { formatShowTime, formatShowTimeInFull, fromInputValue, toInputValue, viewerTimeZone } from './showTime';
+import { formatShowEnd, formatShowTime, formatShowTimeInFull, fromInputValue, showPhase, toInputValue, viewerTimeZone } from './showTime';
 
 const skipped = 'This local time does not exist because the clock changes. Choose another time.';
 
@@ -8,6 +8,18 @@ describe('show times', () => {
     expect(formatShowTime('2026-06-14T00:00:00Z', 'America/New_York')).toBe('Jun 13, 2026, 8:00 PM EDT');
     expect(formatShowTime('2026-12-14T01:00:00Z', 'America/New_York')).toBe('Dec 13, 2026, 8:00 PM EST');
     expect(formatShowTimeInFull('2026-06-14T00:00:00Z', 'Asia/Tokyo')).toBe('Sunday, June 14, 2026 at 9:00 AM GMT+9');
+  });
+
+  it('says when a show ends, with the date only when the night is not enough', () => {
+    const show = { startsAt: '2026-06-19T01:00:00Z', endsAt: '2026-06-19T07:30:00Z', timeZone: 'America/Chicago' };
+    expect(formatShowEnd(show)).toBe('2:30 AM CDT');
+    expect(formatShowEnd({ ...show, endsAt: '2026-06-21T07:30:00Z' })).toBe('Jun 21, 2026, 2:30 AM CDT');
+  });
+
+  it('takes a show without an end to be over after half a day', () => {
+    const at = (now: string, endsAt?: string) => showPhase({ startsAt: '2026-06-18T20:00:00Z', endsAt }, Date.parse(now));
+    expect([at('2026-06-18T19:59:00Z'), at('2026-06-18T20:00:00Z'), at('2026-06-19T07:59:00Z'), at('2026-06-19T08:00:00Z')]).toEqual(['before', 'on', 'on', 'over']);
+    expect(at('2026-06-20T08:00:00Z', '2026-06-21T02:00:00Z')).toBe('on');
   });
 
   it('uses the zone of the viewer for an event without one, or with one the browser does not know', () => {

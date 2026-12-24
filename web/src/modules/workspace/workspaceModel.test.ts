@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { EventDTO } from '../../domain';
 import {
 	archiveLearningLoopCopy,
 	commitmentStatusLabel,
@@ -60,9 +61,12 @@ describe('workspace model helpers', () => {
 		expect(eventStatusLabel('published')).toBe('Live');
 		expect(eventStatusLabel('postponed')).toBe('Postponed');
 		expect(eventStatusLabel('end_of_night')).toBe('Closed');
-		expect(eventStatusSummary('draft')).toBe('Draft. Not public until you publish.');
-		expect(eventStatusSummary('published')).toBe('Live. Door is open. Run End of Night when the room clears.');
-		expect(eventStatusSummary('end_of_night')).toBe('Closed out. The report is ready.');
+		const summary = (status: EventDTO['status'], hour: string) => eventStatusSummary({ status, startsAt: '2026-06-18T20:00:00Z', endsAt: '2026-06-19T02:00:00Z' }, Date.parse(`2026-06-${hour}:00:00Z`));
+		expect(summary('draft', '18T21')).toBe('Draft. Not public until you publish.');
+		expect(summary('published', '18T19')).toBe('Published. Guests can get tickets.');
+		expect(summary('published', '18T21')).toBe('On now. Run End of Night when the room clears.');
+		expect(summary('published', '19T03')).toBe('The show is over. Run End of Night to close it.');
+		expect(summary('end_of_night', '18T21')).toBe('Closed out. The report is ready.');
 		expect(eventStatusTone('published')).toBe('border-status-success/25 bg-status-surface-success text-status-success');
 		expect(eventStatusSurface('end_of_night')).toBe('border-status-info/20 bg-status-surface-info');
 		expect(staffingStatusCopy({ staffingOpenCount: 0, staffingAssignedCount: 0, staffingCompletedCount: 0, staffingCancelledCount: 0 } as never)).toBe('No staffing items yet.');

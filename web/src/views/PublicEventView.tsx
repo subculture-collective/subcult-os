@@ -22,7 +22,7 @@ import {
   publicSecondaryButtonClass,
   publicStatusPillClass,
 } from '../modules/publicUi/publicUi';
-import { formatShowTime } from '../modules/showTime/showTime';
+import { formatShowEnd, formatShowTime } from '../modules/showTime/showTime';
 import { ClosedShowView } from './ClosedShowView';
 import { LostTicketForm } from './LostTicketForm';
 
@@ -355,6 +355,7 @@ function PublicEventPage({ slug }: { slug: string }) {
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Date & time</p>
                   <p className="mt-2 text-sm font-bold text-fg-primary">{postponedShow ? 'No new date yet' : event ? formatShowTime(event.startsAt, event.timeZone) : loading ? 'Loading event…' : 'Date unavailable'}</p>
+                  {event?.endsAt && !showIsOff ? <p className="mt-1 text-sm text-fg-secondary">Ends {formatShowEnd({ ...event, endsAt: event.endsAt })}</p> : null}
                   {event && postponedShow ? <p className="mt-1 text-sm text-status-warning">It was planned for {formatShowTime(event.startsAt, event.timeZone)}.</p> : null}
                   {event?.movedFrom && !showIsOff ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatShowTime(event.movedFrom, event.timeZone)}.</p> : null}
                 </div>

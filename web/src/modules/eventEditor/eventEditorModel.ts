@@ -70,7 +70,7 @@ export function emptyForm(): FormState {
 		timeZone: timeZones().includes(here) ? here : '',
 		publicDescription: '',
 		locationDisplay: '',
-		ticketAllocation: '1',
+		ticketAllocation: '',
 		pricingMode: 'free',
 		ticketPriceDollars: '0.00',
 		refundNote: '',

@@ -41,10 +41,28 @@ it.each<[WorkspaceRole, string[], string[], string[]]>([
   ['door', ['My assignments'], ['My assignments'], ['Open Door', 'Share public page']],
   ['crew', ['My assignments'], ['My assignments'], ['Open event', 'Share public page']],
 ])('sends the %s on to what they can do', (role, empty, withDraft, withLive) => {
-  const labels = (events: EventDTO[]) => buildOperatorGuidance(events, 'workspace-1', role).actions.map((action) => action.label);
+  const labels = (events: EventDTO[]) => buildOperatorGuidance(events, 'workspace-1', role, Date.parse(live.startsAt)).actions.map((action) => action.label);
   expect(labels([])).toEqual(empty);
   expect(labels([event])).toEqual(withDraft);
   expect(labels([live])).toEqual(withLive);
+});
+
+it('follows the clock: the show that is on, then the one to close, then drafts, then the next show', () => {
+  const at = (id: string, startsAt: string, from: EventDTO = publishedEvent): EventDTO => ({ ...from, id, title: id, startsAt, endsAt: null });
+  const events = [
+    at('new-year', '2026-12-31T20:00:00Z'), at('far draft', '2026-12-01T20:00:00Z', event), at('near draft', '2026-07-01T20:00:00Z', event),
+    at('friday', '2026-06-19T20:00:00Z'), at('thursday', '2026-06-18T20:00:00Z'), at('may', '2026-05-01T20:00:00Z'),
+  ];
+  const title = (now: string, role: WorkspaceRole = 'owner', from = events) => buildOperatorGuidance(from, 'workspace-1', role, Date.parse(now)).title;
+  expect(title('2026-06-18T23:00:00Z')).toBe('thursday');
+  expect(title('2026-06-19T10:00:00Z')).toBe('Close thursday');
+  expect(title('2026-06-19T10:00:00Z', 'organizer')).toBe('Finish near draft');
+  expect(title('2026-06-19T10:00:00Z', 'door')).toBe('friday');
+  expect(title('2026-04-01T10:00:00Z')).toBe('Finish near draft');
+  const next = buildOperatorGuidance(events, 'workspace-1', 'crew', Date.parse('2026-06-19T10:00:00Z'));
+  expect(next.eyebrow).toBe('Next show');
+  expect(next.body).toContain('Starts Jun 19, 2026');
+  expect(title('2027-02-01T10:00:00Z', 'crew')).toBe('No show is coming up');
 });
 
 it.each<[WorkspaceRole, string[]]>([
