@@ -158,7 +158,7 @@ export function WorkspaceView() {
           accumulator[event.status] += 1;
           return accumulator;
         },
-        { draft: 0, published: 0, cancelled: 0, end_of_night: 0 } satisfies Record<EventStatus, number>,
+        { draft: 0, published: 0, postponed: 0, cancelled: 0, end_of_night: 0 } satisfies Record<EventStatus, number>,
       ),
     [orderedEvents],
   );
@@ -400,6 +400,12 @@ export function WorkspaceView() {
                         <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Live</p>
                         <p className="mt-2 text-2xl font-semibold text-fg-primary">{statusCounts.published}</p>
                       </div>
+                      {statusCounts.postponed ? (
+                        <div className="min-w-0 border border-stroke-subtle bg-surface-inset p-3 sm:p-4">
+                          <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Postponed</p>
+                          <p className="mt-2 text-2xl font-semibold text-fg-primary">{statusCounts.postponed}</p>
+                        </div>
+                      ) : null}
                       {statusCounts.cancelled ? (
                         <div className="min-w-0 border border-stroke-subtle bg-surface-inset p-3 sm:p-4">
                           <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Cancelled</p>

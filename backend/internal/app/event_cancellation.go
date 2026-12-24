@@ -6,7 +6,7 @@ import (
 	"github.com/jackc/pgx/v5"
 )
 
-// handleCancelEvent calls a published show off. Sales, role applications, shift claims and
+// handleCancelEvent calls a published or postponed show off. Sales, role applications, shift claims and
 // staffing reminders look for published events, so they stop with it. Tickets and payments
 // stay as they are: refunds are asked for one by one. See
 // docs/development/event-lifecycle-changes.md.
@@ -27,12 +27,7 @@ func (a *App) handleCancelEvent(w http.ResponseWriter, r *http.Request) {
 		if err != nil || !cancelled {
 			return err
 		}
-		// RunCheckoutSettlement ends these, so nobody keeps paying for a cancelled show.
-		if _, err := tx.Exec(ctx, `
-			update payment_checkout_attempts a set hold_expires_at = now()
-			from tickets t
-			where t.id = a.ticket_id and t.event_id = $1 and t.payment_status = 'pending' and a.hold_expires_at > now()
-		`, event.ID); err != nil {
+		if err := endOpenCheckouts(ctx, tx, event.ID); err != nil {
 			return err
 		}
 		return auditTx(ctx, tx, actorID, "event.cancelled", "event", event.ID, map[string]any{"workspaceId": event.WorkspaceID})

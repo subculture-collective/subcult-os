@@ -419,8 +419,11 @@ func (a *App) fulfillCheckoutSessionCompleted(ctx context.Context, tx pgx.Tx, ev
 
 	ticketURL := a.publicTicketURL(ticket.Code)
 	body := fmt.Sprintf("Your ticket for %s\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
-	if ticket.EventStatus == eventStatusCancelled {
+	switch ticket.EventStatus {
+	case eventStatusCancelled:
 		body = fmt.Sprintf("%s was cancelled while you were paying. The organizer can see your payment and refund it.\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
+	case eventStatusPostponed:
+		body = fmt.Sprintf("%s was postponed while you were paying. It has no new date yet. Your ticket will be valid for the new date, or you can ask the organizer for a full refund.\n\nView your ticket: %s", ticket.EventTitle, ticketURL)
 	}
 	if ticket.RefundPolicy != "" {
 		body += "\n\nRefund policy: " + ticket.RefundPolicy

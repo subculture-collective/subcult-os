@@ -8,6 +8,7 @@ import (
 const (
 	eventStatusDraft      = "draft"
 	eventStatusPublished  = "published"
+	eventStatusPostponed  = "postponed"
 	eventStatusCancelled  = "cancelled"
 	eventStatusEndOfNight = "end_of_night"
 )
@@ -48,6 +49,11 @@ func (l eventLifecycle) IsPublished() bool {
 	return l.Status == eventStatusPublished
 }
 
+// IsPostponed means that the show was published and has no date for now.
+func (l eventLifecycle) IsPostponed() bool {
+	return l.Status == eventStatusPostponed
+}
+
 func (l eventLifecycle) IsCancelled() bool {
 	return l.Status == eventStatusCancelled
 }
@@ -72,7 +78,7 @@ func (l eventLifecycle) CanPublish() bool {
 }
 
 func (l eventLifecycle) CanEndOfNight() bool {
-	return !l.IsDraft()
+	return !l.IsDraft() && !l.IsPostponed()
 }
 
 func (l eventLifecycle) CanEdit() bool {
@@ -84,7 +90,7 @@ func (l eventLifecycle) CanChangeTitle(nextTitle string) bool {
 }
 
 func (l eventLifecycle) CanChangeStartsAt(nextStartsAt time.Time) bool {
-	return l.IsDraft() || l.ReservedCount == 0 || nextStartsAt.Equal(l.StartsAt)
+	return l.IsDraft() || nextStartsAt.Equal(l.StartsAt) || (l.ReservedCount == 0 && !l.IsPostponed())
 }
 
 func (l eventLifecycle) CanChangeTicketAllocation(nextAllocation int) bool {

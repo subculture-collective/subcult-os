@@ -5,7 +5,7 @@ import type { PollOption } from '../modules/availabilityPolls/model';
 import { useEffect, useMemo, useState } from 'react';
 import type { FormEvent } from 'react';
 import { api, patchJSON, postJSON } from '../api';
-import { eventLifecycleLabel as statusLabel, isCancelledEvent, isClosedEvent, isDraftEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
+import { eventLifecycleLabel as statusLabel, isCancelledEvent, isClosedEvent, isDraftEvent, isPostponedEvent, isPublishedEvent } from '../modules/eventLifecycle/eventLifecycle';
 import {
 	buildPayload,
 	buildStaffingMemberOptions,
@@ -26,7 +26,7 @@ import {
 } from '../modules/eventEditor/eventEditorLoaders';
 import { canDownloadSettlementExport } from '../modules/eventEditor/settlementExport';
 import { ActionNotice } from '../ui/ActionNotice';
-import { CancelShowPanel } from '../components/CancelShowPanel';
+import { CancelShowPanel, PostponeShowPanel } from '../components/CancelShowPanel';
 import { MoveShowPanel, type ShowMove } from '../components/MoveShowPanel';
 import { EventArchivePanel } from '../components/EventArchivePanel';
 import { EventCommitmentsPanel } from '../components/EventCommitmentsPanel';
@@ -56,6 +56,8 @@ function statusTone(status: EventDTO['status']) {
       return 'border-status-warning/20 bg-status-surface-warning text-status-warning';
     case 'published':
       return 'border-status-success/20 bg-status-surface-success text-status-success';
+    case 'postponed':
+      return 'border-status-warning/20 bg-status-surface-warning text-status-warning';
     case 'cancelled':
       return 'border-status-danger/20 bg-status-surface-danger text-status-danger';
     case 'end_of_night':
@@ -69,6 +71,8 @@ function statusSummary({ status, cancelledAt }: EventDTO) {
       return 'Private until you publish. Work through the checklist first.';
     case 'published':
       return 'Live. The public page is up. Run End of Night when the door closes.';
+    case 'postponed':
+      return 'Postponed. The public page says so, and nobody can buy a ticket or check in until the show has a new date.';
     case 'cancelled':
       return 'Cancelled. The public page says so, and nobody can buy a ticket or check in.';
     case 'end_of_night':
@@ -105,7 +109,8 @@ export function EventEditorView({ eventId }: { eventId: string }) {
   const notices = { setError, setMessage };
   const hasWorkspace = workspaceId !== '';
   const closed = isClosedEvent(event?.status);
-  const startLocked = event !== null && isPublishedEvent(event.status) && event.reservedCount > 0;
+  const postponed = isPostponedEvent(event?.status);
+  const startLocked = event !== null && (postponed || (isPublishedEvent(event.status) && event.reservedCount > 0));
   const pricingLocked = (event?.reservedCount ?? 0) > 0 || closed;
   const financeWorkspaceID = event?.workspaceId ?? (creating ? workspaceId : undefined);
   const canManageFinance = canDownloadSettlementExport(currentWorkspace?.id, financeWorkspaceID, currentWorkspace?.role);
@@ -312,25 +317,25 @@ export function EventEditorView({ eventId }: { eventId: string }) {
       setEvent(moved);
       setForm(movedForm);
       setInitialForm(movedForm);
-      setMessage(`The show moved to ${formatDateTime(moved.startsAt)}.`);
+      setMessage(postponed ? `The show is back on for ${formatDateTime(moved.startsAt)}.` : `The show moved to ${formatDateTime(moved.startsAt)}.`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to move the show');
+      setError(caught instanceof Error ? caught.message : postponed ? 'Unable to set the new date' : 'Unable to move the show');
     } finally {
       setActioning(false);
     }
   }
 
-  async function handleCancelShow() {
+  async function takeShowOff(action: 'cancel' | 'postpone') {
     if (!event || saving || actioning) return;
     setActioning(true);
     setMessage(null);
     setError(null);
 
     try {
-      setEvent(await postJSON<EventDTO>(`/api/events/${event.id}/cancel`, {}));
-      setMessage('The show is cancelled. Tell your guests.');
+      setEvent(await postJSON<EventDTO>(`/api/events/${event.id}/${action}`, {}));
+      setMessage(`The show is ${action === 'cancel' ? 'cancelled' : 'postponed'}. Tell your guests.`);
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to cancel the show');
+      setError(caught instanceof Error ? caught.message : `Unable to ${action} the show`);
     } finally {
       setActioning(false);
     }
@@ -389,7 +394,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                   Public page
                 </a>
               ) : null}
-              {effective && !effective.cancelledAt ? (
+              {effective && !effective.cancelledAt && !postponed ? (
                 <a className="btn-secondary px-4" href={`/door/${effective.id}`}>
                   Door
                 </a>
@@ -497,7 +502,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                     disabled={closed || startLocked}
                   />
                 </label>
-                {startLocked ? <p className="text-sm leading-6 text-fg-secondary">Guests have tickets for this time. An owner can move the show to another time on this page.</p> : null}
+                {startLocked ? <p className="text-sm leading-6 text-fg-secondary">{postponed ? 'The show is postponed. An owner can set its new date on this page.' : 'Guests have tickets for this time. An owner can move the show to another time on this page.'}</p> : null}
 
                 <label className="block space-y-2 text-sm">
                   <span className="text-fg-secondary">Ends at (optional)</span>
@@ -707,11 +712,23 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                 </section>
               ) : null}
 
-              {event && canReviewApplications && isPublishedEvent(event.status) ? (
+              {event && postponed ? (
+                <section className="rounded-panel border border-status-warning/20 bg-status-surface-warning p-6 text-sm leading-6 text-fg-secondary">
+                  <p className="text-xs uppercase tracking-[0.2em] text-status-warning">Next steps</p>
+                  <h2 className="mt-2 text-2xl font-bold text-fg-primary">This show is postponed</h2>
+                  <p className="mt-2">
+                    {canReviewApplications ? 'Nobody was emailed, so tell your guests and crew yourself. Set the new date here once you have it, or cancel the show.' : 'An owner can set the new date or cancel the show.'}
+                    {event.pricingMode !== 'free' && canManageFinance ? ' If a guest does not want to wait, refund them under Paid tickets.' : ''}
+                  </p>
+                </section>
+              ) : null}
+
+              {event && canReviewApplications && (postponed || isPublishedEvent(event.status)) ? (
                 <>
-                  <EventEmailPanel key={`move-email:${event.id}:${event.startsAt}`} eventId={event.id} about="move" notices={notices} />
-                  <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
-                  <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void handleCancelShow()} />
+                  {postponed ? null : <EventEmailPanel key={`move-email:${event.id}:${event.startsAt}`} eventId={event.id} about="move" notices={notices} />}
+                  <MoveShowPanel key={`move:${event.id}:${event.startsAt}:${event.endsAt}:${event.status}`} event={event} dirty={dirty} disabled={actioning || saving} onMove={(move) => void handleMoveShow(move)} />
+                  {postponed ? null : <PostponeShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onPostpone={() => void takeShowOff('postpone')} />}
+                  <CancelShowPanel title={event.title} paid={event.pricingMode !== 'free'} disabled={actioning || saving} onCancel={() => void takeShowOff('cancel')} />
                 </>
               ) : null}
 
@@ -755,7 +772,7 @@ export function EventEditorView({ eventId }: { eventId: string }) {
                       </a>
                     ) : null}
 
-                    {isCancelledEvent(effective.status) ? null : (
+                    {isCancelledEvent(effective.status) || postponed ? null : (
                       <a className="btn-secondary door-action px-4 text-left justify-start" href={`/door/${effective.id}`}>
                         Open Door
                       </a>

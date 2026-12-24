@@ -77,6 +77,18 @@ describe('ticketJourney', () => {
 		expect(ticketJourneyArrivalNotes(ticket)).toContain('no longer gives entry');
 	});
 
+	it.each([
+		['reserved', 'paid', 'show_postponed', 'Show postponed', true],
+		['reserved', 'pending', 'pending', 'Payment pending', false],
+		['reserved', 'refunded', 'refunded', 'Refunded', false],
+	])('keeps the code of a %s ticket with %s payment to a postponed show', (status, paymentStatus, state, badge, code) => {
+		const ticket = { status, paymentStatus, eventPostponed: true };
+		expect(ticketState(ticket)).toBe(state);
+		expect(ticketJourneyTicketBadge(ticket)).toBe(badge);
+		expect(ticketJourneyShowsCode(ticket)).toBe(code);
+		expect(ticketJourneyArrivalNotes(ticket).includes('it gives entry on the new date')).toBe(code);
+	});
+
 	it('labels saved tickets by their real state', () => {
 		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'pending' })).toBe('payment pending');
 		expect(ticketJourneySavedTicketStatus({ status: 'reserved', paymentStatus: 'cancelled' })).toBe('cancelled or expired');

@@ -67,11 +67,12 @@ function ticketPaymentTone(paymentStatus: TicketDTO['paymentStatus']) {
   }
 }
 
-function ticketArrivalNotes({ paymentStatus, eventCancelled }: TicketDTO) {
+function ticketArrivalNotes({ paymentStatus, eventCancelled, eventPostponed }: TicketDTO) {
   if (eventCancelled) return `The show is cancelled, so there is no door to come to.${paymentStatus === 'paid' ? ' The organizer handles your refund. This page shows when it has been made.' : ''}`;
   if (paymentStatus === 'pending') return 'Payment is still pending. Refresh after checkout completes; the door will only accept paid/free tickets.';
   if (ticketPaymentEnded(paymentStatus)) return 'This ticket no longer gets you in. Contact the organizer if you need help.';
   if (!ticketPaymentAllowsAdmission(paymentStatus)) return 'This ticket is not ready for entry. Contact the organizer if you need help with payment.';
+  if (eventPostponed) return 'There is no date to come yet. Keep this ticket: it gets you in on the new date.';
   return 'Show this QR code or ticket code at the door. Staff scanners read the ticket code embedded in the QR pass.';
 }
 
@@ -191,7 +192,13 @@ export function TicketView({ code }: { code: string }) {
                   This show is cancelled. {cancelledShowPaymentCopy(ticket)}
                 </p>
               ) : null}
-              {ticket.show?.movedFrom && !ticket.eventCancelled && ticketPaymentAllowsAdmission(ticket.paymentStatus) ? (
+              {ticket.eventPostponed && ticketPaymentAllowsAdmission(ticket.paymentStatus) ? (
+                <p role="status" className="border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm font-bold leading-6 text-status-warning">
+                  This show is postponed and has no new date yet. Your ticket stays valid, and this page shows the new date once there is one.
+                  {ticket.paymentStatus === 'paid' ? ' If you do not want to wait, ask the organizer for a full refund.' : ''}
+                </p>
+              ) : null}
+              {ticket.show?.movedFrom && !ticket.eventCancelled && !ticket.eventPostponed && ticketPaymentAllowsAdmission(ticket.paymentStatus) ? (
                 <p role="status" className="border border-status-warning/20 bg-status-surface-warning px-4 py-3 text-sm font-bold leading-6 text-status-warning">
                   The date changed. This show was planned for {formatShowTime(ticket.show.movedFrom)}. It is now on {formatShowTime(ticket.show.startsAt)}, and your ticket is still valid.
                   {ticket.paymentStatus === 'paid' ? ' If you cannot come, ask the organizer for a full refund before the show starts.' : ''}
@@ -206,7 +213,7 @@ export function TicketView({ code }: { code: string }) {
                   <div className="mb-4 mt-2 space-y-1 text-sm [overflow-wrap:anywhere]">
                     {ticket.show ? (
                       <>
-                        <p className="font-bold">{formatShowTime(ticket.show.startsAt)}</p>
+                        <p className="font-bold">{ticket.eventPostponed ? `Postponed. It was planned for ${formatShowTime(ticket.show.startsAt)}` : formatShowTime(ticket.show.startsAt)}</p>
                         <p>{ticket.show.locationDisplay}</p>
                       </>
                     ) : null}

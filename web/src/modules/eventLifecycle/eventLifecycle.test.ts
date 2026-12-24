@@ -21,6 +21,7 @@ describe('eventLifecycle', () => {
 	it('provides lifecycle copy', () => {
 		expect(eventLifecycleLabel('draft')).toBe('Draft');
 		expect(eventLifecycleLabel('published')).toBe('Published');
+		expect(eventLifecycleLabel('postponed')).toBe('Postponed');
 		expect(eventLifecycleLabel('end_of_night')).toBe('End of Night');
 		expect(eventLifecycleTone('draft')).toBe('border-status-warning/30 bg-status-surface-warning text-status-warning');
 		expect(eventLifecycleTone('published')).toBe('border-status-success/30 bg-status-surface-success text-status-success');

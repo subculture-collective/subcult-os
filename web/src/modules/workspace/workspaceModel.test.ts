@@ -58,6 +58,7 @@ describe('workspace model helpers', () => {
 	it('derives counts, labels, and staffing copy', () => {
 		expect(eventCountLabel({ reservedCount: 7, checkedInCount: 3 } as never)).toBe('Reserved 7 / Checked in 3');
 		expect(eventStatusLabel('published')).toBe('Live');
+		expect(eventStatusLabel('postponed')).toBe('Postponed');
 		expect(eventStatusLabel('end_of_night')).toBe('Closed');
 		expect(eventStatusSummary('draft')).toBe('Draft. Not public until you publish.');
 		expect(eventStatusSummary('published')).toBe('Live. Door is open. Run End of Night when the room clears.');

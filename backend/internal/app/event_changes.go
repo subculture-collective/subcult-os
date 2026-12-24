@@ -38,6 +38,8 @@ func (e *lockedEvent) publish(ctx context.Context) error {
 			return refuse(http.StatusConflict, "event is closed")
 		case lifecycle.IsCancelled():
 			return refuse(http.StatusConflict, "event is cancelled")
+		case lifecycle.IsPostponed():
+			return refuse(http.StatusConflict, "event is postponed; an owner can set its new date")
 		case !lifecycle.IsDraft():
 			return refuse(http.StatusConflict, "event is already published")
 		case !lifecycle.ReadyToPublish():
@@ -71,7 +73,7 @@ func (e *lockedEvent) cancel(ctx context.Context) (bool, error) {
 		return false, nil
 	case lifecycle.IsClosed():
 		return false, refuse(http.StatusConflict, "event is closed")
-	case !lifecycle.IsPublished():
+	case !lifecycle.IsPublished() && !lifecycle.IsPostponed():
 		return false, refuse(http.StatusConflict, "event must be published first")
 	}
 	if err := e.tx.QueryRow(ctx, `
@@ -88,6 +90,9 @@ func (e *lockedEvent) cancel(ctx context.Context) (bool, error) {
 // close ends the event and reports whether it was still open.
 func (e *lockedEvent) close(ctx context.Context) (bool, error) {
 	lifecycle := e.lifecycle()
+	if lifecycle.IsPostponed() {
+		return false, refuse(http.StatusConflict, "event is postponed; set its new date or cancel it first")
+	}
 	if !lifecycle.CanEndOfNight() {
 		return false, refuse(http.StatusConflict, "event must be published first")
 	}
@@ -121,6 +126,8 @@ func (e *lockedEvent) edit(ctx context.Context, change func(next *eventRow) erro
 	switch {
 	case !lifecycle.CanChangeTitle(next.Title):
 		return false, refuse(http.StatusConflict, "title cannot change after publish")
+	case lifecycle.IsPostponed() && !lifecycle.CanChangeStartsAt(next.StartsAt):
+		return false, refuse(http.StatusConflict, "event is postponed; an owner can set its new date")
 	case !lifecycle.CanChangeStartsAt(next.StartsAt):
 		return false, refuse(http.StatusConflict, "cannot change startsAt after reservations exist; an owner can move the show")
 	case endsAtChanged && !lifecycle.IsDraft():

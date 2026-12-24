@@ -6,6 +6,8 @@ export interface TicketWalletSnapshotInput {
 	paymentStatus: string;
 	/** Missing on tickets saved before shows could be cancelled. */
 	eventCancelled?: boolean;
+	/** The show has no date for now. Missing on tickets saved before. */
+	eventPostponed?: boolean;
 	/** The guest's card did not take the refund. Missing on tickets saved before. */
 	refundFailed?: boolean;
 	/** The organizer paid the guest back, but not through Stripe. Missing on tickets saved before. */
@@ -39,21 +41,22 @@ export function formatTicketCode(code: string) {
 	return chunks.join(' ');
 }
 
-type TicketStatus = Pick<TicketWalletSnapshotInput, 'status' | 'paymentStatus' | 'eventCancelled' | 'refundFailed' | 'paidBackOutside'>;
+type TicketStatus = Pick<TicketWalletSnapshotInput, 'status' | 'paymentStatus' | 'eventCancelled' | 'eventPostponed' | 'refundFailed' | 'paidBackOutside'>;
 
-export type TicketState = 'ready' | 'checked_in' | 'pending' | 'cancelled' | 'refunded' | 'refund_failed' | 'paid_back' | 'show_cancelled' | 'unknown';
+export type TicketState = 'ready' | 'checked_in' | 'pending' | 'cancelled' | 'refunded' | 'refund_failed' | 'paid_back' | 'show_cancelled' | 'show_postponed' | 'unknown';
 
 // ticketState mirrors the server's admission rule: only free and paid tickets
 // are admitted. A checkout that expires is also stored as cancelled, and a
 // payment refunded in Stripe as refunded. Anything
 // this version does not know is never shown as ready.
-export function ticketState({ status, paymentStatus, eventCancelled, refundFailed, paidBackOutside }: TicketStatus): TicketState {
+export function ticketState({ status, paymentStatus, eventCancelled, eventPostponed, refundFailed, paidBackOutside }: TicketStatus): TicketState {
 	if (paymentStatus === 'cancelled') return 'cancelled';
 	if (paymentStatus === 'refunded') return refundFailed ? 'refund_failed' : paidBackOutside ? 'paid_back' : 'refunded';
 	if (eventCancelled) return 'show_cancelled';
 	if (status === 'checked_in') return 'checked_in';
 	if (paymentStatus === 'pending') return 'pending';
-	return status === 'reserved' && (paymentStatus === 'free' || paymentStatus === 'paid') ? 'ready' : 'unknown';
+	if (status !== 'reserved' || (paymentStatus !== 'free' && paymentStatus !== 'paid')) return 'unknown';
+	return eventPostponed ? 'show_postponed' : 'ready';
 }
 
 const badges: Record<TicketState, string> = {
@@ -65,10 +68,11 @@ const badges: Record<TicketState, string> = {
 	refund_failed: 'Refund failed',
 	paid_back: 'Paid back',
 	show_cancelled: 'Show cancelled',
+	show_postponed: 'Show postponed',
 	unknown: 'Not confirmed',
 };
 
-const tones = { ready: 'success', checked_in: 'success', pending: 'warning', cancelled: 'danger', refunded: 'danger', refund_failed: 'danger', paid_back: 'danger', show_cancelled: 'danger', unknown: 'warning' } as const;
+const tones = { ready: 'success', checked_in: 'success', pending: 'warning', cancelled: 'danger', refunded: 'danger', refund_failed: 'danger', paid_back: 'danger', show_cancelled: 'danger', show_postponed: 'warning', unknown: 'warning' } as const;
 
 export function ticketJourneyTicketBadge(ticket: TicketStatus) {
 	return badges[ticketState(ticket)];
@@ -80,7 +84,8 @@ export function ticketJourneyTone(ticket: TicketStatus) {
 
 export function ticketJourneyShowsCode(ticket: TicketStatus) {
 	const state = ticketState(ticket);
-	return state === 'ready' || state === 'checked_in';
+	// A saved ticket can still say postponed on the new date.
+	return state === 'ready' || state === 'checked_in' || state === 'show_postponed';
 }
 
 const arrivalNotes: Record<TicketState, string> = {
@@ -92,6 +97,7 @@ const arrivalNotes: Record<TicketState, string> = {
 	refund_failed: 'The refund did not reach your card, and this ticket no longer gives entry. Ask the organizer to pay you back another way.',
 	paid_back: 'The organizer says they paid you back, but not to your card. If you do not have the money, contact them. This ticket no longer gives entry.',
 	show_cancelled: 'The show is cancelled, so this ticket no longer gives entry. If you paid, the organizer handles your refund.',
+	show_postponed: 'The show is postponed and has no new date yet. Keep this ticket: it gives entry on the new date. Refresh it to see whether there is one. If you paid and do not want to wait, ask the organizer for a full refund.',
 	unknown: 'This app cannot confirm that the ticket gives entry. Refresh it, or ask the organizer.',
 };
 

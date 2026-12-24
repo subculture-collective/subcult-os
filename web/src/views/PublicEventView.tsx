@@ -98,6 +98,8 @@ function PublicEventPage({ slug }: { slug: string }) {
   const paidIntent = useRef<{ email: string; displayName: string; key: string } | null>(null);
   const event = !loading && isEventAt(slug, loadedEvent) ? loadedEvent : null;
   const cancelledShow = event?.status === 'cancelled';
+  const postponedShow = event?.status === 'postponed';
+  const showIsOff = cancelledShow || postponedShow;
   const active = useRef(true);
   const ticketSubmitting = useRef(false);
   const roleSubmissions = useRef(new Set<string>());
@@ -161,7 +163,7 @@ function PublicEventPage({ slug }: { slug: string }) {
   }, [slug]);
 
   useEffect(() => {
-    if (!event || event.status === 'cancelled') {
+    if (!event || event.status !== 'published') {
       return;
     }
 
@@ -333,7 +335,7 @@ function PublicEventPage({ slug }: { slug: string }) {
 
           <div className="p-5 sm:p-7">
             <div className="flex flex-wrap items-center gap-2">
-              {cancelledShow ? <span className={publicStatusPillClass('danger')}>Cancelled</span> : (
+              {showIsOff ? <span className={publicStatusPillClass(cancelledShow ? 'danger' : 'warning')}>{cancelledShow ? 'Cancelled' : 'Postponed'}</span> : (
                 <>
                   <span className={publicStatusPillClass()}>{pricingLabel(event)}</span>
                   <span className={publicStatusPillClass('success')}>No account needed</span>
@@ -348,16 +350,17 @@ function PublicEventPage({ slug }: { slug: string }) {
 
             <div className="mt-5 grid gap-6 lg:grid-cols-[1.1fr_0.9fr] lg:items-end">
               <div>
-                <p className={publicEyebrowClass}>{cancelledShow ? 'Cancelled' : event ? pricingLabel(event) : 'Event details'}</p>
+                <p className={publicEyebrowClass}>{cancelledShow ? 'Cancelled' : postponedShow ? 'Postponed' : event ? pricingLabel(event) : 'Event details'}</p>
                 <h1 className="mt-3 text-4xl font-bold text-fg-primary sm:text-5xl">{event?.title ?? (loading ? 'Loading event…' : 'Event unavailable')}</h1>
-                <p className="mt-3 max-w-2xl text-base leading-7 text-fg-secondary">{!event ? (loading ? 'Loading event details and availability.' : 'Return to Discover to choose an available event.') : cancelledShow ? 'This show is cancelled. No tickets are on sale.' : availabilityKnown ? publicEventConversionSummary(event, pricingLabel(event)) : 'Your ticket is reserved. Current availability could not be refreshed.'}</p>
+                <p className="mt-3 max-w-2xl text-base leading-7 text-fg-secondary">{!event ? (loading ? 'Loading event details and availability.' : 'Return to Discover to choose an available event.') : cancelledShow ? 'This show is cancelled. No tickets are on sale.' : postponedShow ? 'This show is postponed and has no new date yet. No tickets are on sale.' : availabilityKnown ? publicEventConversionSummary(event, pricingLabel(event)) : 'Your ticket is reserved. Current availability could not be refreshed.'}</p>
               </div>
 
               <div className="grid gap-3 sm:grid-cols-2">
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Date & time</p>
-                  <p className="mt-2 text-sm font-bold text-fg-primary">{event ? formatDateTime(event.startsAt) : loading ? 'Loading event…' : 'Date unavailable'}</p>
-                  {event?.movedFrom && !cancelledShow ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatDateTime(event.movedFrom)}.</p> : null}
+                  <p className="mt-2 text-sm font-bold text-fg-primary">{postponedShow ? 'No new date yet' : event ? formatDateTime(event.startsAt) : loading ? 'Loading event…' : 'Date unavailable'}</p>
+                  {event && postponedShow ? <p className="mt-1 text-sm text-status-warning">It was planned for {formatDateTime(event.startsAt)}.</p> : null}
+                  {event?.movedFrom && !showIsOff ? <p className="mt-1 text-sm text-status-warning">New date. It was planned for {formatDateTime(event.movedFrom)}.</p> : null}
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Location</p>
@@ -365,7 +368,7 @@ function PublicEventPage({ slug }: { slug: string }) {
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Tickets</p>
-                  <p className={`mt-2 text-sm font-bold ${event?.isFull ? 'text-status-danger' : 'text-fg-primary'}`}>{cancelledShow ? 'Not on sale' : !availabilityKnown ? 'Availability unavailable' : event ? (event.isFull ? 'Sold out' : `${event.remainingTickets} left`) : loading ? 'Loading availability…' : 'Availability unavailable'}</p>
+                  <p className={`mt-2 text-sm font-bold ${event?.isFull && !postponedShow ? 'text-status-danger' : 'text-fg-primary'}`}>{showIsOff ? 'Not on sale' : !availabilityKnown ? 'Availability unavailable' : event ? (event.isFull ? 'Sold out' : `${event.remainingTickets} left`) : loading ? 'Loading availability…' : 'Availability unavailable'}</p>
                 </div>
                 <div className="rounded-3xl bg-surface-inset p-4">
                   <p className={publicEyebrowClass}>Pricing</p>
@@ -400,6 +403,13 @@ function PublicEventPage({ slug }: { slug: string }) {
                     <h2 className="text-2xl font-bold text-fg-primary">This show is cancelled</h2>
                     <p className="mt-3 text-sm leading-6 text-fg-secondary">
                       Tickets no longer get you in.{event.pricingMode === 'fixed' ? ' If you bought one, the organizer handles your refund. Your ticket page shows when it has been made.' : ''}
+                    </p>
+                  </section>
+                ) : postponedShow ? (
+                  <section className="rounded-panel border border-status-warning/20 bg-status-surface-warning p-5">
+                    <h2 className="text-2xl font-bold text-fg-primary">This show is postponed</h2>
+                    <p className="mt-3 text-sm leading-6 text-fg-secondary">
+                      Tickets stay valid for the new date. This page and your ticket show it once there is one.{event.pricingMode === 'fixed' ? ' If you bought one and do not want to wait, ask the organizer for a full refund.' : ''}
                     </p>
                   </section>
                 ) : reservation ? (
@@ -477,7 +487,7 @@ function PublicEventPage({ slug }: { slug: string }) {
               </div>
             </div>
 
-            {cancelledShow ? null : <section className={publicCardClass}>
+            {showIsOff ? null : <section className={publicCardClass}>
               <p className={publicEyebrowClass}>Apply to participate</p>
 				<p className={`mt-2 leading-6 ${publicMutedTextClass}`}>{publicEventRoleSectionIntro(roles === null ? null : roles.length)}</p>
 
