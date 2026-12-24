@@ -583,6 +583,13 @@ function PublicEventPage({ slug }: { slug: string }) {
                 </div>
               )}
             </section>}
+
+            {event.reportEmail ? (
+              <p className="mt-6 text-center text-sm text-fg-muted">
+                Is something wrong with this page?{' '}
+                <a className="underline underline-offset-4" href={`mailto:${event.reportEmail}?subject=${encodeURIComponent(`Report: ${event.publicUrl}`)}`}>Report it to {event.reportEmail}</a>
+              </p>
+            ) : null}
           </div>
         ) : null}
       </section>

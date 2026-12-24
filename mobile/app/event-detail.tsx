@@ -358,6 +358,11 @@ export default function EventDetailScreen() {
             {error ? <Text style={styles.errorText}>{error}</Text> : null}
           </View>
           </>}
+          {event.reportEmail ? (
+            <Text accessibilityRole="link" onPress={() => void Linking.openURL(`mailto:${event.reportEmail}?subject=${encodeURIComponent(`Report: ${event.publicUrl}`)}`)} style={styles.reportLink}>
+              Is something wrong with this page? Report it to {event.reportEmail}
+            </Text>
+          ) : null}
         </View>
       </ScrollView>
       <View style={[styles.stickyBar, { paddingBottom: Math.max(insets.bottom, 14) }]}>
@@ -438,6 +443,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   signedInLabel: { color: tokens.color.text.muted, fontSize: tokens.type['label'], fontWeight: '700', textTransform: 'uppercase', letterSpacing: 1 },
   signedInName: { color: tokens.color.text.primary, fontSize: 16, fontWeight: '700' },
   signedInEmail: { color: tokens.color.text.muted, fontWeight: '700' },
+  reportLink: { color: tokens.color.text.muted, lineHeight: 20, marginBottom: 48, textAlign: 'center', textDecorationLine: 'underline' },
   errorText: { color: tokens.color.status.danger, fontWeight: '600', lineHeight: 20 },
   successText: { color: tokens.color.status.success, fontWeight: '700', lineHeight: 20 },
   stickyBar: { position: 'absolute', left: 0, right: 0, bottom: 0, backgroundColor: tokens.color.surface.panel, borderTopWidth: 1, borderTopColor: tokens.color.surface.inset, paddingTop: 14, paddingHorizontal: 16, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', boxShadow: '0 -2px 10px rgba(0,0,0,0.08)', elevation: 8 },

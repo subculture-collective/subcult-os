@@ -54,7 +54,7 @@ func (a *App) handleListPublicEvents(w http.ResponseWriter, r *http.Request) {
 		       e.public_slug
 		from events e
 		join workspaces w on w.id = e.workspace_id
-		where e.status = 'published' and e.public_slug is not null
+		where e.status = 'published' and e.public_slug is not null and e.hidden_reason is null
 		  and (
 		    $1 = ''
 		    or position($1 in lower(e.title)) > 0

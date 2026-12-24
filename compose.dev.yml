@@ -61,6 +61,7 @@ services:
       APP_ENV: development
       API_ADDR: :8080
       DATABASE_URL: postgres://dev:disposable-dev-only@postgres:5432/dev?sslmode=disable
+      REPORT_EMAIL: report@example.test
       PUBLIC_WEB_URL: ${DEV_WEB_URL:-http://localhost:5173}
       SESSION_SECRET: isolated-development-only
       MAIL_DELIVERY_ENABLED: "false"

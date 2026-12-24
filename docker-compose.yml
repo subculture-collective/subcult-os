@@ -30,6 +30,7 @@ services:
       RESEND_WEBHOOK_SECRET: ${RESEND_WEBHOOK_SECRET:-}
       MAIL_FROM: ${MAIL_FROM:-}
       MAIL_REPLY_TO: ${MAIL_REPLY_TO:-}
+      REPORT_EMAIL: ${REPORT_EMAIL:-}
       API_ADDR: :8080
       DATABASE_URL: postgres://${POSTGRES_USER:-app}:${POSTGRES_PASSWORD:-change-me}@postgres:5432/${POSTGRES_DB:-app}?sslmode=disable
       SESSION_SECRET: ${SESSION_SECRET:-dev-session-secret-change-me}

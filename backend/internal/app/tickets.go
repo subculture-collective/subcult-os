@@ -38,6 +38,8 @@ type publicEventDTO struct {
 	PublicURL         string  `json:"publicUrl"`
 	RemainingTickets  int     `json:"remainingTickets"`
 	IsFull            bool    `json:"isFull"`
+	// ReportEmail is where guests can report the page, if the site has such an address.
+	ReportEmail *string `json:"reportEmail"`
 }
 
 type ticketDTO struct {
@@ -186,6 +188,7 @@ func (a *App) publicEventDTOFromRow(event eventRow) publicEventDTO {
 		PublicURL:         a.publicEventURL(slug),
 		RemainingTickets:  remaining,
 		IsFull:            full,
+		ReportEmail:       nullableString(sql.NullString{String: a.config.ReportEmail, Valid: a.config.ReportEmail != ""}),
 	}
 }
 
@@ -763,10 +766,13 @@ func (a *App) handleDoorCheckIn(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, admitted)
 }
 
-// publicEventMatch finds the event e a public link names in $1: by its readable
+// publicEventAddress finds the event e a public link names in $1: by its readable
 // address or by its ID.
-const publicEventMatch = `(e.public_slug = $1::text or e.id = (case
+const publicEventAddress = `(e.public_slug = $1::text or e.id = (case
 	when $1::text ~* '^[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}$' then $1::text::uuid end))`
+
+// publicEventMatch is publicEventAddress for guests, who cannot open a hidden page.
+const publicEventMatch = publicEventAddress + ` and e.hidden_reason is null`
 
 // loadPublicEvent finds a published event by its public address. With orOff it also finds
 // one that is postponed or cancelled, even after its owner closed it: guests may still look

@@ -82,7 +82,7 @@ export function buildOperatorGuidance(events: EventDTO[], workspaceId: string, r
       tone: 'emerald',
       actions: [
         { label: 'Open Door', href: `/door/${newestPublished.id}`, variant: 'primary' },
-        { label: 'Share public page', href: newestPublished.publicUrl ?? `/e/${newestPublished.id}`, variant: 'secondary' },
+        ...(newestPublished.publicUrl ? [{ label: 'Share public page', href: newestPublished.publicUrl, variant: 'secondary' as const }] : []),
         { label: 'End night', href: `/events/${newestPublished.id}`, variant: 'ghost' },
       ],
     };

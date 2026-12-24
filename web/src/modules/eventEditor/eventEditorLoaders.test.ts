@@ -41,6 +41,7 @@ function event(overrides: Partial<EventDTO> = {}): EventDTO {
 		publicSlug: null,
 		cancelledAt: null,
 		publicUrl: null,
+		hiddenReason: null,
 		...overrides,
 	};
 }

@@ -114,6 +114,7 @@ The main ones:
 | `APP_ENV` | Required: `production`, `development` or `test`. The API and the workers refuse to start without it. |
 | `API_ADDR` | API listen address. |
 | `MAIL_DELIVERY_ENABLED`, `MAIL_PROVIDER`, `MAIL_FROM`, `MAIL_REPLY_TO` | Transactional email. Provider keys: `RESEND_API_KEY`, `RESEND_WEBHOOK_SECRET` or `BREVO_API_KEY`, `BREVO_WEBHOOK_TOKEN`. |
+| `REPORT_EMAIL` | Where guests can report a public page. Empty means no link. See [reported pages](docs/runbooks/reported-pages.md). |
 | `STRIPE_SECRET_KEY`, `STRIPE_WEBHOOK_SECRET` | Paid tickets. Only needed for paid events. |
 | `STRIPE_CONNECT_WEBHOOK_SECRET` | Lets workspace owners connect their own Stripe account and sell paid tickets on it. Off when empty. See [the guide](docs/development/payment-accounts.md). |
 | `PAID_TICKET_WORKSPACE_IDS` | Comma-separated IDs of the workspaces that may sell paid tickets on the Stripe account of `STRIPE_SECRET_KEY`. Empty means none in production and all elsewhere. |

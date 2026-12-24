@@ -404,6 +404,7 @@ export interface EventDTO {
   cancelledAt: string | null;
   publicSlug: string | null;
   publicUrl: string | null;
+  hiddenReason: string | null;
 }
 
 export interface EventEmailDTO {
@@ -993,6 +994,7 @@ export interface PublicEventDTO {
   publicUrl: string;
   remainingTickets: number;
   isFull: boolean;
+  reportEmail: string | null;
 }
 
 export interface PublicEventSummaryDTO {

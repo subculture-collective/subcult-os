@@ -192,7 +192,7 @@ var privateFields = map[string][]string{
 	"LifecycleNoticePreviewDTO":     {"decisionSnapshot", "reason", "providerReference", "providerCredentials", "requestKey", "ticketCode", "refundAmount"},
 	"LifecycleIntentDTO":            {"decisionSnapshot", "requestKey", "providerCredentials", "recipient", "noticeContent", "refundAmount"},
 	"EventFinanceLineDTO":           {"providerReference", "recipient", "contact", "person", "paymentCredentials"},
-	"PublicEventDTO":                {"workspaceId", "ticketAllocation", "reservedCount", "checkedInCount", "staffingOpenCount", "staffingAssignedCount", "staffingCompletedCount", "staffingCancelledCount", "accessInfo", "accessRevisions", "accommodationRequests"},
+	"PublicEventDTO":                {"workspaceId", "ticketAllocation", "reservedCount", "checkedInCount", "staffingOpenCount", "staffingAssignedCount", "staffingCompletedCount", "staffingCancelledCount", "accessInfo", "accessRevisions", "accommodationRequests", "hiddenReason"},
 	"PublicMoneySummaryDTO":         {"entries", "revision", "unpaid", "settlementId", "publishedByPersonId", "categories"},
 	"PublicMoneyCategoryDTO":        {"label", "key", "count", "payee", "reason"},
 	"PublicClosedShowDTO":           {"id", "workspaceId", "locationDisplay", "ticketsReserved", "paidTicketCount"},
