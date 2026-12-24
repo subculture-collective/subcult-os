@@ -18,9 +18,9 @@ member="finance-crew+${suffix}@example.test"
 signup() {
   local email="$1" cookie="$2"
   curl -fsS -c "$cookie" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"${email}\",\"password\":\"secret1234\",\"displayName\":\"Synthetic finance rehearsal\"}" \
+    -d "{\"email\":\"${email}\"}" \
     "${api_url}/api/auth/signup" >/dev/null
-  qa_verify_signup "$cookie" "$email"
+  qa_verify_signup "$cookie" "$email" "Synthetic finance rehearsal"
 }
 signup "$owner" "$tmpdir/owner.cookies"
 signup "$member" "$tmpdir/member.cookies"

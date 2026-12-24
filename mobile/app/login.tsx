@@ -21,7 +21,6 @@ export default function LoginScreen() {
   const [mode, setMode] = useState<Mode>(params.mode === 'signup' ? 'signup' : 'login');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(
     params.notice === 'recovered' ? 'Password updated. Every session was signed out; sign in with the new password.' : null,
@@ -31,7 +30,6 @@ export default function LoginScreen() {
 
   async function submit() {
     const trimmedEmail = email.trim();
-    const trimmedDisplayName = displayName.trim();
     setError(null);
     setNotice(null);
     setUnverifiedEmail(null);
@@ -40,15 +38,15 @@ export default function LoginScreen() {
       setError('Enter a valid email address.');
       return;
     }
-    if (password.length < 8) {
+    if (mode === 'login' && password.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
     }
 
     try {
       if (mode === 'signup') {
-        const result = await signUp(trimmedEmail, password, trimmedDisplayName || undefined);
-        setNotice(`Check ${result.email} for a verification link before signing in.`);
+        const result = await signUp(trimmedEmail);
+        setNotice(`Check ${result.email} for a link. The page it opens asks for your name and a password.`);
         setUnverifiedEmail(result.email);
         return;
       } else {
@@ -81,13 +79,6 @@ export default function LoginScreen() {
       </View>
 
       <View style={styles.card}>
-        {mode === 'signup' ? (
-          <Field
-            value={displayName}
-            onChangeText={setDisplayName}
-            placeholder="Display name"
-          />
-        ) : null}
         <Field
           value={email}
           onChangeText={setEmail}
@@ -96,12 +87,14 @@ export default function LoginScreen() {
           keyboardType="email-address"
           placeholder="Email address"
         />
-        <Field
-          value={password}
-          onChangeText={setPassword}
-          secureTextEntry
-          placeholder="Password"
-        />
+        {mode === 'login' ? (
+          <Field
+            value={password}
+            onChangeText={setPassword}
+            secureTextEntry
+            placeholder="Password"
+          />
+        ) : null}
         {error ? <Text style={styles.error}>{error}</Text> : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
         <PrimaryButton busy={loading} onPress={submit} style={styles.button} label={loading ? 'Working…' : mode === 'signup' ? 'Create account' : 'Sign in'} />

@@ -15,11 +15,13 @@ function tokenFromLocation() {
 export function IdentityActionView({ action }: { action: IdentityAction }) {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(false);
   const submitting = useRef(false);
   const [notice, setNotice] = useState<string | null>(null);
-  const [error, setError] = useState<string | null>(null);
-  const [linkUnusable, setLinkUnusable] = useState(false);
+  const missingToken = action === 'verify' && !tokenFromLocation();
+  const [error, setError] = useState<string | null>(missingToken ? 'This verification link is missing its token.' : null);
+  const [linkUnusable, setLinkUnusable] = useState(missingToken);
 
   async function submit(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -32,12 +34,8 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
     setLoading(true);
     try {
       if (action === 'verify') {
-        const token = tokenFromLocation();
-        if (!token) {
-          setLinkUnusable(true);
-          throw new Error('This verification link is missing its token.');
-        }
-        await postJSON<CurrentUserDTO>('/api/auth/verify-email', { token });
+        if (password.length < 8) throw new Error('Password must be at least 8 characters.');
+        await postJSON<CurrentUserDTO>('/api/auth/verify-email', { token: tokenFromLocation(), password, displayName: displayName.trim() || undefined });
         window.location.replace('/workspace');
       } else if (action === 'request-recovery') {
         await postJSON<{ ok: boolean }>('/api/auth/recovery/request', { email: email.trim() });
@@ -72,10 +70,22 @@ export function IdentityActionView({ action }: { action: IdentityAction }) {
         <div className="rounded-panel border border-stroke-subtle bg-surface-panel p-6">
           <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Account security</p>
           <h1 className="mt-3 text-3xl font-bold text-fg-primary">{title}</h1>
-          {action === 'verify' && !linkUnusable ? <p className="mt-3 text-sm text-fg-secondary">Confirm below to verify your email and sign in.</p> : null}
+          {action === 'verify' && !linkUnusable ? <p className="mt-3 text-sm text-fg-secondary">Choose a password to finish your account. You are then signed in.</p> : null}
           {!notice && !linkUnusable ? (
-            <form className="mt-6 space-y-4" onSubmit={submit}>
-              {action === 'request-recovery' ? (
+            <form className="mt-6 space-y-4" noValidate={action === 'verify'} onSubmit={submit}>
+              {action === 'verify' ? (
+                <>
+                  <label className="block space-y-2 text-sm">
+                    <span className="text-fg-secondary">Your name</span>
+                    <input className="field py-3" type="text" autoComplete="name" maxLength={100} value={displayName} onChange={(event) => setDisplayName(event.target.value)} placeholder="Optional" />
+                  </label>
+                  <label className="block space-y-2 text-sm">
+                    <span className="text-fg-secondary">Password</span>
+                    <input className="field py-3" type="password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} aria-describedby="password-rules" />
+                    <span id="password-rules" className="block text-xs text-fg-muted">8+ characters</span>
+                  </label>
+                </>
+              ) : action === 'request-recovery' ? (
                 <input className="field py-3" type="email" aria-label="Email address" autoComplete="email" required value={email} onChange={(event) => setEmail(event.target.value)} placeholder="Email address" />
               ) : action === 'complete-recovery' ? (
                 <input className="field py-3" type="password" aria-label="New password" autoComplete="new-password" minLength={8} required value={password} onChange={(event) => setPassword(event.target.value)} placeholder="New password" />

@@ -35,9 +35,9 @@ json_bool() {
 echo "Fake-event organizer QA against ${api_url}"
 
 curl -fsS -c "${cookie}" -H 'Content-Type: application/json' \
-  -d "{\"email\":\"${email}\",\"password\":\"secret1234\",\"displayName\":\"Fake Event Organizer\"}" \
+  -d "{\"email\":\"${email}\"}" \
   "${api_url}/api/auth/signup" >/dev/null
-qa_verify_signup "$cookie" "$email"
+qa_verify_signup "$cookie" "$email" "Fake Event Organizer"
 echo "✓ organizer account created and verified"
 
 workspace_json="$(curl -fsS -b "${cookie}" -H 'Content-Type: application/json' \

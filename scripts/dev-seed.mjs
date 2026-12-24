@@ -57,7 +57,7 @@ function psql(sql, vars = {}) {
 // held outbox row, and returns a signed-in session.
 async function account(email, displayName) {
   const session = new Session();
-  const signup = await session.post('/api/auth/signup', { email, password: PASSWORD, displayName }, [409]);
+  const signup = await session.post('/api/auth/signup', { email }, [409]);
   // Also recovers an interrupted seed after signup but before verification.
   const message = psql(`select o.body from email_outbox o
       join identity_challenges c on c.id = o.related_id
@@ -68,7 +68,7 @@ async function account(email, displayName) {
   if (message.trim()) {
     const link = message.split(/\s+/).find(part => part.startsWith(`${origin}/verify-email?`));
     if (!link) throw new Error('Expected a verification link for this dev origin.');
-    await session.post('/api/auth/verify-email', { token: new URL(link).searchParams.get('token') });
+    await session.post('/api/auth/verify-email', { token: new URL(link).searchParams.get('token'), password: PASSWORD, displayName });
   } else if (signup.status !== 409) {
     throw new Error(`Expected a held verification message for ${email}.`);
   }

@@ -292,7 +292,7 @@ func TestIdentityEmailDeadlineAndConsumedChallenge(t *testing.T) {
 	a := newIdentityTestApp(t)
 	a.config.MailDeliveryEnabled = true
 	a.config.MailFrom = "notify@example.test"
-	authJSON(t, a, http.MethodPost, "/api/auth/signup", map[string]any{"email": "deadline@example.test", "password": "secret1234"}, nil, http.StatusAccepted)
+	authJSON(t, a, http.MethodPost, "/api/auth/signup", map[string]any{"email": "deadline@example.test"}, nil, http.StatusAccepted)
 	var bounded bool
 	if err := a.db.QueryRow(t.Context(), `select e.expires_at<=c.expires_at from email_outbox e join identity_challenges c on c.id=e.related_id`).Scan(&bounded); err != nil || !bounded {
 		t.Fatalf("challenge deadline missing: %v", err)

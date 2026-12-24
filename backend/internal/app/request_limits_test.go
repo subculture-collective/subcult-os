@@ -118,6 +118,15 @@ func TestPublicLimits(t *testing.T) {
 			t.Fatal("requests without a public address share one limit")
 		}
 	}
+	links := []string{"/api/auth/verify-email", "/api/auth/recovery/complete", "/api/auth/recovery/request", "/api/auth/request-verification", "/api/auth/login"}
+	for i := range accountLimit.most {
+		send("198.51.100.10", links[i%len(links)])
+	}
+	for _, path := range links {
+		if send("198.51.100.10", path).Code != http.StatusTooManyRequests {
+			t.Errorf("%s has no limit", path)
+		}
+	}
 	for range signupLimit.most {
 		send("198.51.100.9", "/api/auth/signup")
 	}

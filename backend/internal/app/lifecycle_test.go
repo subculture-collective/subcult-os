@@ -3680,7 +3680,7 @@ func TestGetSpecificWorkspace(t *testing.T) {
 func TestSignupStoresBcryptPasswordHash(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	email := fx.email("bcrypt")
-	postJSON(t, fx.app, nil, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234", "displayName": "Hash"}, http.StatusAccepted)
+	signupAndVerifyCookie(t, fx.app, email, "Hash")
 
 	var storedHash string
 	if err := fx.app.db.QueryRow(t.Context(), `select password_hash from people where email = $1`, email).Scan(&storedHash); err != nil {
@@ -3699,6 +3699,10 @@ func TestOriginGuardRejectsCrossSiteCookieMutations(t *testing.T) {
 	fx := newLifecycleFixture(t)
 	postJSONWithOrigin(t, fx.app, fx.ownerCookie, "/api/workspaces", map[string]any{"name": "Evil"}, "http://evil.example", http.StatusForbidden)
 	postJSONWithOrigin(t, fx.app, fx.ownerCookie, "/api/workspaces", map[string]any{"name": "Allowed"}, "http://public.test", http.StatusOK)
+	// Without a session too: signing in on somebody's behalf starts one.
+	login := map[string]any{"email": fx.email("owner"), "password": "secret1234"}
+	postJSONWithOrigin(t, fx.app, nil, "/api/auth/login", login, "http://evil.example", http.StatusForbidden)
+	postJSONWithOrigin(t, fx.app, nil, "/api/auth/login", login, "http://public.test", http.StatusOK)
 }
 
 func TestLoginRateLimit(t *testing.T) {
@@ -4101,9 +4105,9 @@ func mustString(t *testing.T, value any, key string) string {
 
 func signupAndVerifyCookie(t *testing.T, app *App, email, displayName string) *http.Cookie {
 	t.Helper()
-	postJSON(t, app, nil, "/api/auth/signup", map[string]any{"email": email, "password": "secret1234", "displayName": displayName}, http.StatusAccepted)
+	postJSON(t, app, nil, "/api/auth/signup", map[string]any{"email": email}, http.StatusAccepted)
 	token := latestIdentityTokenForRecipient(t, app, "identity_verification", email)
-	result := postJSON(t, app, nil, "/api/auth/verify-email", map[string]any{"token": token}, http.StatusOK)
+	result := postJSON(t, app, nil, "/api/auth/verify-email", map[string]any{"token": token, "password": "secret1234", "displayName": displayName}, http.StatusOK)
 	if result.Cookie == nil {
 		t.Fatal("expected verification to issue an access cookie")
 	}

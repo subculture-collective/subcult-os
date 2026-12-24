@@ -67,9 +67,9 @@ echo "Operations QA against ${api_url}"
 signup_and_verify() {
   local cookie="$1" email="$2" name="$3"
   curl -fsS -c "${cookie}" -H 'Content-Type: application/json' \
-    -d "{\"email\":\"${email}\",\"password\":\"secret1234\",\"displayName\":\"${name}\"}" \
+    -d "{\"email\":\"${email}\"}" \
     "${api_url}/api/auth/signup" >/dev/null
-  qa_verify_signup "${cookie}" "${email}"
+  qa_verify_signup "${cookie}" "${email}" "${name}"
 }
 
 step "create owner account" signup_and_verify "${owner_cookie}" "${owner_email}" "Owner"

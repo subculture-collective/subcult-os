@@ -12,6 +12,7 @@ import (
 	"fmt"
 	"math"
 	"net/http"
+	"net/mail"
 	"strings"
 	"time"
 
@@ -34,6 +35,9 @@ const (
 	passwordScheme         = "bcrypt"
 	sessionTokenBytes      = 32
 	bcryptCost             = 12
+	maxPasswordBytes       = 72 // bcrypt reads no further
+	maxEmailBytes          = 254
+	maxDisplayNameBytes    = 200
 	identityVerifyPurpose  = "verify_email"
 	identityRecoverPurpose = "recover_password"
 )
@@ -41,7 +45,13 @@ const (
 var errInvalidSession = errors.New("invalid session")
 
 type signupRequest struct {
-	Email       string  `json:"email"`
+	Email string `json:"email"`
+}
+
+// The name and the password come with the link from the email, because only then is it
+// known that they are from the person who reads that address.
+type verifyEmailRequest struct {
+	Token       string  `json:"token"`
 	Password    string  `json:"password"`
 	DisplayName *string `json:"displayName"`
 }
@@ -49,10 +59,6 @@ type signupRequest struct {
 type loginRequest struct {
 	Email    string `json:"email"`
 	Password string `json:"password"`
-}
-
-type tokenRequest struct {
-	Token string `json:"token"`
 }
 
 type recoveryCompleteRequest struct {
@@ -116,6 +122,8 @@ type identityQueryer interface {
 	QueryRow(context.Context, string, ...any) pgx.Row
 }
 
+// handleSignup sends a link to the address. Asking again for an account that nobody has
+// finished sends another one.
 func (a *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 	if !a.identityAvailable(w) {
 		return
@@ -126,19 +134,8 @@ func (a *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizeEmail(req.Email)
-	if !validSignup(email, req.Password) {
-		writeError(w, http.StatusBadRequest, "invalid email or password")
-		return
-	}
-
-	ciphertext, lookupHash, err := a.identity.protectEmail(email)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not protect identity")
-		return
-	}
-	passwordHash, err := hashPassword(req.Password)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not hash password")
+	if !validEmail(email) {
+		writeError(w, http.StatusBadRequest, "enter a valid email address")
 		return
 	}
 	tx, err := a.db.Begin(r.Context())
@@ -148,35 +145,33 @@ func (a *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 	}
 	defer func() { _ = tx.Rollback(r.Context()) }()
 
-	var personID string
-	if err := tx.QueryRow(r.Context(), `
-		insert into people (email, display_name, password_hash)
-		values ($1, $2, $3)
-		returning id
-	`, email, normalizeDisplayName(req.DisplayName), passwordHash).Scan(&personID); err != nil {
-		if isUniqueViolation(err) {
-			writeError(w, http.StatusConflict, "account already exists")
-			return
-		}
+	var personID, identityID string
+	var verified bool
+	err = tx.QueryRow(r.Context(), `
+		select person_id, id, verified_at is not null
+		from email_identities
+		where email_lookup_hash = any($1)
+		for update
+	`, a.identity.emailLookupHashCandidates(email)).Scan(&personID, &identityID, &verified)
+	send := true
+	if errors.Is(err, pgx.ErrNoRows) {
+		personID, identityID, err = a.createPerson(r.Context(), tx, email)
+	} else if err == nil && !verified {
+		send = identityEmailAllowed(r.Context(), tx, identityID, identityVerifyPurpose, verificationLifetime)
+	}
+	if verified || isUniqueViolation(err) {
+		writeError(w, http.StatusConflict, "account already exists")
+		return
+	}
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not create account")
 		return
 	}
-	var identityID string
-	if err := tx.QueryRow(r.Context(), `
-		insert into email_identities (person_id, email_ciphertext, email_lookup_hash)
-		values ($1, $2, $3)
-		returning id
-	`, personID, ciphertext, lookupHash).Scan(&identityID); err != nil {
-		if isUniqueViolation(err) {
-			writeError(w, http.StatusConflict, "account already exists")
+	if send {
+		if err := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityVerifyPurpose, verificationLifetime); err != nil {
+			writeError(w, http.StatusInternalServerError, "could not create verification")
 			return
 		}
-		writeError(w, http.StatusInternalServerError, "could not create email identity")
-		return
-	}
-	if err := a.createIdentityChallenge(r.Context(), tx, personID, identityID, email, identityVerifyPurpose, verificationLifetime); err != nil {
-		writeError(w, http.StatusInternalServerError, "could not create verification")
-		return
 	}
 	if err := a.recordAuthEvent(r.Context(), tx, personID, "", "signup_requested"); err != nil {
 		writeError(w, http.StatusInternalServerError, "could not record authentication event")
@@ -189,13 +184,40 @@ func (a *App) handleSignup(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusAccepted, signupResultDTO{VerificationRequired: true, Email: email})
 }
 
+// createPerson adds an account that nobody can sign in to yet: it has no password, and
+// verifyPassword refuses every password for an empty hash.
+func (a *App) createPerson(ctx context.Context, tx pgx.Tx, email string) (personID, identityID string, err error) {
+	ciphertext, lookupHash, err := a.identity.protectEmail(email)
+	if err != nil {
+		return "", "", err
+	}
+	if err := tx.QueryRow(ctx, `insert into people (email, password_hash) values ($1, '') returning id`, email).Scan(&personID); err != nil {
+		return "", "", err
+	}
+	err = tx.QueryRow(ctx, `
+		insert into email_identities (person_id, email_ciphertext, email_lookup_hash)
+		values ($1, $2, $3)
+		returning id
+	`, personID, ciphertext, lookupHash).Scan(&identityID)
+	return personID, identityID, err
+}
+
 func (a *App) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 	if !a.identityAvailable(w) {
 		return
 	}
-	var req tokenRequest
+	var req verifyEmailRequest
 	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Token) == "" {
 		writeError(w, http.StatusBadRequest, "token is required")
+		return
+	}
+	displayName := normalizeDisplayName(req.DisplayName)
+	if problem := passwordProblem(req.Password); problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
+		return
+	}
+	if displayName != nil && len(*displayName) > maxDisplayNameBytes {
+		writeError(w, http.StatusBadRequest, "name is too long")
 		return
 	}
 	tx, err := a.db.Begin(r.Context())
@@ -210,12 +232,27 @@ func (a *App) handleVerifyEmail(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusUnauthorized, "invalid or expired verification")
 		return
 	}
-	if _, err := tx.Exec(r.Context(), `
+	verified, err := tx.Exec(r.Context(), `
 		update email_identities
-		set verified_at = coalesce(verified_at, now()), updated_at = now()
-		where id = $1
-	`, identityID); err != nil {
+		set verified_at = now(), updated_at = now()
+		where id = $1 and verified_at is null
+	`, identityID)
+	if err != nil {
 		writeError(w, http.StatusInternalServerError, "could not verify email")
+		return
+	}
+	if verified.RowsAffected() != 1 {
+		writeError(w, http.StatusUnauthorized, "invalid or expired verification")
+		return
+	}
+	// Hashing is slow, so it waits until the link has proved good.
+	passwordHash, err := hashPassword(req.Password)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not hash password")
+		return
+	}
+	if _, err := tx.Exec(r.Context(), `update people set password_hash = $2, display_name = $3 where id = $1`, personID, passwordHash, displayName); err != nil {
+		writeError(w, http.StatusInternalServerError, "could not save account")
 		return
 	}
 	tokens, familyID, err := issueSession(r.Context(), tx, personID)
@@ -285,7 +322,8 @@ func (a *App) handleLogin(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	email := normalizeEmail(req.Email)
-	if email == "" || req.Password == "" {
+	// The limiter keeps the address, so it must not be one that no account can have.
+	if email == "" || len(email) > maxEmailBytes || req.Password == "" {
 		writeError(w, http.StatusBadRequest, "invalid email or password")
 		return
 	}
@@ -444,13 +482,12 @@ func (a *App) handleCompleteRecovery(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 	var req recoveryCompleteRequest
-	if err := decodeJSON(r, &req); err != nil || len(req.NewPassword) < 8 {
-		writeError(w, http.StatusBadRequest, "valid token and password are required")
+	if err := decodeJSON(r, &req); err != nil || strings.TrimSpace(req.Token) == "" {
+		writeError(w, http.StatusBadRequest, "token is required")
 		return
 	}
-	passwordHash, err := hashPassword(req.NewPassword)
-	if err != nil {
-		writeError(w, http.StatusInternalServerError, "could not hash password")
+	if problem := passwordProblem(req.NewPassword); problem != "" {
+		writeError(w, http.StatusBadRequest, problem)
 		return
 	}
 	tx, err := a.db.Begin(r.Context())
@@ -462,6 +499,12 @@ func (a *App) handleCompleteRecovery(w http.ResponseWriter, r *http.Request) {
 	personID, identityID, err := consumeIdentityChallenge(r.Context(), tx, req.Token, identityRecoverPurpose)
 	if err != nil {
 		writeError(w, http.StatusUnauthorized, "invalid or expired recovery")
+		return
+	}
+	// Hashing is slow, so it waits until the link has proved good.
+	passwordHash, err := hashPassword(req.NewPassword)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, "could not hash password")
 		return
 	}
 	var ciphertext []byte
@@ -601,7 +644,7 @@ func (a *App) createIdentityChallenge(ctx context.Context, tx pgx.Tx, personID, 
 	path := "/verify-email?token=" + token
 	subject := "Verify your Subcult account"
 	relatedType := "identity_verification"
-	again := "If it has stopped working, the page it opens can send you a new one."
+	again := "The page it opens asks you to choose a password. If the link has stopped working, that page can send you a new one."
 	if purpose == identityRecoverPurpose {
 		path = "/recover-password?token=" + token
 		subject = "Recover your Subcult account"
@@ -805,8 +848,21 @@ func normalizeDisplayName(displayName *string) *string {
 	return &value
 }
 
-func validSignup(email, password string) bool {
-	return email != "" && strings.Contains(email, "@") && len(password) >= 8
+// validEmail takes a normalized address and accepts one that mail can be sent to.
+func validEmail(email string) bool {
+	address, err := mail.ParseAddress(email)
+	return err == nil && address.Address == email && len(email) <= maxEmailBytes
+}
+
+// passwordProblem says why a new password is not accepted, or nothing.
+func passwordProblem(password string) string {
+	if len(password) < 8 {
+		return "password must be at least 8 characters"
+	}
+	if len(password) > maxPasswordBytes {
+		return "password must be at most 72 characters"
+	}
+	return ""
 }
 
 func decodeJSON(r *http.Request, value any) error {

@@ -40,7 +40,6 @@ export function AuthView() {
   const mode = getMode();
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
-  const [displayName, setDisplayName] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
@@ -54,7 +53,7 @@ export function AuthView() {
   const eyebrow = mode === 'signup' ? 'New account' : 'Operator access';
   const description =
     mode === 'signup'
-      ? 'One account works across every workspace you join. If an invite sent you here, use the email it went to.'
+      ? 'One account works across every workspace you join. Enter your email and we send you a link to finish it. If an invite sent you here, use the email it went to.'
       : 'Back on shift. If an invite sent you here, sign in with the email it went to.';
   const invitePrompt = nextPath.startsWith('/invite/')
     ? 'Accepting an invitation? Sign in or create an account with the invited email.'
@@ -72,7 +71,7 @@ export function AuthView() {
       return;
     }
 
-    if (password.length < 8) {
+    if (mode === 'login' && password.length < 8) {
       setError('Password must be at least 8 characters.');
       return;
     }
@@ -80,19 +79,13 @@ export function AuthView() {
     setLoading(true);
 
     try {
-      const body = {
-        email: trimmedEmail,
-        password,
-        ...(mode === 'signup' ? { displayName: displayName.trim() || undefined } : {}),
-      };
-
       if (mode === 'signup') {
-        const result = await postJSON<SignupResultDTO>('/api/auth/signup', body);
-        setNotice(`Check ${result.email} for a verification link before signing in.`);
+        const result = await postJSON<SignupResultDTO>('/api/auth/signup', { email: trimmedEmail });
+        setNotice(`Check ${result.email} for a link. The page it opens asks for your name and a password.`);
         setUnverifiedEmail(result.email);
         return;
       }
-      await postJSON<CurrentUserDTO>('/api/auth/login', body);
+      await postJSON<CurrentUserDTO>('/api/auth/login', { email: trimmedEmail, password });
       // The site root redirects to public discovery, so a plain sign-in goes to the workspace.
       goToNext(nextPath === '/' ? '/workspace' : nextPath);
     } catch (caught) {
@@ -161,36 +154,24 @@ export function AuthView() {
                 />
               </label>
 
-              {mode === 'signup' ? (
+              {mode === 'login' ? (
                 <label className="block space-y-2 text-sm">
-                  <span className="text-fg-secondary">Display name</span>
+                  <span className="text-fg-secondary">Password</span>
                   <input
                     className="field py-3"
-                    type="text"
-                    autoComplete="name"
-                    value={displayName}
-                    onChange={(event) => setDisplayName(event.target.value)}
-                    placeholder="Optional"
+                    type="password"
+                    autoComplete="current-password"
+                    minLength={8}
+                    required
+                    value={password}
+                    onChange={(event) => setPassword(event.target.value)}
+                    aria-describedby="password-rules"
                   />
+                  <span id="password-rules" className="block text-xs text-fg-muted">
+                    8+ characters
+                  </span>
                 </label>
               ) : null}
-
-              <label className="block space-y-2 text-sm">
-                <span className="text-fg-secondary">Password</span>
-                <input
-                  className="field py-3"
-                  type="password"
-                  autoComplete={mode === 'signup' ? 'new-password' : 'current-password'}
-                  minLength={8}
-                  required
-                  value={password}
-                  onChange={(event) => setPassword(event.target.value)}
-                  aria-describedby="password-rules"
-                />
-                <span id="password-rules" className="block text-xs text-fg-muted">
-                  8+ characters
-                </span>
-              </label>
 
               {error ? <Notice tone="danger">{error}</Notice> : null}
               {notice ? <Notice tone="success">{notice}</Notice> : null}

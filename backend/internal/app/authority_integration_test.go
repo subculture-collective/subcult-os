@@ -369,3 +369,32 @@ func TestPromotedRolesKeepBaselineAccess(t *testing.T) {
 		postJSON(t, fx.app, fx.memberCookie, "/api/workspaces/"+fx.workspaceID+"/invitations", map[string]any{"email": fx.email("nobody-" + role)}, http.StatusForbidden)
 	}
 }
+
+// Shifts, event roles and commitments follow the same rule as everything else: once
+// somebody's access has ended, their old role counts for nothing.
+func TestEndedOwnerCannotManageStaffing(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	eventID := mustString(t, createEvent(t, fx, "Staffed Show", 20), "id")
+	event := "/api/events/" + eventID
+	role := postJSON(t, fx.app, fx.ownerCookie, event+"/roles", map[string]any{"name": "Door", "description": "Door", "capacity": 2, "public": true}, http.StatusOK)
+	shift := postJSON(t, fx.app, fx.ownerCookie, event+"/staffing", map[string]any{"title": "Door shift", "kind": "shift"}, http.StatusOK)
+
+	personID, rowID := memberIdentity(t, fx)
+	member := "/api/workspaces/" + fx.workspaceID + "/members/" + rowID
+	commitments := "/api/workspaces/" + fx.workspaceID + "/commitments"
+	patchJSON(t, fx.app, fx.ownerCookie, member, map[string]any{"role": roleOwner}, http.StatusOK)
+	kept := postJSON(t, fx.app, fx.ownerCookie, commitments, map[string]any{"title": "Bring the cables", "ownerPersonId": personID}, http.StatusOK)
+	manage := func(want int) {
+		t.Helper()
+		postJSON(t, fx.app, fx.memberCookie, event+"/staffing", map[string]any{"title": "Load out", "kind": "task"}, want)
+		patchJSON(t, fx.app, fx.memberCookie, event+"/staffing/"+mustString(t, shift.JSON, "id"), map[string]any{"title": "Late door"}, want)
+		patchJSON(t, fx.app, fx.memberCookie, event+"/roles/"+mustString(t, role.JSON, "id"), map[string]any{"name": "Late door"}, want)
+	}
+	manage(http.StatusOK)
+	postJSON(t, fx.app, fx.ownerCookie, member+"/revoke", map[string]any{}, http.StatusOK)
+	manage(http.StatusForbidden)
+
+	// They get no new commitments. One they already have can still be closed.
+	postJSON(t, fx.app, fx.ownerCookie, commitments, map[string]any{"title": "Count the float", "ownerPersonId": personID}, http.StatusBadRequest)
+	patchJSON(t, fx.app, fx.ownerCookie, commitments+"/"+mustString(t, kept.JSON, "id"), map[string]any{"ownerPersonId": personID, "status": "done"}, http.StatusOK)
+}

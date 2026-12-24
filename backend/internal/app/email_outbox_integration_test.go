@@ -23,7 +23,7 @@ func TestEveryQueuedEmailReachesTheProvider(t *testing.T) {
 	workspacePath := "/api/workspaces/" + fx.workspaceID
 	ctx := t.Context()
 
-	postJSON(t, fx.app, nil, "/api/auth/signup", map[string]any{"email": fx.email("unverified"), "password": "secret1234", "displayName": "Unverified"}, http.StatusAccepted)
+	postJSON(t, fx.app, nil, "/api/auth/signup", map[string]any{"email": fx.email("unverified")}, http.StatusAccepted)
 	signupAndVerifyCookie(t, fx.app, fx.email("new"), "New")
 	postJSON(t, fx.app, nil, "/api/auth/recovery/request", map[string]any{"email": fx.email("new")}, http.StatusAccepted)
 	postJSON(t, fx.app, fx.ownerCookie, workspacePath+"/invitations", map[string]any{"email": fx.email("invited")}, http.StatusOK)
