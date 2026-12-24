@@ -49,8 +49,23 @@ describe('session refresh', () => {
 
   it('keeps the session when the network fails', async () => {
     serve(() => { throw new TypeError('Network request failed'); });
-    await expect(api('/api/me')).rejects.toThrow('Network request failed');
+    await expect(api('/api/me')).rejects.toThrow('Subcult OS did not answer.');
     expect(stored.get(refreshKey)).toBe('old-refresh');
+  });
+
+  it('gives up when no answer comes', async () => {
+    vi.useFakeTimers();
+    try {
+      vi.stubGlobal('fetch', (_path: string, options: RequestInit) => new Promise((_resolve, reject) => {
+        options.signal?.addEventListener('abort', () => reject(new Error('Aborted')));
+      }));
+      const asked = expect(api('/api/me')).rejects.toThrow('Subcult OS did not answer.');
+      await vi.advanceTimersByTimeAsync(20_000);
+      await asked;
+      expect(stored.get(refreshKey)).toBe('old-refresh');
+    } finally {
+      vi.useRealTimers();
+    }
   });
 
   it('clears the session when the refresh token is refused', async () => {

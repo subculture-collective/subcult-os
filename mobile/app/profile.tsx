@@ -6,13 +6,14 @@ import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { useAuth } from '@/auth/AuthContext';
 import { AppChrome } from '@/ui/AppChrome';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 
 export default function ProfileScreen() {
   const tokens = useThemeTokens();
   const styles = useThemedStyles(createStyles);
 
-  const { user, loading, signOut } = useAuth();
+  const { user, loading, error: accountError, refresh, signOut } = useAuth();
   const initials = (user?.displayName || user?.email || 'ME').slice(0, 2).toUpperCase();
 
   if (loading) {
@@ -23,6 +24,7 @@ export default function ProfileScreen() {
     return (
       <AppChrome>
         <View style={styles.center}>
+          <LoadProblem error={accountError} loadedAt={null} onRetry={() => void refresh()} />
           <Text style={styles.centerTitle}>Profile requires sign in</Text>
           <Text style={styles.centerBody}>Sign in to manage your account and app settings.</Text>
           <Link href={{ pathname: '/login', params: { next: '/profile' } }} style={styles.primaryLink}>Sign in</Link>

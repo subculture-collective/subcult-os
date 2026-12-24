@@ -25,7 +25,3 @@ export function discoveryEmptyBody(query: string) {
 	const trimmed = query.trim();
 	return trimmed ? `No published events matched “${trimmed}”. Try another search.` : 'Nothing on the board. Events run on Subcult OS are listed here. When a host publishes one, it shows with its date and place.';
 }
-
-export function discoveryErrorCopy(message?: string | null) {
-	return message ? `Could not load published events: ${message}` : 'Could not load published events.';
-}

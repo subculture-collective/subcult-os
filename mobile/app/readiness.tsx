@@ -2,15 +2,19 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, CircleAlert, CircleCheck, ExternalLink, Image as ImageIcon, ListChecks, ShieldCheck, Ticket, UserPlus } from 'lucide-react-native';
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { createTestTicket, getEvent, listEventRoles, listEventStaffing } from '@/api/staff';
 import type { EventDTO, EventRoleDTO, EventStaffingItemDTO } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
+import { canRunDoor, workspaceOfEvent } from '@/modules/staff/staffOperatorModel';
 import { safeBack } from '@/navigation/safeBack';
+import { useScreenData } from '@/navigation/useScreenData';
 import { isPublishedEvent } from '@/events/eventLifecycle';
 import { saveTicketToWallet } from '@/tickets/walletStore';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 
 type ChecklistItem = {
@@ -30,60 +34,33 @@ export default function ReadinessScreen() {
 
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
-  const [event, setEvent] = useState<EventDTO | null>(null);
-  const [roles, setRoles] = useState<EventRoleDTO[]>([]);
-  const [staffing, setStaffing] = useState<EventStaffingItemDTO[]>([]);
-  const [loading, setLoading] = useState(Boolean(eventID));
+  const { user } = useAuth();
   const [creatingTicket, setCreatingTicket] = useState(false);
-  const [error, setError] = useState<string | null>(eventID ? null : 'Missing event ID. Open readiness from Staff mode.');
+  const [ticketError, setTicketError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const { data, loadedAt, loading, error, reload } = useScreenData(eventID, async () => {
+    const [event, roles, staffing] = await Promise.all([getEvent(eventID), listEventRoles(eventID), listEventStaffing(eventID)]);
+    return { event, roles, staffing };
+  });
+  const event = data?.event ?? null;
+  const doorAllowed = canRunDoor(workspaceOfEvent(user?.workspaces, event));
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!eventID) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [loadedEvent, loadedRoles, loadedStaffing] = await Promise.all([
-          getEvent(eventID),
-          listEventRoles(eventID).catch(() => []),
-          listEventStaffing(eventID).catch(() => []),
-        ]);
-        if (!cancelled) {
-          setEvent(loadedEvent);
-          setRoles(loadedRoles);
-          setStaffing(loadedStaffing);
-        }
-      } catch (caught) {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Unable to load readiness checklist');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [eventID]);
-
-  const checklist = useMemo(() => buildChecklist(event, roles, staffing), [event, roles, staffing]);
+  const checklist = useMemo(() => buildChecklist(data?.event ?? null, data?.roles ?? [], data?.staffing ?? [], doorAllowed), [data, doorAllowed]);
   const doneCount = checklist.filter((item) => item.done).length;
   const readinessPercent = checklist.length > 0 ? Math.round((doneCount / checklist.length) * 100) : 0;
 
   async function reserveTestTicket() {
     if (!event) return;
     setCreatingTicket(true);
-    setError(null);
+    setTicketError(null);
     setNotice(null);
     try {
       const ticket = await createTestTicket(event.id);
       await saveTicketToWallet(ticket);
-      const refreshed = await getEvent(event.id);
-      setEvent(refreshed);
       setNotice(`Test ticket created: ${ticket.code}`);
+      reload();
     } catch (caught) {
-      setError(caught instanceof Error ? caught.message : 'Unable to create test ticket');
+      setTicketError(caught instanceof Error ? caught.message : 'Unable to create test ticket');
     } finally {
       setCreatingTicket(false);
     }
@@ -104,32 +81,33 @@ export default function ReadinessScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? <Text style={styles.message}>Loading checklist…</Text> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {eventID ? <LoadProblem error={error} loadedAt={loadedAt} onRetry={reload} /> : <Text style={styles.error}>Missing event ID. Open readiness from Staff mode.</Text>}
+        {ticketError ? <Text style={styles.error}>{ticketError}</Text> : null}
         {notice ? <Text style={styles.notice}>{notice}</Text> : null}
 
-        <View style={styles.summaryCard}>
-          <Text style={styles.summaryLabel}>Setup score</Text>
-          <Text style={styles.summaryValue}>{readinessPercent}%</Text>
-          <Text style={styles.summaryBody}>{event?.title ?? 'Select an event from Staff mode to see setup progress.'}</Text>
-          <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${readinessPercent}%` }]} /></View>
-          <Text style={styles.summaryMeta}>{doneCount} of {checklist.length} checks complete</Text>
-        </View>
+        {event ? (
+          <>
+            <View style={styles.summaryCard}>
+              <Text style={styles.summaryLabel}>Setup score</Text>
+              <Text style={styles.summaryValue}>{readinessPercent}%</Text>
+              <Text style={styles.summaryBody}>{event.title}</Text>
+              <View style={styles.progressTrack}><View style={[styles.progressFill, { width: `${readinessPercent}%` }]} /></View>
+              <Text style={styles.summaryMeta}>{doneCount} of {checklist.length} checks complete</Text>
+            </View>
 
-        <View style={styles.quickActions}>
-          {event ? (
-            <>
+            <View style={styles.quickActions}>
               <Link href={{ pathname: '/event-edit', params: { eventId: event.id, workspaceId: event.workspaceId } }} style={styles.quickAction}>Edit event</Link>
               <PrimaryButton busy={creatingTicket} onPress={() => void reserveTestTicket()} label={creatingTicket ? 'Creating…' : 'Create test ticket'} />
               {event.publicSlug ? <Link href={{ pathname: '/event-detail', params: { slug: event.publicSlug } }} style={styles.quickAction}>Mobile preview</Link> : null}
               {event.publicUrl ? <Text onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.quickAction}>Web preview</Text> : null}
-            </>
-          ) : null}
-        </View>
+            </View>
 
-        <View style={styles.panel}>
-          <Text style={styles.sectionTitle}>Checklist</Text>
-          {checklist.map((item) => <ChecklistRow key={item.key} item={item} />)}
-        </View>
+            <View style={styles.panel}>
+              <Text style={styles.sectionTitle}>Checklist</Text>
+              {checklist.map((item) => <ChecklistRow key={item.key} item={item} />)}
+            </View>
+          </>
+        ) : null}
 
         <View style={styles.panel}>
           <Text style={styles.sectionTitle}>Rehearsal notes</Text>
@@ -167,11 +145,11 @@ function ChecklistRow({ item }: { item: ChecklistItem }) {
   );
 }
 
-function buildChecklist(event: EventDTO | null, roles: EventRoleDTO[], staffing: EventStaffingItemDTO[]): ChecklistItem[] {
+function buildChecklist(event: EventDTO | null, roles: EventRoleDTO[], staffing: EventStaffingItemDTO[], doorAllowed: boolean): ChecklistItem[] {
   const editHref = event ? { pathname: '/event-edit', params: { eventId: event.id, workspaceId: event.workspaceId } } : undefined;
   const rolesHref = event ? { pathname: '/roles', params: { eventId: event.id } } : undefined;
   const staffingHref = event ? { pathname: '/run-of-show', params: { eventId: event.id } } : undefined;
-  const doorHref = event ? { pathname: '/door', params: { eventId: event.id } } : undefined;
+  const doorHref = event && doorAllowed ? { pathname: '/door', params: { eventId: event.id } } : undefined;
   const detailsComplete = Boolean(event?.title && event.publicDescription && event.locationDisplay && event.startsAt);
   const ticketingReady = Boolean(event && event.ticketAllocation > 0 && (event.pricingMode === 'free' || event.ticketPriceCents > 0));
   const hasHero = Boolean(event?.imageUrl);
@@ -191,15 +169,16 @@ function buildChecklist(event: EventDTO | null, roles: EventRoleDTO[], staffing:
       href: editHref,
       icon: detailsComplete ? CircleCheck : CircleAlert,
     },
-    {
+    // A server without picture storage takes no upload.
+    ...(hasHero || !event || event.canUploadImage ? [{
       key: 'image',
       label: 'Hero image uploaded',
-      detail: hasHero ? 'Public event cards have an image.' : 'Upload an image or paste an image URL. Public event cards show it.',
+      detail: hasHero ? 'Public event cards have an image.' : 'Upload an image. Public event cards show it.',
       done: hasHero,
       actionLabel: 'Manage image',
       href: editHref,
       icon: hasHero ? CircleCheck : ImageIcon,
-    },
+    }] : []),
     {
       key: 'tickets',
       label: 'Ticket settings ready',

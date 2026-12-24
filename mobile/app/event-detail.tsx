@@ -2,14 +2,14 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { router, useLocalSearchParams } from 'expo-router';
 import { Calendar, ChevronLeft, MapPin, Share2, Ticket as TicketIcon } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Image, Linking, Pressable, ScrollView, Share, StyleSheet, Text, View } from 'react-native';
 import { useSafeAreaInsets } from 'react-native-safe-area-context';
 
 import { pricingLabel } from '@/api/format';
 import { formatShowDay, formatShowHour, formatShowTime } from '@/modules/showTime/showTime';
 import { createPaidReservation, getPublicEvent, listPublicEventRoles, reserveFreeTicket, submitPublicRoleApplication } from '@/api/events';
-import type { EventRoleDTO, PublicEventDTO } from '@/api/types';
+import type { EventRoleDTO } from '@/api/types';
 import { useAuth } from '@/auth/AuthContext';
 import { eventArtwork } from '@/data/eventArtwork';
 import { publicEventPrimaryActionLabel, publicEventStickyCtaHint } from '@/modules/events/publicEventConversionModel';
@@ -23,8 +23,10 @@ import {
   type PublicRoleApplicationDraft,
 } from '@/modules/discovery/publicEventRolesModel';
 import { safeBack } from '@/navigation/safeBack';
+import { useScreenData } from '@/navigation/useScreenData';
 import { savePendingPaidTicket, saveTicketToWallet } from '@/tickets/walletStore';
 import { Field } from '@/ui/Field';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { Pill } from '@/ui/Pill';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 
@@ -34,90 +36,17 @@ export default function EventDetailScreen() {
 
   const params = useLocalSearchParams<{ slug?: string }>();
   const slug = typeof params.slug === 'string' ? params.slug : '';
-  const [event, setEvent] = useState<PublicEventDTO | null>(null);
-  const [loading, setLoading] = useState(true);
+  const { data: event, loadedAt, loading, error: loadError, reload } = useScreenData(slug, () => getPublicEvent(slug));
+  const { data: roles, error: roleError, reload: reloadRoles } = useScreenData(event?.status === 'published' ? slug : '', () => listPublicEventRoles(slug));
   const [error, setError] = useState<string | null>(null);
   const [email, setEmail] = useState('');
   const [displayName, setDisplayName] = useState('');
   const [reserving, setReserving] = useState(false);
-  const [roles, setRoles] = useState<EventRoleDTO[] | null>(null);
-  const [roleError, setRoleError] = useState<string | null>(null);
   const [roleDrafts, setRoleDrafts] = useState<Record<string, PublicRoleApplicationDraft>>({});
   const insets = useSafeAreaInsets();
   const { user } = useAuth();
   const reservationEmail = user?.email ?? email.trim();
   const reservationDisplayName = (user?.displayName ?? displayName).trim();
-
-  useEffect(() => {
-    let cancelled = false;
-
-    async function load() {
-      if (!slug) {
-        setError('Missing event slug');
-        setLoading(false);
-        return;
-      }
-
-      setLoading(true);
-      setError(null);
-      setRoleError(null);
-      setRoles(null);
-      setRoleDrafts({});
-
-      try {
-        const loaded = await getPublicEvent(slug);
-        if (!cancelled) {
-          setEvent(loaded);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setError(caught instanceof Error ? caught.message : 'Unable to load event');
-          setEvent(null);
-        }
-      } finally {
-        if (!cancelled) {
-          setLoading(false);
-        }
-      }
-    }
-
-    void load();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [slug]);
-
-  useEffect(() => {
-    if (!event || event.status !== 'published' || (event.publicSlug !== slug && event.id !== slug.toLowerCase())) {
-      return;
-    }
-
-    let cancelled = false;
-
-    async function loadRoles() {
-      setRoleError(null);
-      setRoles(null);
-
-      try {
-        const loadedRoles = await listPublicEventRoles(slug);
-        if (!cancelled) {
-          setRoles(loadedRoles);
-        }
-      } catch (caught) {
-        if (!cancelled) {
-          setRoles([]);
-          setRoleError(caught instanceof Error ? caught.message : 'Unable to load public roles');
-        }
-      }
-    }
-
-    void loadRoles();
-
-    return () => {
-      cancelled = true;
-    };
-  }, [event, slug]);
 
   function updateRoleDraft(roleID: string, updater: (draft: PublicRoleApplicationDraft) => PublicRoleApplicationDraft) {
     setRoleDrafts((current) => {
@@ -222,7 +151,11 @@ export default function EventDetailScreen() {
   }
 
   if (!event) {
-    return <CenteredState title="Could not load event" body={error ?? 'Event not found'} />;
+    return (
+      <CenteredState title="Could not load event">
+        {slug ? <LoadProblem error={loadError} loadedAt={null} onRetry={reload} /> : <Text style={styles.centerBody}>Missing event slug</Text>}
+      </CenteredState>
+    );
   }
 
   const price = pricingLabel(event.pricingMode, event.ticketPriceCents, event.ticketCurrency);
@@ -249,6 +182,7 @@ export default function EventDetailScreen() {
           </View>
         </View>
         <View style={styles.content}>
+          <LoadProblem error={loadError} loadedAt={loadedAt} onRetry={reload} />
           <View style={styles.titleCard}>
             <Text style={styles.organizer}>{offLabel ?? price}</Text>
             <Text style={styles.title}>{event.title}</Text>
@@ -284,9 +218,8 @@ export default function EventDetailScreen() {
           <View style={styles.participationCard}>
             <Text style={styles.aboutTitle}>Participation</Text>
             <Text style={styles.formHelp}>Public roles are open for applications. Applying does not affect your ticket.</Text>
-            {roleError ? <Text style={styles.errorText}>{roleError}</Text> : null}
             {roles === null ? (
-              <Text style={styles.formHelp}>Loading participation roles…</Text>
+              roleError ? <LoadProblem error={roleError} loadedAt={null} onRetry={reloadRoles} /> : <Text style={styles.formHelp}>Loading participation roles…</Text>
             ) : roles.length === 0 ? (
               <Text style={styles.formHelp}>No public roles available right now.</Text>
             ) : (
@@ -385,14 +318,14 @@ export default function EventDetailScreen() {
   );
 }
 
-function CenteredState({ title, body }: { title: string; body?: string }) {
+function CenteredState({ title, children }: { title: string; children?: React.ReactNode }) {
 
   const styles = useThemedStyles(createStyles);
 
   return (
     <View style={styles.centerState}>
       <Text style={styles.centerTitle}>{title}</Text>
-      {body ? <Text style={styles.centerBody}>{body}</Text> : null}
+      {children}
     </View>
   );
 }

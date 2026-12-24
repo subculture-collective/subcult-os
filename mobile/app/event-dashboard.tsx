@@ -2,14 +2,16 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { Link, useLocalSearchParams } from 'expo-router';
 import { ChevronLeft, ClipboardCheck, ExternalLink, Pencil, ShieldCheck, Ticket, Users } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
 import { Linking, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { formatShowDay, formatShowHour } from '@/modules/showTime/showTime';
 import { getEvent } from '@/api/staff';
-import type { EventDTO } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
+import { canCoordinate, workspaceOfEvent } from '@/modules/staff/staffOperatorModel';
 import { safeBack } from '@/navigation/safeBack';
+import { useScreenData } from '@/navigation/useScreenData';
 import { mobileCloseoutHandoffCopy, mobileCloseoutStatusLabel } from '@/modules/settlement/settlementModel';
+import { LoadProblem } from '@/ui/LoadProblem';
 
 export default function EventDashboardScreen() {
   const tokens = useThemeTokens();
@@ -17,30 +19,9 @@ export default function EventDashboardScreen() {
 
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
-  const [event, setEvent] = useState<EventDTO | null>(null);
-  const [loading, setLoading] = useState(Boolean(eventID));
-  const [error, setError] = useState<string | null>(eventID ? null : 'Missing event ID. Open Dashboard from Staff mode.');
-
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!eventID) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const loaded = await getEvent(eventID);
-        if (!cancelled) setEvent(loaded);
-      } catch (caught) {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Unable to load event');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [eventID]);
+  const { user } = useAuth();
+  const { data: event, loadedAt, loading, error, reload } = useScreenData(eventID, () => getEvent(eventID), 15_000);
+  const coordinator = canCoordinate(workspaceOfEvent(user?.workspaces, event));
 
   const stats = [
     { label: 'Reserved', value: event?.reservedCount ?? '—', icon: Ticket },
@@ -62,7 +43,7 @@ export default function EventDashboardScreen() {
 
       <ScrollView contentContainerStyle={styles.content}>
         {loading ? <Text style={styles.message}>Loading event…</Text> : null}
-        {error ? <Text style={styles.error}>{error}</Text> : null}
+        {eventID ? <LoadProblem error={error} loadedAt={loadedAt} onRetry={reload} /> : <Text style={styles.error}>Missing event ID. Open Dashboard from Staff mode.</Text>}
         <View style={styles.heroCard}>
           <Text style={styles.heroLabel}>Active Event</Text>
           <Text style={styles.eventTitle}>{event?.title ?? 'No event loaded'}</Text>
@@ -71,12 +52,16 @@ export default function EventDashboardScreen() {
           {event?.hiddenReason ? <Text style={styles.error}>The people who run this site have hidden the public page. Reason: {event.hiddenReason}</Text> : null}
           {event ? (
             <View style={styles.actionRow}>
-              <Link href={{ pathname: '/event-edit', params: { eventId: event.id, workspaceId: event.workspaceId } }} style={styles.editButton}>
-                <View style={styles.editButtonInner}><Pencil size={16} color={tokens.color.text.inverse} /><Text style={styles.editButtonText}>Edit event</Text></View>
-              </Link>
-              <Link href={{ pathname: '/readiness', params: { eventId: event.id } }} style={styles.lightButton}>
-                <View style={styles.lightButtonInner}><ClipboardCheck size={16} color={tokens.color.status.info} /><Text style={styles.lightButtonText}>Readiness</Text></View>
-              </Link>
+              {coordinator ? (
+                <>
+                  <Link href={{ pathname: '/event-edit', params: { eventId: event.id, workspaceId: event.workspaceId } }} style={styles.editButton}>
+                    <View style={styles.editButtonInner}><Pencil size={16} color={tokens.color.text.inverse} /><Text style={styles.editButtonText}>Edit event</Text></View>
+                  </Link>
+                  <Link href={{ pathname: '/readiness', params: { eventId: event.id } }} style={styles.lightButton}>
+                    <View style={styles.lightButtonInner}><ClipboardCheck size={16} color={tokens.color.status.info} /><Text style={styles.lightButtonText}>Readiness</Text></View>
+                  </Link>
+                </>
+              ) : null}
               {event.publicUrl ? (
                 <Pressable onPress={() => void Linking.openURL(event.publicUrl!)} style={styles.lightButton}>
                   <View style={styles.lightButtonInner}><ExternalLink size={16} color={tokens.color.status.info} /><Text style={styles.lightButtonText}>Preview</Text></View>

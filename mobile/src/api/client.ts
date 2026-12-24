@@ -17,6 +17,10 @@ export class ApiError extends Error {
 
 let refreshPromise: Promise<boolean> | null = null;
 
+// A phone gives up on a lost connection by itself late or never. A picture may take longer.
+const answerTimeout = 20_000;
+const uploadTimeout = 120_000;
+
 async function request(path: string, options: RequestInit, refresh = false) {
   const headers = new Headers(options.headers);
   const hasFormDataBody = typeof FormData !== 'undefined' && options.body instanceof FormData;
@@ -24,9 +28,17 @@ async function request(path: string, options: RequestInit, refresh = false) {
   const sessionHeaders = refresh ? await loadRefreshHeaders() : await loadSessionHeaders();
   for (const [key, value] of Object.entries(sessionHeaders)) if (!headers.has(key)) headers.set(key, value);
 
-  const response = await fetch(apiUrl(path), { ...options, headers });
-  await absorbSessionHeaders(response.headers);
-  return response;
+  const waiting = new AbortController();
+  const timer = setTimeout(() => waiting.abort(), hasFormDataBody ? uploadTimeout : answerTimeout);
+  try {
+    const response = await fetch(apiUrl(path), { ...options, headers, signal: waiting.signal });
+    await absorbSessionHeaders(response.headers);
+    return response;
+  } catch {
+    throw new Error('Subcult OS did not answer. Check your connection.');
+  } finally {
+    clearTimeout(timer);
+  }
 }
 
 function errorFrom(response: Response, data: { error?: unknown } | null) {

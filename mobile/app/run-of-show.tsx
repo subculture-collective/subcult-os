@@ -2,23 +2,32 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { useLocalSearchParams, useRouter } from 'expo-router';
 import { CheckCircle2, ChevronLeft, Circle, Clock, Plus, X } from 'lucide-react-native';
-import { useEffect, useState } from 'react';
+import { useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
 import { createEventStaffing, getEvent, listEventStaffing, updateEventStaffing, updateEventStaffingStatus } from '@/api/staff';
-import type { EventDTO, EventStaffingItemDTO } from '@/api/types';
+import type { EventStaffingItemDTO } from '@/api/types';
+import { useAuth } from '@/auth/AuthContext';
+import { isClosedEvent } from '@/events/eventLifecycle';
+import { canManageCrew, workspaceOfEvent } from '@/modules/staff/staffOperatorModel';
 import { safeBack } from '@/navigation/safeBack';
+import { useScreenData } from '@/navigation/useScreenData';
+import { ConfirmAction } from '@/ui/ConfirmAction';
 import { Field } from '@/ui/Field';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
-	applyRunOfShowStatusUpdate,
 	buildCreateRunOfShowPayload,
 	buildUpdateRunOfShowPayload,
+	cancelStaffingQuestion,
 	emptyRunOfShowForm,
 	isRunOfShowTimeRangeValid,
 	parseOptionalDateTime,
+	reopenedStaffingStatus,
 	sortRunOfShowItems,
 	staffingHolderLabel,
+	staffingStatusLabel,
+	withRunOfShowItem,
 } from '@/modules/runOfShow/runOfShowModel';
 import { formatShowClock, toInputValue } from '@/modules/showTime/showTime';
 
@@ -29,46 +38,32 @@ export default function RunOfShowScreen() {
   const router = useRouter();
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
-  const [items, setItems] = useState<EventStaffingItemDTO[]>([]);
-  const [event, setEvent] = useState<EventDTO | null>(null);
-  const [loading, setLoading] = useState(Boolean(eventID));
+  const { user } = useAuth();
+  const { data, loadedAt, loading, error: loadError, reload, change } = useScreenData(eventID, async () => {
+    const [event, items] = await Promise.all([getEvent(eventID), listEventStaffing(eventID)]);
+    return { event, items: sortRunOfShowItems(items) };
+  });
+  const event = data?.event ?? null;
+  const items = data?.items ?? [];
+  const canManage = canManageCrew(workspaceOfEvent(user?.workspaces, event)) && !isClosedEvent(event?.status);
   const [error, setError] = useState<string | null>(eventID ? null : 'Missing event ID. Open Run of Show from Staff mode.');
   const [updatingID, setUpdatingID] = useState<string | null>(null);
+  const [cancellingID, setCancellingID] = useState<string | null>(null);
   const [creating, setCreating] = useState(false);
   const [editingID, setEditingID] = useState<string | null>(null);
   const [form, setForm] = useState(emptyRunOfShowForm());
 
-  useEffect(() => {
-    let cancelled = false;
-    async function load() {
-      if (!eventID) return;
-      setLoading(true);
-      setError(null);
-      try {
-        const [show, loaded] = await Promise.all([getEvent(eventID), listEventStaffing(eventID)]);
-        if (!cancelled) {
-          setEvent(show);
-          setItems(sortRunOfShowItems(loaded));
-        }
-      } catch (caught) {
-        if (!cancelled) setError(caught instanceof Error ? caught.message : 'Unable to load run of show');
-      } finally {
-        if (!cancelled) setLoading(false);
-      }
-    }
-    void load();
-    return () => {
-      cancelled = true;
-    };
-  }, [eventID]);
+  function showSaved(saved: EventStaffingItemDTO) {
+    change((current) => ({ ...current, items: withRunOfShowItem(current.items, saved) }));
+  }
 
   async function updateStatus(item: EventStaffingItemDTO, status: EventStaffingItemDTO['status']) {
     if (!eventID || updatingID) return;
     setUpdatingID(item.id);
     setError(null);
     try {
-      const updated = await updateEventStaffingStatus(eventID, item.id, status);
-      setItems((current) => applyRunOfShowStatusUpdate(current, updated));
+      showSaved(await updateEventStaffingStatus(eventID, item.id, status));
+      setCancellingID(null);
     } catch (caught) {
       setError(caught instanceof Error ? caught.message : 'Unable to update staffing item');
     } finally {
@@ -97,12 +92,10 @@ export default function RunOfShowScreen() {
     setError(null);
     try {
       if (editingID) {
-		const updated = await updateEventStaffing(eventID, editingID, buildUpdateRunOfShowPayload({ title, notes: form.notes, participantRequirements: form.participantRequirements }, startsAt, endsAt));
-        setItems((current) => sortRunOfShowItems(current.map((candidate) => (candidate.id === updated.id ? updated : candidate))));
+        showSaved(await updateEventStaffing(eventID, editingID, buildUpdateRunOfShowPayload({ title, notes: form.notes, participantRequirements: form.participantRequirements }, startsAt, endsAt)));
         stopEditing();
       } else {
-        const created = await createEventStaffing(eventID, buildCreateRunOfShowPayload(form, startsAt, endsAt));
-        setItems((current) => sortRunOfShowItems([created, ...current]));
+        showSaved(await createEventStaffing(eventID, buildCreateRunOfShowPayload(form, startsAt, endsAt)));
         setForm(emptyRunOfShowForm());
       }
     } catch (caught) {
@@ -140,85 +133,93 @@ export default function RunOfShowScreen() {
       </View>
       <ScrollView style={styles.scroller} contentContainerStyle={styles.timeline}>
         {eventID ? <Pressable accessibilityRole="link" onPress={() => router.push({ pathname: '/input-list', params: { eventId: eventID } })} style={styles.actionButton}><Text style={styles.actionButtonText}>Open private input list / tech sheets</Text></Pressable> : null}
-        <View style={styles.createPanel}>
-          <View style={styles.panelHeaderRow}>
-            <Text style={styles.panelTitle}>{editingID ? 'Edit run-of-show item' : 'Add run-of-show item'}</Text>
-            {editingID ? (
-              <Pressable onPress={stopEditing} style={styles.cancelEditButton}>
-                <X size={16} color={tokens.color.text.muted} />
-              </Pressable>
-            ) : null}
-          </View>
-          <Field
-            value={form.title}
-            onChangeText={(value) => setForm((current) => ({ ...current, title: value }))}
-            placeholder="Task or shift title"
-          />
-          <Field
-            value={form.participantRequirements}
-            onChangeText={(value) => setForm((current) => ({ ...current, participantRequirements: value }))}
-            placeholder="Participant requirements (shared with the assigned person through their participant portal)"
-            multiline
-            style={styles.notesInput}
-          />
-          <View style={styles.kindRow}>
-            <KindButton label="Task" selected={form.kind === 'task'} disabled={Boolean(editingID)} onPress={() => setForm((current) => ({ ...current, kind: 'task' }))} />
-            <KindButton label="Shift" selected={form.kind === 'shift'} disabled={Boolean(editingID)} onPress={() => setForm((current) => ({ ...current, kind: 'shift' }))} />
-          </View>
-          <View style={styles.timeInputsRow}>
+        {canManage ? (
+          <View style={styles.createPanel}>
+            <View style={styles.panelHeaderRow}>
+              <Text style={styles.panelTitle}>{editingID ? 'Edit run-of-show item' : 'Add run-of-show item'}</Text>
+              {editingID ? (
+                <Pressable onPress={stopEditing} style={styles.cancelEditButton}>
+                  <X size={16} color={tokens.color.text.muted} />
+                </Pressable>
+              ) : null}
+            </View>
             <Field
-              value={form.startsAt}
-              onChangeText={(value) => setForm((current) => ({ ...current, startsAt: value }))}
-              placeholder="Start time"
-              containerStyle={styles.timeInput}
+              value={form.title}
+              onChangeText={(value) => setForm((current) => ({ ...current, title: value }))}
+              placeholder="Task or shift title"
             />
             <Field
-              value={form.endsAt}
-              onChangeText={(value) => setForm((current) => ({ ...current, endsAt: value }))}
-              placeholder="End time"
-              containerStyle={styles.timeInput}
+              value={form.participantRequirements}
+              onChangeText={(value) => setForm((current) => ({ ...current, participantRequirements: value }))}
+              placeholder="Participant requirements (shared with the assigned person through their participant portal)"
+              multiline
+              style={styles.notesInput}
             />
+            <View style={styles.kindRow}>
+              <KindButton label="Task" selected={form.kind === 'task'} disabled={Boolean(editingID)} onPress={() => setForm((current) => ({ ...current, kind: 'task' }))} />
+              <KindButton label="Shift" selected={form.kind === 'shift'} disabled={Boolean(editingID)} onPress={() => setForm((current) => ({ ...current, kind: 'shift' }))} />
+            </View>
+            <View style={styles.timeInputsRow}>
+              <Field
+                value={form.startsAt}
+                onChangeText={(value) => setForm((current) => ({ ...current, startsAt: value }))}
+                placeholder="Start time"
+                containerStyle={styles.timeInput}
+              />
+              <Field
+                value={form.endsAt}
+                onChangeText={(value) => setForm((current) => ({ ...current, endsAt: value }))}
+                placeholder="End time"
+                containerStyle={styles.timeInput}
+              />
+            </View>
+            <Field
+              value={form.notes}
+              onChangeText={(value) => setForm((current) => ({ ...current, notes: value }))}
+              placeholder="Notes"
+              multiline
+              style={styles.notesInput}
+            />
+            <PrimaryButton busy={creating} disabled={!event} onPress={() => void saveForm()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingID ? 'Save changes' : 'Add item'} />
+            <Text style={styles.helpText}>{editingID ? 'Kind cannot be changed after creation yet. ' : ''}Times are optional. Write them like 2026-06-19 21:00, in {event?.timeZone ? `the show's time zone, ${event.timeZone.replaceAll('_', ' ')}` : 'the time zone of this phone'}.</Text>
           </View>
-          <Field
-            value={form.notes}
-            onChangeText={(value) => setForm((current) => ({ ...current, notes: value }))}
-            placeholder="Notes"
-            multiline
-            style={styles.notesInput}
-          />
-          <PrimaryButton busy={creating} disabled={!event} onPress={() => void saveForm()} icon={<Plus size={18} color={tokens.color.text.inverse} />} label={creating ? 'Saving…' : editingID ? 'Save changes' : 'Add item'} />
-          <Text style={styles.helpText}>{editingID ? 'Kind cannot be changed after creation yet. ' : ''}Times are optional. Write them like 2026-06-19 21:00, in {event?.timeZone ? `the show's time zone, ${event.timeZone.replaceAll('_', ' ')}` : 'the time zone of this phone'}.</Text>
-        </View>
+        ) : null}
         {loading ? <Text style={styles.message}>Loading run of show…</Text> : null}
+        <LoadProblem error={loadError} loadedAt={loadedAt} onRetry={reload} />
         {error ? <Text style={styles.error}>{error}</Text> : null}
-        {!loading && !error && items.length === 0 ? <Text style={styles.message}>No staffing items yet.</Text> : null}
+        {data && items.length === 0 ? <Text style={styles.message}>No staffing items yet.</Text> : null}
         {items.map((task) => (
           <View key={task.id} style={styles.taskRow}>
             <Text style={styles.time}>{task.startsAt ? formatShowClock(task.startsAt, event?.timeZone) : '—'}</Text>
             <View style={styles.iconWrap}>{statusIcon(task.status, tokens)}</View>
-            <View style={[styles.taskBody, task.status === 'completed' && styles.completed]}>
+            <View style={[styles.taskBody, (task.status === 'completed' || task.status === 'cancelled') && styles.completed]}>
               <Text style={styles.taskTitle}>{task.title}</Text>
-              <Text style={styles.assignee}>{staffingHolderLabel(task)}</Text>
+              <Text style={styles.assignee}>{task.status === 'cancelled' ? staffingStatusLabel(task.status) : staffingHolderLabel(task)}</Text>
               {task.notes ? <Text style={styles.notes}>{task.notes}</Text> : null}
-              <View style={styles.actionsRow}>
-                {task.status !== 'completed' ? (
-                  <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, 'completed')} style={styles.actionButton}>
-                    <Text style={styles.actionButtonText}>{updatingID === task.id ? 'Saving…' : 'Complete'}</Text>
+              {canManage ? (
+                <View style={styles.actionsRow}>
+                  {task.status === 'open' || task.status === 'assigned' ? (
+                    <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, 'completed')} style={styles.actionButton}>
+                      <Text style={styles.actionButtonText}>{updatingID === task.id ? 'Saving…' : 'Complete'}</Text>
+                    </Pressable>
+                  ) : (
+                    <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, reopenedStaffingStatus(task))} style={styles.actionButtonMuted}>
+                      <Text style={styles.actionButtonMutedText}>{updatingID === task.id ? 'Saving…' : 'Reopen'}</Text>
+                    </Pressable>
+                  )}
+                  <Pressable disabled={updatingID === task.id} onPress={() => startEditing(task)} style={styles.actionButtonMuted}>
+                    <Text style={styles.actionButtonMutedText}>Edit</Text>
                   </Pressable>
-                ) : (
-                  <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, task.assignedPersonId || task.assignedApplicationId ? 'assigned' : 'open')} style={styles.actionButtonMuted}>
-                    <Text style={styles.actionButtonMutedText}>Reopen</Text>
-                  </Pressable>
-                )}
-                {task.status !== 'cancelled' ? (
-                  <Pressable disabled={updatingID === task.id} onPress={() => void updateStatus(task, 'cancelled')} style={styles.actionButtonMuted}>
-                    <Text style={styles.actionButtonMutedText}>Cancel</Text>
-                  </Pressable>
-                ) : null}
-                <Pressable disabled={updatingID === task.id} onPress={() => startEditing(task)} style={styles.actionButtonMuted}>
-                  <Text style={styles.actionButtonMutedText}>Edit</Text>
-                </Pressable>
-              </View>
+                  {task.status !== 'cancelled' ? (
+                    <Pressable disabled={updatingID === task.id} onPress={() => setCancellingID(task.id)} style={styles.actionButtonMuted}>
+                      <Text style={styles.actionButtonMutedText}>Cancel…</Text>
+                    </Pressable>
+                  ) : null}
+                </View>
+              ) : null}
+              {canManage && cancellingID === task.id && task.status !== 'cancelled' ? (
+                <ConfirmAction question={cancelStaffingQuestion(task)} action={`Cancel ${task.kind}`} keep={`Keep ${task.kind}`} danger busy={updatingID === task.id} onConfirm={() => void updateStatus(task, 'cancelled')} onKeep={() => setCancellingID(null)} />
+              ) : null}
             </View>
           </View>
         ))}
@@ -240,6 +241,7 @@ function KindButton({ label, selected, disabled, onPress }: { label: string; sel
 
 function statusIcon(status: string, tokens: Tokens) {
   if (status === 'completed') return <CheckCircle2 size={24} color={tokens.color.status.success} fill={tokens.color.surface.panel} />;
+  if (status === 'cancelled') return <X size={24} color={tokens.color.text.muted} />;
   if (status === 'assigned') return <Clock size={24} color={tokens.color.status.info} fill={tokens.color.surface.panel} />;
   return <Circle size={24} color={tokens.color.border.strong} fill={tokens.color.surface.panel} />;
 }
@@ -275,7 +277,7 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
   taskTitle: { fontSize: 18, fontWeight: '700', color: tokens.color.text.primary, marginBottom: 6 },
   assignee: { alignSelf: 'flex-start', backgroundColor: tokens.color.surface.inset, color: tokens.color.text.secondary, fontSize: tokens.type['label'], fontWeight: '600', paddingHorizontal: 10, paddingVertical: 5, borderRadius: tokens.radius.pill, overflow: 'hidden' },
   notes: { color: tokens.color.text.muted, lineHeight: 20, marginTop: 8 },
-  actionsRow: { flexDirection: 'row', gap: 8, marginTop: 12 },
+  actionsRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginTop: 12 },
   actionButton: { backgroundColor: tokens.color.action.primary, borderRadius: tokens.radius.pill, paddingHorizontal: 14, paddingVertical: 8 },
   actionButtonText: { color: tokens.color.text.inverse, fontSize: tokens.type['label'], fontWeight: '700' },
   actionButtonMuted: { backgroundColor: tokens.color.surface.inset, borderRadius: tokens.radius.pill, paddingHorizontal: 14, paddingVertical: 8 },

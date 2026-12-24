@@ -12,6 +12,7 @@ import { scanFailure, scanResult } from '@/modules/door/scanResult';
 import { safeBack } from '@/navigation/safeBack';
 import { Field } from '@/ui/Field';
 import { Pill } from '@/ui/Pill';
+import { LoadProblem } from '@/ui/LoadProblem';
 import { PrimaryButton } from '@/ui/PrimaryButton';
 import {
   ticketJourneyDoorBadge,
@@ -26,7 +27,7 @@ export default function DoorScreen() {
 
   const params = useLocalSearchParams<{ eventId?: string }>();
   const eventID = typeof params.eventId === 'string' ? params.eventId : '';
-  const { user, loading: authLoading } = useAuth();
+  const { user, loading: authLoading, error: accountError, refresh } = useAuth();
   const [query, setQuery] = useState('');
   const [results, setResults] = useState<DoorTicketDTO[]>([]);
   const [loading, setLoading] = useState(false);
@@ -92,6 +93,7 @@ export default function DoorScreen() {
   if (!user) {
     return (
       <View style={styles.authGate}>
+        <LoadProblem error={accountError} loadedAt={null} onRetry={() => void refresh()} />
         <Text style={styles.emptyTitle}>Door requires sign in</Text>
         <Text style={styles.emptyBody}>Sign in with a workspace account to search and check in tickets.</Text>
         <Link href={{ pathname: '/login', params: { next: eventID ? `/door?eventId=${eventID}` : '/staff' } }} style={styles.authButton}>Sign in</Link>

@@ -8,6 +8,7 @@ import type { CurrentUserDTO, SignupResultDTO } from '@/api/types';
 type AuthContextValue = {
   user: CurrentUserDTO | null;
   loading: boolean;
+  /** Why nobody knows whether somebody is signed in. */
   error: string | null;
   refresh: () => Promise<void>;
   signIn: (email: string, password: string) => Promise<void>;
@@ -45,9 +46,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       setUser(await authAPI.login({ email, password }));
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Unable to sign in';
-      setError(message);
-      throw new Error(message);
+      throw new Error(caught instanceof Error ? caught.message : 'Unable to sign in');
     } finally {
       setLoading(false);
     }
@@ -59,9 +58,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       return await authAPI.signup({ email });
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Unable to create account';
-      setError(message);
-      throw new Error(message);
+      throw new Error(caught instanceof Error ? caught.message : 'Unable to create account');
     } finally {
       setLoading(false);
     }
@@ -73,9 +70,7 @@ export function AuthProvider({ children }: PropsWithChildren) {
     try {
       setUser(await authAPI.verifyEmail({ token, password, displayName }));
     } catch (caught) {
-      const message = caught instanceof Error ? caught.message : 'Unable to verify email';
-      setError(message);
-      throw new Error(message);
+      throw new Error(caught instanceof Error ? caught.message : 'Unable to verify email');
     } finally {
       setLoading(false);
     }

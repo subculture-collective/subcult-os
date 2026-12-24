@@ -137,7 +137,10 @@ finance may still change an event's pricing fields through
 
 The web shows crew a read-only event form, with no member, invitation or
 archive panels and no notification or reminder activity. The mobile staff
-dashboard hides Create Event, Edit Event, Readiness and Roles from them.
+dashboard hides Create Event, Edit Event, Readiness and Roles from them. It
+offers Scan Tickets and Guest List to owners and the door role, and the forms
+for shifts, roles and applications to owners, because the server refuses
+everybody else.
 `crew_scope_integration_test.go` covers the run-of-show redaction, own-only
 commitments, the hidden member list, 12 coordinator-only reads (crew 403,
 organizer 200) and the event create/edit refusals.
