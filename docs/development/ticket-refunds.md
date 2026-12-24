@@ -173,6 +173,17 @@ out.
 - A guest who is already checked in keeps their ticket. So does everybody once the show
   is cancelled or closed.
 
+A guest who cannot come can give the ticket back under **Can't come?** on the ticket page (#291).
+That does the same, with these differences:
+
+- Anybody who has the link of the ticket can do it. So the guest gets an email that says it
+  happened and how to get a new ticket.
+- It ends when the show is over. The page stops offering it when the show starts.
+- The audit log has `ticket.given_back` and no name.
+- The ticket still counts towards the [ten that one address can get](request-limits.md).
+  Otherwise somebody could take tickets and give them back again and again, and each time
+  send two emails to somebody else's address.
+
 ## Who can refund
 
 | Person | How |

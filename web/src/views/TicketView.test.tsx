@@ -33,8 +33,8 @@ describe('ticket', () => {
     ['free', 0, 'Free ticket', 'No payment needed'],
     ['paid', 1800, 'Paid ticket', '$18.00'],
     ['pending', 1800, 'Payment pending', 'Checkout may still be processing'],
-    ['cancelled', 1800, 'Payment cancelled', 'This ticket is not valid for entry'],
-    ['cancelled', 0, 'Ticket cancelled', 'The organizer cancelled this ticket. This ticket is not valid for entry.'],
+    ['cancelled', 1800, 'Payment cancelled', 'Payment was cancelled. It is not valid for entry.'],
+    ['cancelled', 0, 'Ticket cancelled', 'This ticket was cancelled. It is not valid for entry.'],
     ['refunded', 1800, 'Payment refunded', 'This ticket is no longer valid for entry'],
   ])('explains a %s ticket', async (paymentStatus, amountCents, banner, summary) => {
     await open({ 'GET /api/tickets/ABCD1234': { ...ticket, paymentStatus, amountCents } });
@@ -172,5 +172,43 @@ describe('ticket', () => {
     await userEvent.click(screen.getByRole('button', { name: 'Refresh ticket status' }));
     expect((await screen.findByRole('alert')).textContent).toContain('Showing the last loaded ticket');
     expect(screen.getByRole('heading', { name: 'Night Market' })).toBeTruthy();
+  });
+
+  describe('giving a free ticket back', () => {
+    const route = 'POST /api/tickets/ABCD1234/give-back';
+    const coming: TicketDTO = { ...ticket, show: { ...ticket.show!, startsAt: '2099-06-13T23:00:00Z' } };
+    const offer = () => screen.queryByRole('button', { name: 'Give my ticket back…' });
+
+    it('asks first, and says so when it did not work', async () => {
+      const { server } = await open({ 'GET /api/tickets/ABCD1234': coming, [route]: refuse(409, 'This show is over.') });
+      await userEvent.click(offer()!);
+      expect(document.activeElement).toBe(screen.getByRole('button', { name: 'Keep my ticket' }));
+      await userEvent.click(screen.getByRole('button', { name: 'Keep my ticket' }));
+      expect(server.sent(route)).toHaveLength(0);
+
+      await userEvent.click(offer()!);
+      await userEvent.click(screen.getByRole('button', { name: 'Give it back' }));
+      expect((await screen.findByRole('alert')).textContent).toBe('This show is over.');
+      expect(pageText()).toContain('Bring to door');
+
+      server.routes[route] = { ...coming, paymentStatus: 'cancelled' };
+      await userEvent.click(screen.getByRole('button', { name: 'Give it back' }));
+      const done = await screen.findByText(/You gave your ticket back/);
+      await waitFor(() => expect(document.activeElement).toBe(done));
+      expect(pageText()).toContain('This ticket was cancelled. It is not valid for entry.');
+      for (const gone of ['Bring to door', 'Add to calendar', 'Can’t come?']) expect(pageText()).not.toContain(gone);
+    });
+
+    it.each<[string, Partial<TicketDTO>, boolean]>([
+      ['a free ticket', {}, true],
+      ['a postponed show, whatever its old date', { eventPostponed: true, show: ticket.show }, true],
+      ['a show that has started', { show: ticket.show }, false],
+      ['a paid ticket', { paymentStatus: 'paid', amountCents: 1800 }, false],
+      ['a ticket used at the door', { status: 'checked_in' }, false],
+      ['a cancelled show', { eventCancelled: true }, false],
+    ])('for %s', async (_, changed, offered) => {
+      await open({ 'GET /api/tickets/ABCD1234': { ...coming, ...changed } });
+      expect(offer() !== null).toBe(offered);
+    });
   });
 });

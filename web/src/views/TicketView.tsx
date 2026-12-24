@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import QRCode from 'qrcode';
 import { TicketStub } from '../ui/TicketStub';
+import { GiveBackTicket } from '../components/GiveBackTicket';
 import { api } from '../api';
 import type { TicketDTO } from '../domain';
 import {
@@ -307,6 +308,8 @@ export function TicketView({ code }: { code: string }) {
                   </div>
                 </div>
               </div>
+
+              <GiveBackTicket key={ticket.id} ticket={ticket} onChange={setTicket} />
             </>
           ) : null}
         </div>

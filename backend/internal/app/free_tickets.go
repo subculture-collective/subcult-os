@@ -5,7 +5,6 @@ import (
 	"database/sql"
 	"errors"
 	"net/http"
-	"strings"
 
 	"github.com/google/uuid"
 	"github.com/jackc/pgx/v5"
@@ -65,6 +64,34 @@ func (a *App) handleCancelFreeTicket(w http.ResponseWriter, r *http.Request) {
 	writeJSON(w, http.StatusOK, map[string]bool{"ok": true})
 }
 
+// handleGiveBackTicket cancels a free ticket for its guest, who shows that it is theirs by
+// having its code. Repeating it changes nothing.
+func (a *App) handleGiveBackTicket(w http.ResponseWriter, r *http.Request) {
+	if a.db == nil {
+		writeError(w, http.StatusInternalServerError, "database unavailable")
+		return
+	}
+	ticket, err := a.loadTicketByCode(r.Context(), r.PathValue("code"))
+	if errors.Is(err, pgx.ErrNoRows) {
+		writeError(w, http.StatusNotFound, "ticket not found")
+		return
+	}
+	if err == nil {
+		err = pgx.BeginFunc(r.Context(), a.db, func(tx pgx.Tx) error {
+			return a.cancelFreeTicket(r.Context(), tx, ticket.EventID, ticket.ID, "")
+		})
+	}
+	if err == nil {
+		ticket, err = a.loadTicketByCode(r.Context(), ticket.Code)
+	}
+	if err != nil {
+		writeCommandError(w, err, "could not give this ticket back")
+		return
+	}
+	writeJSON(w, http.StatusOK, a.ticketDTOFromRow(ticket))
+}
+
+// cancelFreeTicket has no actor when the guest does it.
 func (a *App) cancelFreeTicket(ctx context.Context, tx pgx.Tx, eventID, ticketID, actorID string) error {
 	if _, err := uuid.Parse(ticketID); err != nil {
 		return refuse(http.StatusNotFound, "ticket not found")
@@ -79,13 +106,18 @@ func (a *App) cancelFreeTicket(ctx context.Context, tx pgx.Tx, eventID, ticketID
 	}
 	// After the ticket, as at the door.
 	var event eventRow
-	if err := tx.QueryRow(ctx, `select title, status, cancelled_at from events where id = $1 for share`, eventID).
-		Scan(&event.Title, &event.Status, &event.CancelledAt); err != nil {
+	if err := tx.QueryRow(ctx, `
+		select e.title, e.status, e.cancelled_at, e.starts_at, e.ends_at, case when `+eventShownSQL+` and e.status = 'published' then e.public_slug end
+		from events e where e.id = $1 for share of e
+	`, eventID).Scan(&event.Title, &event.Status, &event.CancelledAt, &event.StartsAt, &event.EndsAt, &event.PublicSlug); err != nil {
 		return err
 	}
+	byGuest := actorID == ""
 	switch {
 	case paymentStatus == "cancelled":
 		return nil
+	case paymentStatus != "free" && byGuest:
+		return refuse(http.StatusConflict, "Only a free ticket can be given back here. Ask the organizer about a refund.")
 	case paymentStatus != "free":
 		return refuse(http.StatusConflict, "Only a free ticket can be cancelled here. Refund a paid one.")
 	case eventStatusIsClosed(event.Status):
@@ -94,21 +126,35 @@ func (a *App) cancelFreeTicket(ctx context.Context, tx pgx.Tx, eventID, ticketID
 		return refuse(http.StatusConflict, "This show is cancelled, so nobody can use its tickets.")
 	case ticketJourneyIsCheckedIn(status):
 		return refuse(http.StatusConflict, "This guest is already checked in.")
+	case byGuest && event.Status == eventStatusPublished && event.isOver(a.currentTime()):
+		return refuse(http.StatusConflict, "This show is over.")
 	}
 	if _, err := tx.Exec(ctx, `update tickets set payment_status = 'cancelled' where id = $1`, ticketID); err != nil {
 		return err
 	}
-	if err := auditTx(ctx, tx, actorID, "ticket.cancelled", "ticket", ticketID, map[string]any{"eventId": eventID}); err != nil {
+	title := eventEmailTitle(event)
+	action := "ticket.cancelled"
+	told := outgoingEmail{
+		Recipient: email, Subject: "Your ticket for " + title + " was cancelled", RelatedType: "ticket_cancelled", RelatedID: ticketID,
+		Body: "The organizer cancelled your free ticket for " + title + ". It no longer gets you in.\n\n" +
+			"This is only about your ticket, and the show is not cancelled. If you think this is a mistake, contact the organizer.",
+	}
+	if byGuest {
+		action = "ticket.given_back"
+		again := "contact the organizer."
+		if event.PublicSlug.Valid {
+			again = "you can get a new ticket while there are places: " + a.publicEventURL(event.PublicSlug.String)
+		}
+		told.Subject = "You gave back your ticket for " + title
+		told.Body = "Your free ticket for " + title + " was given back on its page. It no longer gets you in, and somebody else can have the place.\n\n" +
+			"If this was a mistake, or somebody else did it, " + again
+	}
+	if err := auditTx(ctx, tx, actorID, action, "ticket", ticketID, map[string]any{"eventId": eventID}); err != nil {
 		return err
 	}
 	if email == testTicketEmail {
 		return nil
 	}
-	title := strings.Join(strings.Fields(event.Title), " ")
-	_, err = a.enqueueEmailTx(ctx, tx, consentPurposeTransactional, outgoingEmail{
-		Recipient: email, Subject: "Your ticket for " + title + " was cancelled", RelatedType: "ticket_cancelled", RelatedID: ticketID,
-		Body: "The organizer cancelled your free ticket for " + title + ". It no longer gets you in.\n\n" +
-			"This is only about your ticket, and the show is not cancelled. If you think this is a mistake, contact the organizer.",
-	})
+	_, err = a.enqueueEmailTx(ctx, tx, consentPurposeTransactional, told)
 	return err
 }

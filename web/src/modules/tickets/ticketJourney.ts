@@ -151,7 +151,7 @@ export function ticketJourneyPaymentSummary(ticket: Pick<TicketDTO, 'paymentStat
 		case 'pending':
 			return 'Checkout may still be processing. This ticket is not final until payment completes.';
 		case 'cancelled':
-			return `${ticket.amountCents ? 'Payment was cancelled.' : 'The organizer cancelled this ticket.'} This ticket is not valid for entry. Contact the organizer if you need help.`;
+			return `${ticket.amountCents ? 'Payment was cancelled.' : 'This ticket was cancelled.'} It is not valid for entry. Contact the organizer if you need help.`;
 		case 'refunded':
 			return 'Your payment was refunded. This ticket is no longer valid for entry. Contact the organizer if you need help.';
 		default:
