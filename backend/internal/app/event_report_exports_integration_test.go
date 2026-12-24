@@ -95,3 +95,18 @@ func getReportExport(t *testing.T, a *App, c *http.Cookie, path string, want int
 	}
 	return w
 }
+
+func TestRefundedGuestWhoCameDoesNotHideANoShow(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	eventID := mustString(t, createEventWithPricing(t, fx, "Night Market", 5, "fixed", 1500, "usd"), "id")
+	publishEvent(t, fx, eventID)
+	came := insertTicketWithPaymentStatus(t, fx, eventID, fx.email("came"), "Came", "refunded", 1500, "usd")
+	insertTicketWithPaymentStatus(t, fx, eventID, fx.email("missed"), "Missed", "paid", 1500, "usd")
+	if _, err := fx.app.db.Exec(t.Context(), `update tickets set status = 'checked_in', checked_in_at = now() where id = $1`, came); err != nil {
+		t.Fatal(err)
+	}
+	report := postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/end-of-night", map[string]any{}, http.StatusOK)
+	if mustObject(t, report.JSON)["noShows"] != float64(1) {
+		t.Fatalf("report=%s", report.Body)
+	}
+}

@@ -60,11 +60,11 @@ func lockEventForTickets(ctx context.Context, tx pgx.Tx, kind ticketKind, slugOr
 	}
 	var event eventRow
 	err := tx.QueryRow(ctx, `
-		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.location_display, e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.public_slug
+		select e.id, e.workspace_id, e.title, e.starts_at, e.ends_at, e.time_zone, e.location_display, e.ticket_allocation, e.pricing_mode, e.ticket_price_cents, e.ticket_currency, e.refund_note, e.public_slug, e.status
 		from events e
 		where `+condition+`
 		for update
-	`, slugOrID).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.StartsAt, &event.EndsAt, &event.TimeZone, &event.LocationDisplay, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.RefundNote, &event.PublicSlug)
+	`, slugOrID).Scan(&event.ID, &event.WorkspaceID, &event.Title, &event.StartsAt, &event.EndsAt, &event.TimeZone, &event.LocationDisplay, &event.TicketAllocation, &event.PricingMode, &event.TicketPriceCents, &event.TicketCurrency, &event.RefundNote, &event.PublicSlug, &event.Status)
 	if errors.Is(err, pgx.ErrNoRows) {
 		return eventRow{}, &ticketRefusal{http.StatusNotFound, "event not found"}
 	}
@@ -97,6 +97,8 @@ func takeTicket(ctx context.Context, tx pgx.Tx, event eventRow, kind ticketKind,
 	}
 	pricing := strings.ToLower(strings.TrimSpace(event.PricingMode))
 	switch {
+	case eventStatusIsClosed(event.Status):
+		return ticketRow{}, &ticketRefusal{http.StatusConflict, "this event is closed, so its tickets are counted"}
 	case kind != testTicket && event.isOver(now):
 		return ticketRow{}, &ticketRefusal{http.StatusConflict, "this show is over, so its tickets are no longer on sale"}
 	case kind == paidTicket && pricing != "fixed":

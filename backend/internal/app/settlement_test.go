@@ -5,15 +5,6 @@ import (
 	"time"
 )
 
-func TestSettlementNoShowsClamp(t *testing.T) {
-	if got := settlementNoShows(5, 2); got != 3 {
-		t.Fatalf("expected 3 no-shows, got %d", got)
-	}
-	if got := settlementNoShows(1, 4); got != 0 {
-		t.Fatalf("expected clamp at 0, got %d", got)
-	}
-}
-
 func TestSettlementSummaryFromCounts(t *testing.T) {
 	summary := settlementSummaryFromCounts("usd", settlementTicketCounts{
 		GrossPaidRevenueCents: 1500,
@@ -37,6 +28,7 @@ func TestSettlementReportFromCounts(t *testing.T) {
 		FreeTicketCount:       1,
 		ReservedCount:         2,
 		CheckedInCount:        1,
+		NoShowCount:           1,
 	}, time.Date(2026, 6, 18, 21, 0, 0, 0, time.UTC), "owner@example.test")
 	if report.EventID != "event-1" || report.PublicURL != "/e/night-market" || report.NoShows != 1 || report.GeneratedByMemberEmail != "owner@example.test" {
 		t.Fatalf("unexpected report: %#v", report)

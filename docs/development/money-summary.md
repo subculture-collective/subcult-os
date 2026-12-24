@@ -3,8 +3,8 @@
 An owner or finance member can publish where a closed show's money went (#120).
 It is off by default. Nothing is public until someone previews the summary and
 publishes it, and withdrawing it removes it from the next public read. A
-[cancelled show](event-lifecycle-changes.md#cancelling-the-show) cannot have one: its
-refunds can come after closing and would not change these figures.
+[cancelled show](event-lifecycle-changes.md#cancelling-the-show) cannot have one, because
+its guests are still getting their money back.
 
 ## What the public sees
 
@@ -21,7 +21,8 @@ was paid; the panel warns about this for performers and crew.
 
 ## Where the figures come from
 
-- Paid ticket sales, from the finalized settlement.
+- Paid ticket sales, from the finalized settlement, less what guests have back through
+  Stripe. That includes refunds after closing, which leave the settlement as it is.
 - Every settlement adjustment. A negative one counts as money out.
 - Current recorded payments, in and out. A corrected payment counts once.
 
@@ -34,7 +35,7 @@ together.
 Publishing stores the totals and a SHA-256 of the settlement ID and the amounts
 behind them. When an amount changes later, the stored totals stay as published and
 the public page says that they may be out of date, until the organizer updates or
-withdraws the summary. Renaming a payment does not count as a change. Publishing
+withdraws the summary. A refund is such a change. Renaming a payment is not. Publishing
 is refused if an amount changed after the preview.
 
 ## Private routes

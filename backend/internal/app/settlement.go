@@ -10,14 +10,7 @@ type settlementTicketCounts struct {
 	FreeTicketCount       int64
 	ReservedCount         int64
 	CheckedInCount        int64
-}
-
-func settlementNoShows(reservedCount, checkedInCount int64) int {
-	noShows := reservedCount - checkedInCount
-	if noShows < 0 {
-		return 0
-	}
-	return int(noShows)
+	NoShowCount           int64
 }
 
 func settlementSummaryFromCounts(currency string, counts settlementTicketCounts) eventSettlementSummaryDTO {
@@ -42,7 +35,7 @@ func settlementReportFromCounts(publicURL string, event eventRow, counts settlem
 		TicketAllocation: event.TicketAllocation,
 		TicketsReserved:  int(counts.ReservedCount),
 		TicketsCheckedIn: int(counts.CheckedInCount),
-		NoShows:          settlementNoShows(counts.ReservedCount, counts.CheckedInCount),
+		NoShows:          int(counts.NoShowCount),
 		SettlementSummary: func() *eventSettlementSummaryDTO {
 			summary := settlementSummaryFromCounts(event.TicketCurrency, counts)
 			return &summary

@@ -904,6 +904,8 @@ func doorRefusal(event eventRow, paymentStatus string) *string {
 		refusal = "This show was cancelled, so nobody can be checked in."
 	case event.Status == eventStatusPostponed:
 		refusal = "This show is postponed, so nobody can be checked in."
+	case eventStatusIsClosed(event.Status):
+		refusal = "This event is closed, so nobody else can be checked in."
 	case ticketJourneyCanCheckIn(paymentStatus):
 		return nil
 	case ticketJourneyIsPaymentPending(paymentStatus):
