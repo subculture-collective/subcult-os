@@ -19,7 +19,7 @@ concurrency:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 35
     env:
       CI: 'true'
     services:
@@ -62,9 +62,9 @@ jobs:
       - name: Verify persisted lifecycle and protocol boundaries
         env:
           TEST_DATABASE_RUN: ${{ github.run_id }}-${{ github.run_attempt }}
-          # The full suite takes about nine minutes on a two-CPU runner.
-          # Keep a bounded budget inside this job's twenty-minute limit.
-          GOFLAGS: -timeout=15m
+          # A busy runner can take several times as long as an idle one.
+          # Keep a bounded budget inside this job's thirty-five-minute limit.
+          GOFLAGS: -timeout=20m
         run: |
           # The runner may use a shared network: the generic postgres alias
           # can resolve to another job or a retained database. Use only this
@@ -80,6 +80,13 @@ jobs:
             echo 'Expected exactly one IPv4 address for the job database' >&2
             exit 1
           fi
+          # This database is thrown away with the job. Waiting for the disk on
+          # every commit was about two thirds of the suite's time.
+          docker exec "$test_db_id" psql -q -v ON_ERROR_STOP=1 -U subcult_test -d subcult_test \
+            -c 'alter system set fsync = off' \
+            -c 'alter system set synchronous_commit = off' \
+            -c 'alter system set full_page_writes = off' \
+            -c 'select pg_reload_conf()'
           export TEST_DATABASE_URL="postgres://subcult_test:disposable-ci-only@$test_db_ip:5432/subcult_test?sslmode=disable"
           make test-db
 

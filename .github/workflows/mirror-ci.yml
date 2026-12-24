@@ -88,12 +88,21 @@ jobs:
           go-version: '1.26.11'
           cache: true
           cache-dependency-path: backend/go.sum
+      # This database is thrown away with the job. Waiting for the disk on
+      # every commit was about two thirds of the suite's time.
+      - name: Turn off disk syncing in the disposable database
+        run: |
+          docker exec ${{ job.services.postgres.id }} psql -q -v ON_ERROR_STOP=1 -U subcult_test -d subcult_test \
+            -c 'alter system set fsync = off' \
+            -c 'alter system set synchronous_commit = off' \
+            -c 'alter system set full_page_writes = off' \
+            -c 'select pg_reload_conf()'
       - name: Run the complete database suite
         env:
           # Hosted service containers are published on the VM loopback, and
           # each job gets its own VM, so no other job can share this database.
           TEST_DATABASE_URL: postgres://subcult_test:disposable-ci-only@127.0.0.1:5432/subcult_test?sslmode=disable
-          # Same bounded budget as the Gitea gate (about nine minutes on two CPUs).
+          # Bounded budget inside this job's twenty-minute limit.
           GOFLAGS: -timeout=15m
         run: make test-db
 
