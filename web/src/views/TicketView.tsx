@@ -203,8 +203,8 @@ export function TicketView({ code }: { code: string }) {
               ) : null}
               <div className="overflow-hidden rounded-hero border border-stroke-subtle bg-surface-panel">
                 <TicketStub kicker="Subcult OS / Admit one" className="rounded-b-none">
-                  <div className="mt-4 flex items-start justify-between gap-3">
-                    <h2 className="min-w-0 font-display text-3xl uppercase leading-none [overflow-wrap:anywhere] sm:text-4xl">{ticket.show?.title ?? `Ticket ${ticket.code}`}</h2>
+                  <div className="mt-4 flex flex-wrap items-start justify-between gap-3">
+                    <h2 className="font-display text-3xl uppercase leading-none [overflow-wrap:anywhere] sm:text-4xl">{ticket.show?.title ?? `Ticket ${ticket.code}`}</h2>
                     <span className={`${publicStatusPillClass(ticketStatusTone(ticket))} shrink-0`}>{ticketJourneyStatusBadge(ticket)}</span>
                   </div>
                   <div className="mb-4 mt-2 space-y-1 text-sm [overflow-wrap:anywhere]">

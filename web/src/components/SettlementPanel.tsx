@@ -115,7 +115,7 @@ export function SettlementPanel({ eventId, canManage, cancelled, notices, onDeni
           </div>
         ) : null}
 
-        <div className="mt-4 grid gap-3 sm:grid-cols-3">
+        <div className="mt-4 grid grid-cols-[repeat(auto-fit,minmax(min(12rem,100%),1fr))] gap-3">
           <div className="rounded-2xl border border-stroke-subtle bg-surface-inset p-4">
             <p className="text-xs uppercase tracking-[0.2em] text-fg-muted">Gross revenue</p>
             <p className="mt-2 text-lg font-bold text-fg-primary">{formatMoney(settlement.grossPaidRevenueCents, settlement.currency)}</p>

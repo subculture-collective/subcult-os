@@ -454,12 +454,12 @@ export function WorkspaceView() {
                       </div>
                     ) : null}
                     {workspace.members.map((member) => (
-                      <div key={member.id} className="flex items-center justify-between gap-3 rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-sm">
+                      <div key={member.id} className="grid grid-cols-[repeat(auto-fit,minmax(min(14rem,100%),1fr))] gap-3 rounded-2xl border border-stroke-subtle bg-surface-inset px-4 py-3 text-sm">
                         <div>
                           <p className="font-bold text-fg-primary">{member.displayName ?? member.email}</p>
                           <p className="text-fg-secondary">{member.email}</p>
                         </div>
-                        <div className="text-right">
+                        <div>
                           <span className="border border-stroke-subtle bg-surface-inset px-3 py-1 text-[11px] uppercase tracking-[0.2em] text-fg-secondary">{roleLabel(member.role)}</span>
                           <MembershipAccess member={member} />
                         </div>

@@ -58,6 +58,20 @@ body {
 }
 
 @layer base {
+  /* Names, titles and addresses are typed by people and can hold one very long word. Break it rather than
+     push the page sideways. Headings and paragraphs may also shrink below that word inside a flex or grid
+     row; everything else keeps its longest word, so a short status or button label is never cut in two. */
+  body { overflow-wrap: break-word; }
+  h1, h2, h3, h4, p { overflow-wrap: anywhere; }
+  /* A grid that names no columns is one column as wide as its box, not as wide as its widest content. */
+  :where(.grid) { grid-template-columns: minmax(0, 1fr); }
+  /* Items in a wrapping row take a line of their own first; one that is still too wide shrinks to the row. */
+  :where(.flex-wrap > *) { min-width: 0; }
+  /* A field's name sits on its own line, so the gap between them applies and the focus ring stays clear of it. */
+  :where(label.block > span:has(+ .field)) { display: block; }
+}
+
+@layer base {
   /* Every framed or filled box gets the shared corner, including markup that never named a
      radius. :where() keeps this at zero specificity so an explicit rounded-* utility wins. */
   :where([class~="border"], [class~="border-2"], [class*="bg-surface-panel"], [class*="bg-surface-inset"],

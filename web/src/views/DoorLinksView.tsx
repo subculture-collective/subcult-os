@@ -64,7 +64,7 @@ export function DoorLinksView({ eventId }: { eventId: string }) {
       {show ? <ul className="mt-4 space-y-4">{links.map((link) => <li className="space-y-2 border border-stroke-subtle bg-surface-panel p-4" key={link.id}>
         <h3 className="font-bold break-words">{link.label}</h3><p>{formatShowTime(link.validFrom, show.timeZone)} – {formatShowTime(link.validUntil, show.timeZone)}</p>
         <p>{link.checkedInCount} checked in · {link.revokedAt ? 'Revoked' : new Date(link.validUntil).getTime() <= Date.now() ? 'Expired' : 'Not revoked'}</p>
-        {!link.revokedAt ? <button className="btn-danger px-4 py-2" disabled={busy} onClick={() => revoke(link.id)}>Revoke {link.label}</button> : null}
+        {!link.revokedAt ? <button className="btn-danger px-4 py-2 [overflow-wrap:anywhere]" disabled={busy} onClick={() => revoke(link.id)}>Revoke {link.label}</button> : null}
       </li>)}</ul> : null}
     </section>
   </main>;
