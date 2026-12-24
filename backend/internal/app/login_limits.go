@@ -18,7 +18,7 @@ const (
 	accountLoginFailureWindow = time.Hour
 	familiarAddressLifetime   = 90 * 24 * time.Hour
 	// Expired entries are dropped once a map reaches this size.
-	loginLimiterSweepSize = 10_000
+	limiterSweepSize = 10_000
 )
 
 // loginLimiter limits password guesses per email and address, and per email
@@ -30,19 +30,19 @@ const (
 type loginLimiter struct {
 	mu        sync.Mutex
 	now       func() time.Time
-	byAddress map[string]loginAttempt
-	byAccount map[string]loginAttempt
+	byAddress map[string]attemptCount
+	byAccount map[string]attemptCount
 	familiar  map[string]time.Time
 }
 
-type loginAttempt struct {
-	Failures    int
-	FirstFailed time.Time
+type attemptCount struct {
+	Count       int
+	First       time.Time
 	LockedUntil time.Time
 }
 
 func newLoginLimiter() *loginLimiter {
-	return &loginLimiter{now: time.Now, byAddress: map[string]loginAttempt{}, byAccount: map[string]loginAttempt{}, familiar: map[string]time.Time{}}
+	return &loginLimiter{now: time.Now, byAddress: map[string]attemptCount{}, byAccount: map[string]attemptCount{}, familiar: map[string]time.Time{}}
 }
 
 // start counts an attempt as failed before the password is checked, so requests
@@ -61,9 +61,9 @@ func (l *loginLimiter) start(email, address string) time.Duration {
 		if wait := l.byAccount[email].LockedUntil.Sub(now); wait > 0 {
 			return wait
 		}
-		countLoginFailure(l.byAccount, email, now, accountLoginFailureWindow, maxAccountLoginFailures, accountLoginFailureWindow)
+		countAttempt(l.byAccount, email, now, accountLoginFailureWindow, maxAccountLoginFailures, accountLoginFailureWindow)
 	}
-	countLoginFailure(l.byAddress, key, now, loginFailureWindow, maxLoginFailures, loginLockout)
+	countAttempt(l.byAddress, key, now, loginFailureWindow, maxLoginFailures, loginLockout)
 	return 0
 }
 
@@ -76,9 +76,9 @@ func (l *loginLimiter) undo(email, address string) {
 
 func (l *loginLimiter) undoLocked(email, address string) {
 	key := email + "|" + address
-	uncountLoginFailure(l.byAddress, key, maxLoginFailures)
+	uncountAttempt(l.byAddress, key, maxLoginFailures)
 	if !l.now().Before(l.familiar[key]) {
-		uncountLoginFailure(l.byAccount, email, maxAccountLoginFailures)
+		uncountAttempt(l.byAccount, email, maxAccountLoginFailures)
 	}
 }
 
@@ -101,7 +101,7 @@ func (l *loginLimiter) trust(email, address string) {
 func (l *loginLimiter) trustLocked(email, address string) {
 	key, now := email+"|"+address, l.now()
 	delete(l.byAddress, key)
-	if len(l.familiar) >= loginLimiterSweepSize {
+	if len(l.familiar) >= limiterSweepSize {
 		for k, until := range l.familiar {
 			if !now.Before(until) {
 				delete(l.familiar, k)
@@ -111,35 +111,35 @@ func (l *loginLimiter) trustLocked(email, address string) {
 	l.familiar[key] = now.Add(familiarAddressLifetime)
 }
 
-func countLoginFailure(attempts map[string]loginAttempt, key string, now time.Time, window time.Duration, limit int, lockout time.Duration) {
+func countAttempt(attempts map[string]attemptCount, key string, now time.Time, window time.Duration, limit int, lockout time.Duration) {
 	attempt, seen := attempts[key]
-	if !seen && len(attempts) >= loginLimiterSweepSize {
+	if !seen && len(attempts) >= limiterSweepSize {
 		for k, old := range attempts {
-			if now.Sub(old.FirstFailed) > window && !now.Before(old.LockedUntil) {
+			if now.Sub(old.First) > window && !now.Before(old.LockedUntil) {
 				delete(attempts, k)
 			}
 		}
 	}
-	if !attempt.LockedUntil.IsZero() || now.Sub(attempt.FirstFailed) > window {
-		attempt = loginAttempt{FirstFailed: now}
+	if !attempt.LockedUntil.IsZero() || now.Sub(attempt.First) > window {
+		attempt = attemptCount{First: now}
 	}
-	attempt.Failures++
-	if attempt.Failures >= limit {
+	attempt.Count++
+	if attempt.Count >= limit {
 		attempt.LockedUntil = now.Add(lockout)
 	}
 	attempts[key] = attempt
 }
 
-func uncountLoginFailure(attempts map[string]loginAttempt, key string, limit int) {
+func uncountAttempt(attempts map[string]attemptCount, key string, limit int) {
 	attempt, seen := attempts[key]
 	if !seen {
 		return
 	}
-	attempt.Failures--
-	if attempt.Failures < limit {
+	attempt.Count--
+	if attempt.Count < limit {
 		attempt.LockedUntil = time.Time{}
 	}
-	if attempt.Failures <= 0 {
+	if attempt.Count <= 0 {
 		delete(attempts, key)
 		return
 	}
@@ -153,17 +153,23 @@ func uncountLoginFailure(attempts map[string]loginAttempt, key string, limit int
 // came from the local network and the last entry is used. IPv6 clients are
 // counted by /64, because one customer usually holds that many addresses.
 func clientAddress(r *http.Request) string {
+	address, _ := clientNetwork(r)
+	return address
+}
+
+// clientNetwork also says whether the address is a public one.
+func clientNetwork(r *http.Request) (address string, public bool) {
 	host, _, err := net.SplitHostPort(r.RemoteAddr)
 	if err != nil {
 		host = r.RemoteAddr
 	}
 	peer, err := netip.ParseAddr(host)
 	if err != nil {
-		return host
+		return host, false
 	}
 	client := peer.Unmap()
 	if !privateAddress(client) {
-		return addressNetwork(client)
+		return addressNetwork(client), true
 	}
 	entries := strings.Split(strings.Join(r.Header.Values("X-Forwarded-For"), ","), ",")
 	for i := len(entries) - 1; i >= 0; i-- {
@@ -173,13 +179,13 @@ func clientAddress(r *http.Request) string {
 		}
 		entry = entry.Unmap()
 		if !privateAddress(entry) {
-			return addressNetwork(entry)
+			return addressNetwork(entry), true
 		}
 		if i == len(entries)-1 {
 			client = entry
 		}
 	}
-	return addressNetwork(client)
+	return addressNetwork(client), false
 }
 
 func privateAddress(address netip.Addr) bool {

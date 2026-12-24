@@ -72,8 +72,57 @@ func TestLoginLimiterAcrossAddresses(t *testing.T) {
 		t.Fatal("the limit did not end")
 	}
 	l.undo(email, "one more")
-	if l.byAccount[email].Failures != 0 || l.byAddress[email+"|one more"].Failures != 0 {
+	if l.byAccount[email].Count != 0 || l.byAddress[email+"|one more"].Count != 0 {
 		t.Fatal("an undone attempt still counts")
+	}
+}
+
+func TestPublicLimits(t *testing.T) {
+	now := time.Date(2026, 12, 24, 0, 0, 0, 0, time.UTC)
+	app := New(Config{AppEnv: "test"}, nil)
+	app.public.now = func() time.Time { return now }
+	send := func(address, path string) *httptest.ResponseRecorder {
+		r := httptest.NewRequest(http.MethodPost, path, strings.NewReader(`{}`))
+		r.RemoteAddr = "10.20.30.200:4000"
+		r.Header.Set("X-Forwarded-For", address)
+		rec := httptest.NewRecorder()
+		app.Handler().ServeHTTP(rec, r)
+		return rec
+	}
+	const tickets, paid = "/api/public/events/show/reservations", "/api/public/events/show/paid-reservations"
+	for i := range ticketLimit.most {
+		if got := send("198.51.100.7", []string{tickets, paid}[i%2]).Code; got == http.StatusTooManyRequests {
+			t.Fatalf("request %d was refused", i+1)
+		}
+	}
+	for _, path := range []string{tickets, paid} {
+		refused := send("198.51.100.7", path)
+		if refused.Code != http.StatusTooManyRequests || refused.Header().Get("Retry-After") != "600" || !strings.Contains(refused.Body.String(), "too many tickets from your network; try again in 10 min") {
+			t.Fatalf("past the limit %s answered %d %v %s", path, refused.Code, refused.Header(), refused.Body)
+		}
+	}
+	for name, request := range map[string][2]string{
+		"another network": {"198.51.100.8", tickets},
+		"another route":   {"198.51.100.7", "/api/auth/signup"},
+	} {
+		if send(request[0], request[1]).Code == http.StatusTooManyRequests {
+			t.Errorf("%s was refused", name)
+		}
+	}
+	now = now.Add(ticketLimit.window)
+	if send("198.51.100.7", tickets).Code == http.StatusTooManyRequests {
+		t.Error("the limit did not end")
+	}
+	for range signupLimit.most + 1 {
+		if send("10.20.30.61", "/api/mobile/auth/signup").Code == http.StatusTooManyRequests {
+			t.Fatal("requests without a public address share one limit")
+		}
+	}
+	for range signupLimit.most {
+		send("198.51.100.9", "/api/auth/signup")
+	}
+	if send("198.51.100.9", "/api/mobile/auth/signup").Code != http.StatusTooManyRequests {
+		t.Error("the app and the site do not share the limit on sign-ups")
 	}
 }
 
