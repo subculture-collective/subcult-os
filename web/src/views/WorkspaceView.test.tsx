@@ -60,7 +60,7 @@ describe('workspace', () => {
     for (const refused of ['contacts', 'event-templates', 'reminders']) expect(server.sent(`GET /api/workspaces/workspace-1/${refused}`)).toHaveLength(0);
     expect(pageText()).toContain('Operator home');
     expect(pageText()).toContain('Night Market');
-    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage member roles', 'Invite member', 'Contacts', 'Event templates', 'Reminder activity']) {
+    for (const coordinatorOnly of ['Workspace archive', 'Invitations', 'Manage members', 'Invite member', 'Contacts', 'Event templates', 'Reminder activity']) {
       expect(pageText()).not.toContain(coordinatorOnly);
     }
     expect(screen.queryByRole('alert')).toBeNull();
@@ -70,7 +70,7 @@ describe('workspace', () => {
     const server = await open('participant');
     expect(screen.getByRole('link', { name: 'Open my shifts' }).getAttribute('href')).toBe('/participant');
     expect(pageText()).toContain('Back Room');
-    for (const operatorOnly of ['Operator home', 'Add contact', 'Add commitment', 'Invite member', 'Manage member roles', 'Add template']) {
+    for (const operatorOnly of ['Operator home', 'Add contact', 'Add commitment', 'Invite member', 'Manage members', 'Add template']) {
       expect(pageText()).not.toContain(operatorOnly);
     }
     expect(server.sent('GET /api/workspaces/workspace-1/events')).toHaveLength(0);

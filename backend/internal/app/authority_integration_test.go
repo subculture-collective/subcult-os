@@ -153,6 +153,50 @@ func TestAuthorityLastOwnerCannotBeRemovedDemotedOrRevoked(t *testing.T) {
 	getJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID, http.StatusOK)
 }
 
+func TestOwnersWithoutAccessCanLeaveTheList(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	ownerRowID := ownerMemberRowID(t, fx)
+	_, memberRowID := memberIdentity(t, fx)
+	members := "/api/workspaces/" + fx.workspaceID + "/members/"
+	nextMonth := time.Now().AddDate(0, 1, 0).UTC().Format(time.RFC3339)
+
+	// An owner's access has no end date, whichever of the two comes first.
+	patchJSON(t, fx.app, fx.ownerCookie, members+ownerRowID, map[string]any{"expiresAt": nextMonth}, http.StatusConflict)
+	patchJSON(t, fx.app, fx.ownerCookie, members+memberRowID, map[string]any{"expiresAt": nextMonth}, http.StatusOK)
+	patchJSON(t, fx.app, fx.ownerCookie, members+memberRowID, map[string]any{"role": roleOwner}, http.StatusConflict)
+	patchJSON(t, fx.app, fx.ownerCookie, members+memberRowID, map[string]any{"role": roleOwner, "expiresAt": ""}, http.StatusOK)
+
+	// One owner is left once the other is revoked. Only that one has to stay.
+	postJSON(t, fx.app, fx.ownerCookie, members+memberRowID+"/revoke", map[string]any{}, http.StatusOK)
+	doJSON(t, http.MethodDelete, fx.app, fx.ownerCookie, members+ownerRowID, nil, http.StatusConflict)
+	doJSON(t, http.MethodDelete, fx.app, fx.ownerCookie, members+memberRowID, nil, http.StatusOK)
+}
+
+func TestRemindersStopWhenAccessEnds(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	memberPersonID, memberRowID := memberIdentity(t, fx)
+	eventID := mustString(t, createEvent(t, fx, "Benefit Show", 20), "id")
+	publishEvent(t, fx, eventID)
+	soon := time.Now().UTC().Add(time.Hour).Format(time.RFC3339)
+	past := time.Now().UTC().Add(-time.Hour).Format(time.RFC3339)
+	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/commitments", map[string]any{
+		"title": "Confirm projector", "dueAt": past, "ownerPersonId": memberPersonID,
+	}, http.StatusOK)
+	staffing := "/api/events/" + eventID + "/staffing"
+	shift := postJSON(t, fx.app, fx.ownerCookie, staffing, map[string]any{"title": "Door shift", "kind": "shift", "startsAt": soon}, http.StatusOK)
+	patchJSON(t, fx.app, fx.ownerCookie, staffing+"/"+mustString(t, shift.JSON, "id"), map[string]any{"assignedPersonId": memberPersonID}, http.StatusOK)
+	patchJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/members/"+memberRowID, map[string]any{"expiresAt": past}, http.StatusOK)
+
+	postJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/reminders/sweep", map[string]any{"now": time.Now().Add(45 * time.Minute).UTC().Format(time.RFC3339)}, http.StatusOK)
+	reminders := getJSON(t, fx.app, fx.ownerCookie, "/api/workspaces/"+fx.workspaceID+"/reminders", http.StatusOK).JSON.([]any)
+	if len(reminders) != 1 {
+		t.Fatalf("reminders = %#v", reminders)
+	}
+	if reminder := mustObject(t, reminders[0]); reminder["sourceType"] != "commitment" || reminder["recipientEmail"] != fx.email("owner") {
+		t.Fatalf("reminder = %#v", reminder)
+	}
+}
+
 // --- authorizePublicWrite: PUB-AUTH's future hook -----------------------
 
 func TestAuthorizePublicWriteDeniesEachReason(t *testing.T) {

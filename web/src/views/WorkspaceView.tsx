@@ -358,7 +358,7 @@ export function WorkspaceView() {
                       <nav className="mt-4 flex flex-wrap gap-x-4 gap-y-2 text-sm" aria-label="Workspace tools">
                         <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/lifecycle-intents`}>Open lifecycle worklist</a>
                         <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/venue-access`}>Venue access worksheets</a>
-                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/members`}>Manage member roles</a>
+                        <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/members`}>Manage members</a>
                         <a className="text-fg-primary underline underline-offset-4" href={`/workspace/${workspace.id}/announcements`}>Announcement channels</a>
                       </nav>
                     ) : null}
