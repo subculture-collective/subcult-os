@@ -159,6 +159,20 @@ pay a guest twice, for the reasons above. The page has to stay open until it is 
 A guest who was paying when the show was cancelled can still get a paid ticket a few minutes
 later. The page says so for 15 minutes, also when nobody had paid yet.
 
+## Cancelling a free ticket
+
+A free ticket has nothing to refund. An owner or organizer can cancel one under **Free
+tickets** on the event page, for example when somebody took several places to keep others
+out.
+
+- The place is free again at once, and the door refuses the ticket.
+- The guest gets an email that says so. The ticket page says it too.
+- The guest can take a new ticket while there are places, so this does not keep anybody
+  out.
+- It cannot be undone. The audit log names who did it (`ticket.cancelled`).
+- A guest who is already checked in keeps their ticket. So does everybody once the show
+  is cancelled or closed.
+
 ## Who can refund
 
 | Person | How |
@@ -178,6 +192,8 @@ asked for each refund.
 | `GET /api/events/{eventID}/paid-tickets` | owner, finance |
 | `POST /api/events/{eventID}/paid-tickets/{ticketID}/refund` | owner, finance |
 | `POST /api/events/{eventID}/paid-tickets/{ticketID}/paid-back` | owner, finance |
+| `GET /api/events/{eventID}/free-tickets` | owner, organizer |
+| `POST /api/events/{eventID}/free-tickets/{ticketID}/cancel` | owner, organizer |
 
 Both webhook endpoints need `charge.refunded`, `refund.updated` and `refund.failed`.
 Stripe sends `charge.refunded` even while it holds a refund, so the notice only prompts

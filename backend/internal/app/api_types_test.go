@@ -93,6 +93,7 @@ var apiTypes = map[string]any{
 	"ParticipantCommitmentDTO":      participantCommitmentDTO{},
 	"ParticipantOpenShiftDTO":       participantOpenShiftDTO{},
 	"ParticipantPortalDTO":          participantPortalDTO{},
+	"FreeTicketDTO":                 freeTicketDTO{},
 	"PaidTicketDTO":                 paidTicketDTO{},
 	"PaymentProblemDTO":             paymentProblemDTO{},
 	"PendingInvitationDTO":          pendingInvitationDTO{},
@@ -178,6 +179,7 @@ func TestAPITypeRules(t *testing.T) {
 
 // privateFields must never appear in these responses, whoever adds them.
 var privateFields = map[string][]string{
+	"FreeTicketDTO":                 {"code", "ticketUrl"},
 	"ActTechSheetDTO":               {"plotObjectKey", "workspaceId", "updatedByPersonId"},
 	"EventInputListDTO":             {"plotObjectKey", "updatedByPersonId"},
 	"EventStaffingItemDTO":          {"ticket", "paymentStatus", "amountCents", "currency", "settlement", "contact"},

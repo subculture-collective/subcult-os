@@ -106,6 +106,21 @@ type reserveTicketRequest struct {
 	PurchaseIntentKey *string `json:"purchaseIntentKey"`
 }
 
+// ticketGuest checks who a ticket is for.
+func ticketGuest(email string, name *string) (string, *string, error) {
+	email, name = normalizeEmail(email), normalizeDisplayName(name)
+	if !validEmail(email) {
+		return "", nil, refuse(http.StatusBadRequest, "enter a valid email address")
+	}
+	if name != nil && len(*name) > maxDisplayNameBytes {
+		return "", nil, refuse(http.StatusBadRequest, "name is too long")
+	}
+	return email, name, nil
+}
+
+// testTicketEmail holds a test ticket that names no address. No mail can reach it.
+const testTicketEmail = "test-ticket@subcult.local"
+
 type createTestTicketRequest struct {
 	Email       string  `json:"email"`
 	DisplayName *string `json:"displayName"`
@@ -209,12 +224,11 @@ func (a *App) handleReserveTicket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	email := normalizeEmail(req.Email)
-	if !strings.Contains(email, "@") {
-		writeError(w, http.StatusBadRequest, "email is required")
+	email, displayName, err := ticketGuest(req.Email, req.DisplayName)
+	if err != nil {
+		writeCommandError(w, err, "could not read the guest")
 		return
 	}
-	displayName := normalizeDisplayName(req.DisplayName)
 
 	tx, err := a.db.Begin(r.Context())
 	if err != nil {
@@ -290,12 +304,11 @@ func (a *App) handleCreatePaidReservation(w http.ResponseWriter, r *http.Request
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	email := normalizeEmail(req.Email)
-	if !strings.Contains(email, "@") {
-		writeError(w, http.StatusBadRequest, "email is required")
+	email, displayName, err := ticketGuest(req.Email, req.DisplayName)
+	if err != nil {
+		writeCommandError(w, err, "could not read the guest")
 		return
 	}
-	displayName := normalizeDisplayName(req.DisplayName)
 	purchaseIntentKey := uuid.NewString()
 	if req.PurchaseIntentKey != nil {
 		if strings.TrimSpace(*req.PurchaseIntentKey) == "" {
@@ -533,15 +546,14 @@ func (a *App) handleCreateTestTicket(w http.ResponseWriter, r *http.Request) {
 		writeError(w, http.StatusBadRequest, "invalid json")
 		return
 	}
-	email := normalizeEmail(req.Email)
-	if email == "" {
-		email = "test-ticket@subcult.local"
+	if strings.TrimSpace(req.Email) == "" {
+		req.Email = testTicketEmail
 	}
-	if !strings.Contains(email, "@") {
-		writeError(w, http.StatusBadRequest, "email must be valid")
+	email, displayName, err := ticketGuest(req.Email, req.DisplayName)
+	if err != nil {
+		writeCommandError(w, err, "could not read the guest")
 		return
 	}
-	displayName := normalizeDisplayName(req.DisplayName)
 	if displayName == nil {
 		value := "Test Ticket"
 		displayName = &value

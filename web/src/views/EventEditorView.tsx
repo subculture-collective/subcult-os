@@ -41,6 +41,7 @@ import { EventReportPanel } from '../components/EventReportPanel';
 import { EventRoleSetupPanel } from '../components/EventRoleSetupPanel';
 import { EventTemplatesPanel } from '../components/EventTemplatesPanel';
 import { NotificationActivityPanel, ReminderActivityPanel } from '../components/ActivityPanels';
+import { FreeTicketsPanel } from '../components/FreeTicketsPanel';
 import { PaidTicketsPanel } from '../components/PaidTicketsPanel';
 import { PaymentProblemsPanel } from '../components/PaymentProblemsPanel';
 import { ParticipantRosterPanel } from '../components/ParticipantRosterPanel';
@@ -836,6 +837,10 @@ export function EventEditorView({ eventId }: { eventId: string }) {
 
               {event && canManageFinance ? (
                 <PaidTicketsPanel key={`paid-tickets:${event.id}:${event.cancelledAt ?? ''}`} eventId={event.id} paid={event.pricingMode !== 'free'} cancelledAt={event.cancelledAt} closed={closed} notices={notices} />
+              ) : null}
+
+              {event && currentWorkspace?.id === event.workspaceId && (currentWorkspace.role === 'owner' || currentWorkspace.role === 'organizer') ? (
+                <FreeTicketsPanel key={`free-tickets:${event.id}`} eventId={event.id} fixed={closed || event.cancelledAt !== null} notices={notices} />
               ) : null}
 
               {effective ? <EventFinanceLinesPanel eventId={effective.id} allowed={canManageFinance} /> : null}

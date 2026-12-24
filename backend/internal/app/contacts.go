@@ -392,7 +392,7 @@ func normalizeContactEmail(value string, emptyIsNil bool) (*string, error) {
 		return nil, fmt.Errorf("email is required")
 	}
 	trimmed = strings.ToLower(trimmed)
-	if !strings.Contains(trimmed, "@") {
+	if !validEmail(trimmed) {
 		return nil, fmt.Errorf("invalid email")
 	}
 	return &trimmed, nil

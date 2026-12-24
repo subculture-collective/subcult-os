@@ -25,6 +25,13 @@ var (
 	accountLimit = publicLimit{"sign-in attempts", 100, 10 * time.Minute}
 )
 
+// These count one signed-in person. A confirmation email goes to somebody who may never
+// have asked for it.
+var (
+	workspaceLimit    = publicLimit{"new workspaces", 10, time.Hour}
+	confirmationLimit = publicLimit{"confirmation emails", 60, time.Hour}
+)
+
 // lookupLimit stops one person from using this server to send requests to other people's
 // AT Protocol servers. Each lookup finds an account's server and asks it for something.
 var lookupLimit = publicLimit{"AT Protocol lookups", 60, time.Hour}

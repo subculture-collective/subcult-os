@@ -688,7 +688,11 @@ func (a *App) handleSubmitPublicRoleApplication(w http.ResponseWriter, r *http.R
 		writeError(w, http.StatusBadRequest, "applicant name is required")
 		return
 	}
-	if !basicEmail(applicantEmail) {
+	if len(applicantName) > maxDisplayNameBytes {
+		writeError(w, http.StatusBadRequest, "name is too long")
+		return
+	}
+	if !validEmail(applicantEmail) {
 		writeError(w, http.StatusBadRequest, "email is required")
 		return
 	}
@@ -944,12 +948,4 @@ func isRoleApplicationOutcomeStatus(status string) bool {
 	default:
 		return false
 	}
-}
-
-func basicEmail(email string) bool {
-	if email == "" || strings.Contains(email, " ") {
-		return false
-	}
-	local, domain, ok := strings.Cut(email, "@")
-	return ok && local != "" && domain != ""
 }

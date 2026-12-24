@@ -461,3 +461,31 @@ func TestAcceptInvitationIsIdempotentForTheInvitee(t *testing.T) {
 	}
 	postJSON(t, fx.app, memberCookie, acceptPath, map[string]any{}, http.StatusConflict)
 }
+
+// Withdrawing a grant and recording it again must not send the same person email after email.
+func TestConsentConfirmationsArePaced(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	path, recipient := "/api/workspaces/"+fx.workspaceID+"/consent-grants", fx.email("asked")
+	record := func(want int) {
+		t.Helper()
+		grant := postJSON(t, fx.app, fx.ownerCookie, path, map[string]any{
+			"channel": "email", "recipientAddress": recipient, "purpose": "announcement", "disclosureVersion": "v1", "source": "operator_recorded",
+		}, want)
+		if want == http.StatusOK {
+			postJSON(t, fx.app, fx.ownerCookie, path+"/"+mustString(t, grant.JSON, "id")+"/withdraw", map[string]any{}, http.StatusOK)
+		}
+	}
+	later := func() {
+		if _, err := fx.app.db.Exec(t.Context(), `update email_outbox set created_at = created_at - interval '2 minutes' where recipient_email = $1`, recipient); err != nil {
+			t.Fatal(err)
+		}
+	}
+	record(http.StatusOK)
+	record(http.StatusTooManyRequests)
+	for range maxDailyConfirmations - 1 {
+		later()
+		record(http.StatusOK)
+	}
+	later()
+	record(http.StatusTooManyRequests)
+}

@@ -623,6 +623,13 @@ export interface EventTemplateDTO {
   updatedAt: string;
 }
 
+export interface FreeTicketDTO {
+  id: string;
+  displayName: string | null;
+  email: string;
+  checkedInAt: string | null;
+}
+
 export interface InputChannelDTO {
   number: number;
   sharedKey: string;
