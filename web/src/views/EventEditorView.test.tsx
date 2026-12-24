@@ -16,9 +16,9 @@ async function open(shown: EventDTO, viewer: WorkspaceRole, replies: Record<stri
 }
 
 /** The section of the page that contains this heading or label, once it has loaded. */
-async function panel(label: string) {
+async function panel(label: string | RegExp) {
   const section = (await screen.findByText(label)).closest('section');
-  if (!section) throw new Error(`${label} is not in a section`);
+  if (!section) throw new Error(`${String(label)} is not in a section`);
   await waitFor(() => expect(section.textContent).not.toContain('Loading'));
   return section;
 }
@@ -189,6 +189,39 @@ describe('event details', () => {
     } finally {
       vi.useRealTimers();
     }
+  });
+
+  it('offers to move the shifts of a draft with its start', async () => {
+    const save = 'PATCH /api/events/event-1';
+    const moved: EventDTO = { ...event, startsAt: '2026-06-20T23:00:00.000Z' };
+    const server = await open(event, 'owner', { [save]: moved });
+    const start = within(details()).getByLabelText<HTMLInputElement>('Starts at');
+    const offer = () => within(details()).queryByRole<HTMLInputElement>('checkbox', { name: /^Move open shifts and tasks/ });
+    const choose = (at: string) => fireEvent.change(start, { target: { value: toInputValue(at, event.timeZone) } });
+    const submit = () => userEvent.click(within(details()).getByRole('button', { name: /^Save/ }));
+    expect(offer()).toBeNull();
+    choose(moved.startsAt);
+    expect(offer()?.checked).toBe(true);
+    await submit();
+    await waitFor(() => expect(offer()).toBeNull());
+    choose(event.startsAt);
+    await userEvent.click(offer()!);
+    await submit();
+    await waitFor(() => expect(server.sent(save)).toHaveLength(2));
+    expect(server.sent(save)).toEqual([expect.objectContaining({ startsAt: moved.startsAt, moveShifts: true }), expect.objectContaining({ moveShifts: false })]);
+  });
+
+  it('offers to move the shifts to the date of a poll option', async () => {
+    const save = 'PATCH /api/events/event-1';
+    const option = (id: string, startsAt: string) => ({ id, startsAt, endsAt: null, timezone: 'America/Chicago' });
+    const poll = { id: 'poll-1', prompt: 'Which night?', status: 'open', showNames: false, closesAt: null, chosenOptionId: null, totals: {}, options: [option('option-1', '2026-06-20T23:00:00Z'), option('option-2', '2026-06-21T23:00:00Z')] };
+    const server = await open(event, 'organizer', { 'GET /api/events/event-1/polls': [poll], [save]: { ...event, startsAt: '2026-06-21T23:00:00Z' } });
+    const section = await panel(/^Ask crew and performers/);
+    const offer = await within(section).findByRole<HTMLInputElement>('checkbox', { name: /^Move open shifts and tasks/ });
+    expect(offer.checked).toBe(true);
+    await userEvent.click(offer);
+    await userEvent.click(within(section).getByRole('button', { name: 'Use option 2' }));
+    await waitFor(() => expect(server.sent(save)).toEqual([{ pollOptionId: 'option-2', moveShifts: false }]));
   });
 
   it('gives an event from before time zones its first one without moving it', async () => {

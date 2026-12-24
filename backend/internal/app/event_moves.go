@@ -61,17 +61,9 @@ func (a *App) handleMoveEvent(w http.ResponseWriter, r *http.Request) {
 		}
 		shifts := int64(0)
 		if req.MoveShifts {
-			// Seconds, not a number of days: a shift keeps its distance to the start of the
-			// show when the clocks change in between.
-			tag, err := tx.Exec(ctx, `
-				update event_staffing_items
-				set starts_at = starts_at + make_interval(secs => $2), ends_at = ends_at + make_interval(secs => $2), updated_at = now()
-				where event_id = $1 and status in ('open', 'assigned') and $2 <> 0 and (starts_at is not null or ends_at is not null)
-			`, event.ID, event.StartsAt.Sub(before.StartsAt).Seconds())
-			if err != nil {
+			if shifts, err = event.moveStaffing(ctx, event.StartsAt.Sub(before.StartsAt)); err != nil {
 				return err
 			}
-			shifts = tag.RowsAffected()
 		}
 		if _, err := tx.Exec(ctx, `
 			insert into event_moves (event_id, from_starts_at, from_ends_at, to_starts_at, to_ends_at, shifts_moved, moved_by_person_id)
@@ -124,6 +116,44 @@ func (e *lockedEvent) move(ctx context.Context, now, startsAt time.Time, endsAt 
 	}
 	e.Status, e.StartsAt, e.EndsAt, e.TimeZone = eventStatusPublished, startsAt, endsAt, zone
 	return true, nil
+}
+
+// movingStaffingSQL picks the items that move with their show. Completed and cancelled ones keep
+// their times.
+const movingStaffingSQL = `event_id = $1 and status in ('open', 'assigned') and (starts_at is not null or ends_at is not null)`
+
+// lockMovingStaffing locks the items that moveStaffing moves and reads who holds a place on them.
+func (e *lockedEvent) lockMovingStaffing(ctx context.Context) ([]staffingState, error) {
+	rows, err := e.tx.Query(ctx, `select id::text from event_staffing_items where `+movingStaffingSQL+` order by id for update`, e.ID)
+	if err != nil {
+		return nil, err
+	}
+	ids, err := pgx.CollectRows(rows, pgx.RowTo[string])
+	if err != nil {
+		return nil, err
+	}
+	items := make([]staffingState, len(ids))
+	for i, id := range ids {
+		if items[i], err = loadStaffingState(ctx, e.tx, id); err != nil {
+			return nil, err
+		}
+	}
+	return items, nil
+}
+
+// moveStaffing moves the open shifts and tasks by as much as the start of the show moved, and
+// returns how many.
+func (e *lockedEvent) moveStaffing(ctx context.Context, by time.Duration) (int64, error) {
+	if by == 0 {
+		return 0, nil
+	}
+	// Seconds, not a number of days: a shift keeps its distance to the start of the show when the
+	// clocks change in between.
+	tag, err := e.tx.Exec(ctx, `
+		update event_staffing_items
+		set starts_at = starts_at + make_interval(secs => $2), ends_at = ends_at + make_interval(secs => $2), updated_at = now()
+		where `+movingStaffingSQL, e.ID, by.Seconds())
+	return tag.RowsAffected(), err
 }
 
 // movedFromSQL is the start that event e had at the given time, or null when it starts then now.

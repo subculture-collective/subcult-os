@@ -8,6 +8,7 @@ import {
 	eventEditImageSelectionFromResult,
 	eventEditReadinessWarnings,
 	requireEventEditPayload,
+	startMovesBy,
 } from './eventEditModel';
 
 function event(startsAt: string): EventDTO {
@@ -30,6 +31,22 @@ describe('eventEditModel', () => {
 		expect(buildEventEditPayload({ ...form, startsAt: '2026-12-13 20:00' })).toMatchObject({ startsAt: '2026-12-14T01:00:00.000Z', timeZone: 'America/New_York' });
 		expect(buildEventEditPayload(createEventEditFormFromEvent(event('2026-06-14T00:00:00Z')))).not.toHaveProperty('timeZone');
 		expect(buildEventEditPayload(createEmptyEventEditForm())?.timeZone).toBe(Intl.DateTimeFormat().resolvedOptions().timeZone);
+	});
+
+	it('moves the end of a draft and its shifts with the start', () => {
+		const saved: EventDTO = { ...event('2026-06-14T01:00:00Z'), endsAt: '2026-06-14T05:30:00Z', timeZone: 'America/Chicago', status: 'draft' };
+		const form = createEventEditFormFromEvent(saved);
+		expect(startMovesBy(form)).toBe(0);
+		expect(buildEventEditPayload({ ...form, title: 'Renamed' })).not.toHaveProperty('moveShifts');
+		expect(buildEventEditPayload({ ...form, title: 'Renamed' })).not.toHaveProperty('endsAt');
+		const later = { ...form, startsAt: '2026-06-20 21:00' };
+		expect(startMovesBy(later)).toBe((7 * 24 + 1) * 3_600_000);
+		expect(buildEventEditPayload(later)).toMatchObject({ startsAt: '2026-06-21T02:00:00.000Z', endsAt: '2026-06-21T06:30:00.000Z', moveShifts: true });
+		expect(buildEventEditPayload({ ...later, moveShifts: false })?.moveShifts).toBe(false);
+		expect(startMovesBy({ ...form, startsAt: 'soon' })).toBe(0);
+		expect(startMovesBy(createEmptyEventEditForm())).toBe(0);
+		// Only an owner changes the end of a published show, by moving it on the website.
+		expect(buildEventEditPayload({ ...createEventEditFormFromEvent({ ...saved, status: 'published' }), startsAt: '2026-06-13 21:00' })).not.toHaveProperty('endsAt');
 	});
 
 	it('parses a deliberately changed start instead of retaining the hydrated source', () => {

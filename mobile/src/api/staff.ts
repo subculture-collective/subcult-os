@@ -4,6 +4,9 @@ import type { EventDTO, EventRoleApplicationDTO, EventRoleApplicationStatus, Eve
 export interface EventWritePayload {
   title: string;
   startsAt: string;
+  endsAt?: string;
+  /** Moves the open shifts by as much as the start moves. */
+  moveShifts?: boolean;
   timeZone?: string;
   publicDescription: string;
   locationDisplay: string;

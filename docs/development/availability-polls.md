@@ -43,7 +43,8 @@ stops new responses and edits. Existing results remain readable through the
 link until the poll or event is deleted.
 
 Use option is disabled while the editor has unsaved changes. It calls the
-existing event PATCH with `pollOptionId`: the server locks the event, checks
+existing event PATCH with `pollOptionId`, and with `moveShifts` when the open
+shifts [go along](event-lifecycle-changes.md#shifts-when-a-draft-gets-another-date): the server locks the event, checks
 current coordinator access and draft status, copies the selected start/end,
 closes the poll and audits the event update in one transaction. A published
 event returns a conflict: an owner [moves the show](event-lifecycle-changes.md#moving-the-show) instead. Poll

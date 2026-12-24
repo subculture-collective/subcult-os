@@ -1,5 +1,6 @@
 import type { EventWritePayload } from '@/api/staff';
 import type { EventDTO, PricingMode } from '@/api/types';
+import { isDraftEvent } from '@/events/eventLifecycle';
 import { fromInputValue, phoneTimeZone, toInputValue } from '@/modules/showTime/showTime';
 
 export type EventEditImageAsset = {
@@ -15,6 +16,10 @@ export type EventEditFormState = {
 	title: string;
 	startsAt: string;
 	startsAtSource?: string;
+	/** The saved end of a draft. The phone has no field for it, so it moves with the start. */
+	endsAtSource?: string;
+	/** Whether the open shifts go along when the start of a saved event moves. */
+	moveShifts: boolean;
 	/** Where the start is typed. Empty for an event without a zone, which uses the phone's. */
 	timeZone: string;
 	publicDescription: string;
@@ -42,6 +47,7 @@ export function createEmptyEventEditForm(): EventEditFormState {
 	return {
 		title: '',
 		startsAt: createDefaultStartsAtInput(),
+		moveShifts: true,
 		timeZone: phoneTimeZone(),
 		publicDescription: '',
 		locationDisplay: '',
@@ -58,6 +64,8 @@ export function createEventEditFormFromEvent(event: EventDTO): EventEditFormStat
 		title: event.title,
 		startsAt: toInputValue(event.startsAt, event.timeZone),
 		startsAtSource: event.startsAt,
+		endsAtSource: (isDraftEvent(event.status) && event.endsAt) || undefined,
+		moveShifts: true,
 		timeZone: event.timeZone ?? '',
 		publicDescription: event.publicDescription,
 		locationDisplay: event.locationDisplay,
@@ -78,12 +86,23 @@ function centsFromPrice(value: string): number | null {
 	return Number.isSafeInteger(cents) ? cents : null;
 }
 
-export function buildEventEditPayload(form: EventEditFormState): EventWritePayload | null {
+function readStart(form: EventEditFormState) {
 	const source = form.startsAtSource;
 	const hydratedInput = source ? toInputValue(source, form.timeZone) : '';
 	// Unchanged local minute text must not reselect a DST offset or truncate
 	// the server's seconds/fractions during an unrelated edit.
-	const startsAt = source && hydratedInput && hydratedInput === form.startsAt ? source : fromInputValue(form.startsAt, form.timeZone);
+	return source && hydratedInput && hydratedInput === form.startsAt ? source : fromInputValue(form.startsAt, form.timeZone);
+}
+
+/** By how many milliseconds saving the form moves the start of a saved event. */
+export function startMovesBy(form: EventEditFormState): number {
+	const startsAt = readStart(form);
+	return (startsAt && form.startsAtSource && Date.parse(startsAt) - Date.parse(form.startsAtSource)) || 0;
+}
+
+export function buildEventEditPayload(form: EventEditFormState): EventWritePayload | null {
+	const startsAt = readStart(form);
+	const movesBy = startMovesBy(form);
 	const ticketAllocation = Number.parseInt(form.ticketAllocation, 10);
 	if (!startsAt || Number.isNaN(ticketAllocation)) return null;
 	const ticketPriceCents = form.pricingMode === 'free' ? 0 : centsFromPrice(form.ticketPriceDollars || '0');
@@ -91,6 +110,8 @@ export function buildEventEditPayload(form: EventEditFormState): EventWritePaylo
 	return {
 		title: form.title.trim(),
 		startsAt,
+		...(movesBy && form.endsAtSource ? { endsAt: new Date(Date.parse(form.endsAtSource) + movesBy).toISOString() } : {}),
+		...(movesBy ? { moveShifts: form.moveShifts } : {}),
 		...(form.timeZone ? { timeZone: form.timeZone } : {}),
 		publicDescription: form.publicDescription.trim(),
 		locationDisplay: form.locationDisplay.trim(),

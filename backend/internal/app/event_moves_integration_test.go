@@ -2,9 +2,12 @@ package app
 
 import (
 	"net/http"
+	"slices"
 	"strings"
 	"testing"
 	"time"
+
+	"github.com/jackc/pgx/v5"
 )
 
 func (r refundFixture) move(cookie *http.Cookie, startsAt time.Time, moveShifts bool, want int) testResponse {
@@ -130,4 +133,76 @@ func TestOnlyAPublishedShowCanMove(t *testing.T) {
 	move(next, next.Add(time.Hour), http.StatusConflict)
 	postJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID+"/end-of-night", map[string]any{}, http.StatusOK)
 	move(next, next.Add(time.Hour), http.StatusConflict)
+}
+
+func TestShiftsMoveWithTheDateOfADraft(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	fx.app.now = func() time.Time { return claimClock }
+	eventID := mustString(t, createEvent(t, fx, "Draft Show", 5), "id")
+	memberID, _ := memberIdentity(t, fx)
+	first := time.Date(2026, 7, 1, 20, 0, 0, 0, time.UTC) // createEvent's start.
+	second := first.AddDate(0, 0, 8)
+	if _, err := fx.app.db.Exec(t.Context(), `
+		insert into event_staffing_items (event_id, title, kind, starts_at, ends_at, assigned_person_id, status, created_by_person_id)
+		select $1, title, kind, $3::timestamptz + starts, $3::timestamptz + ends, holder, status, $2
+		from (values ('Doors', 'shift', interval '-1 hour', interval '4 hours', $2::uuid, 'assigned'),
+		             ('Load in', 'shift', interval '-5 hours', interval '-1 hour', null, 'open'),
+		             ('Posters', 'task', interval '-9 days', null, $2, 'completed'),
+		             ('Tent', 'task', interval '-1 day', null, null, 'cancelled'),
+		             ('Plan', 'task', null, null, $2, 'assigned')) item(title, kind, starts, ends, holder, status)
+	`, eventID, memberID, first); err != nil {
+		t.Fatal(err)
+	}
+	change := func(payload map[string]any, want int) {
+		t.Helper()
+		patchJSON(t, fx.app, fx.ownerCookie, "/api/events/"+eventID, payload, want)
+	}
+	expect := func(step string, show time.Time, emails int) {
+		t.Helper()
+		var right bool
+		var sent, moves int
+		if err := fx.app.db.QueryRow(t.Context(), `
+			select (select bool_and(case title
+				when 'Doors' then starts_at = $2::timestamptz - interval '1 hour' and ends_at = $2::timestamptz + interval '4 hours'
+				when 'Load in' then starts_at = $2::timestamptz - interval '5 hours' and ends_at = $2::timestamptz - interval '1 hour'
+				when 'Posters' then starts_at = $3::timestamptz - interval '9 days' and ends_at is null
+				when 'Tent' then starts_at = $3::timestamptz - interval '1 day' and ends_at is null
+				else starts_at is null and ends_at is null end) from event_staffing_items where event_id = $1),
+			(select count(*) from notification_events where event_id = $1 and notification_type = 'staffing.moved' and recipient_email = $4),
+			(select count(*) from event_moves where event_id = $1)
+		`, eventID, show, first, fx.email("member")).Scan(&right, &sent, &moves); err != nil || !right || sent != emails || moves != 0 {
+			t.Fatalf("%s: shifts right = %t, emails = %d, moves = %d, %v", step, right, sent, moves, err)
+		}
+	}
+
+	change(map[string]any{"moveShifts": true}, http.StatusBadRequest)
+	change(map[string]any{"title": "Renamed Show", "startsAt": first.Format(time.RFC3339), "timeZone": "America/Chicago", "moveShifts": true}, http.StatusOK)
+	expect("the same start", first, 0)
+	change(map[string]any{"startsAt": second.Format(time.RFC3339), "moveShifts": true}, http.StatusOK)
+	expect("moved with the show", second, 1)
+	var body string
+	if err := fx.app.db.QueryRow(t.Context(), `
+		select o.body from notification_events n join email_outbox o on o.id = n.email_outbox_id where n.event_id = $1 and n.notification_type = 'staffing.moved'
+	`, eventID).Scan(&body); err != nil || body != "Doors at Renamed Show is now planned for Thursday 9 July 2026 at 14:00 CDT to 19:00 CDT. It was planned for Wednesday 1 July 2026 at 14:00 CDT to 19:00 CDT. If you cannot make the new time, tell the organizers." {
+		t.Fatalf("email = %q, %v", body, err)
+	}
+	change(map[string]any{"startsAt": first.Format(time.RFC3339)}, http.StatusOK)
+	expect("left where they are", second, 1)
+
+	_, _, poll := createAvailabilityPoll(t, fx, eventID, false)
+	change(map[string]any{"pollOptionId": poll.Options[1].ID, "moveShifts": true}, http.StatusOK)
+	chosen, err := time.Parse(time.RFC3339, poll.Options[1].StartsAt)
+	if err != nil {
+		t.Fatal(err)
+	}
+	expect("moved with the chosen poll date", second.Add(chosen.Sub(first)), 2)
+
+	var counts []int64
+	rows, err := fx.app.db.Query(t.Context(), `select (metadata->>'shiftsMoved')::bigint from audit_entries where action = 'event.updated' and subject_id = $1 order by created_at`, eventID)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if counts, err = pgx.CollectRows(rows, pgx.RowTo[int64]); err != nil || !slices.Equal(counts, []int64{0, 2, 0, 2}) {
+		t.Fatalf("audit entries say %v moved, %v", counts, err)
+	}
 }

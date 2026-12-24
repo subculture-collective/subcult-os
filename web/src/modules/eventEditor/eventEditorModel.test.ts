@@ -11,6 +11,7 @@ import {
 	chooseTimeZone,
 	emptyForm,
 	formFromEvent,
+	movesStart,
 	formsMatch,
 	formatDateTime,
 	pricingSummary,
@@ -127,6 +128,19 @@ describe('event editor model helpers', () => {
 	it('does not retain an invalid source when the current input is valid', () => {
 		const form = { ...emptyForm(), startsAt: toInputValue('2026-11-02T12:34:00Z', null), startsAtSource: 'invalid' };
 		expect(buildPayload(form).startsAt).toBe(fromInputValue(form.startsAt, null));
+	});
+
+	it('takes the shifts along only when a saved start moves', () => {
+		const form = formFromEvent(event({ timeZone: 'America/Chicago', startsAt: '2026-06-14T01:00:00Z' }));
+		expect(movesStart(form)).toBe(false);
+		expect(buildPayload({ ...form, title: 'Renamed', moveShifts: false })).not.toHaveProperty('moveShifts');
+		const later = { ...form, startsAt: '2026-06-20T20:00' };
+		expect(movesStart(later)).toBe(true);
+		expect(buildPayload(later).moveShifts).toBe(true);
+		expect(buildPayload({ ...later, moveShifts: false }).moveShifts).toBe(false);
+		expect(movesStart({ ...form, timeZone: 'America/New_York', startsAt: '2026-06-13T21:00' })).toBe(false);
+		expect(movesStart({ ...form, startsAt: '' })).toBe(false);
+		expect(movesStart({ ...emptyForm(), startsAt: '2026-06-20T20:00' })).toBe(false);
 	});
 
 	it('reads and writes the start and end where the show happens', () => {

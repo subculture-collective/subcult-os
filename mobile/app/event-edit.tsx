@@ -2,7 +2,7 @@ import { useThemeTokens, useThemedStyles } from '@/theme/ThemeProvider';
 import type { Tokens } from '@/theme/tokens';
 import { Link, useLocalSearchParams, useRouter } from 'expo-router';
 import * as ImagePicker from 'expo-image-picker';
-import { ChevronLeft, ClipboardCheck, ExternalLink } from 'lucide-react-native';
+import { ChevronLeft, ClipboardCheck, ExternalLink, Square, SquareCheck } from 'lucide-react-native';
 import { useEffect, useMemo, useState } from 'react';
 import { Image, KeyboardAvoidingView, Linking, Platform, Pressable, ScrollView, StyleSheet, Text, View } from 'react-native';
 
@@ -29,6 +29,7 @@ import {
 	eventEditSaveButtonLabel,
 	isEventEditSaveDisabled,
 	requireEventEditPayload,
+	startMovesBy,
 	type EventEditFormState,
 } from '@/modules/events/eventEditModel';
 
@@ -209,6 +210,12 @@ export default function EventEditScreen() {
 					<Field label="Title" value={form.title} onChangeText={(value) => updateField('title', value)} placeholder="Warehouse Frequencies" />
 					<Field label="Starts at" value={form.startsAt} onChangeText={(value) => updateField('startsAt', value)} placeholder="2026-06-19 21:00" />
 					<Text style={styles.previewText}>{form.timeZone ? `The start is in the time zone ${form.timeZone.replaceAll('_', ' ')}. ${event ? 'You can change that on the website.' : 'You can change that on the website after you save.'}` : 'The start is in the time zone of this phone. Choose the zone where the show happens on the website.'}</Text>
+					{startMovesBy(form) ? (
+						<Pressable accessibilityRole="checkbox" aria-checked={form.moveShifts} onPress={() => updateField('moveShifts', !form.moveShifts)} style={styles.checkRow}>
+							{form.moveShifts ? <SquareCheck size={22} color={tokens.color.text.primary} /> : <Square size={22} color={tokens.color.text.primary} />}
+							<Text style={styles.checkText}>Move open shifts and tasks by the same amount of time. The people on them get an email about the new time.</Text>
+						</Pressable>
+					) : null}
 					<Field label="Location" value={form.locationDisplay} onChangeText={(value) => updateField('locationDisplay', value)} placeholder="Pilsen, Chicago" />
 					<View style={styles.imagePickerBlock}>
 						{form.imageUrl ? <Image source={{ uri: form.imageUrl }} style={styles.imagePreview} resizeMode="cover" /> : <View style={styles.imagePlaceholder}><Text style={styles.imagePlaceholderText}>No hero image</Text></View>}
@@ -293,6 +300,8 @@ const createStyles = (tokens: Tokens) => StyleSheet.create({
 	segmentButtonActive: { backgroundColor: tokens.color.action.primary, borderColor: tokens.color.text.primary },
 	segmentButtonText: { color: tokens.color.text.primary, fontWeight: '700' },
 	segmentButtonTextActive: { color: tokens.color.text.inverse },
+	checkRow: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, minHeight: 44 },
+	checkText: { flex: 1, color: tokens.color.text.primary, lineHeight: 20 },
 	previewText: { color: tokens.color.text.secondary, fontWeight: '700', lineHeight: 20 },
 	actionBar: { gap: 12 },
 	publishHint: { backgroundColor: tokens.color.surface.inset, borderRadius: 18, padding: 16, gap: 5 },
