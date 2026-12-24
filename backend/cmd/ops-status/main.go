@@ -19,7 +19,7 @@ func main() {
 		os.Exit(2)
 	}
 	worker.Main(worker.Options{Name: "operator status", BatchTimeout: 20 * time.Second, ShowCause: true},
-		func(ctx context.Context, _ app.Config, db *pgxpool.Pool) (any, error) {
-			return app.RunOperatorStatus(ctx, db)
+		func(ctx context.Context, config app.Config, db *pgxpool.Pool) (any, error) {
+			return app.RunOperatorStatus(ctx, config, db)
 		})
 }

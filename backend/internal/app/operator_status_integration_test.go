@@ -3,23 +3,28 @@ package app
 import (
 	"encoding/json"
 	"net/http"
+	"strconv"
 	"strings"
 	"testing"
+	"time"
 
 	"github.com/stripe/stripe-go/v85"
 )
 
-func TestOperatorStatusNamesWhatIsStuck(t *testing.T) {
-	r := newRefundFixture(t)
-	exec := func(query string, args ...any) {
+// statusFixture returns a function that runs a statement, and one that says how many
+// rows each check reports.
+func statusFixture(t *testing.T, app *App) (exec func(query string, args ...any), expect func(when string, want map[string]int)) {
+	t.Helper()
+	app.config.ATProjectionEnabled = true
+	exec = func(query string, args ...any) {
 		t.Helper()
-		if _, err := r.app.db.Exec(t.Context(), query, args...); err != nil {
+		if _, err := app.db.Exec(t.Context(), query, args...); err != nil {
 			t.Fatal(err)
 		}
 	}
 	counts := func() map[string]int {
 		t.Helper()
-		status, err := RunOperatorStatus(t.Context(), r.app.db)
+		status, err := RunOperatorStatus(t.Context(), app.config, app.db)
 		if err != nil {
 			t.Fatal(err)
 		}
@@ -32,17 +37,21 @@ func TestOperatorStatusNamesWhatIsStuck(t *testing.T) {
 		}
 		return found
 	}
-	before := counts()
-	// expect says how many more rows each check reports than before the test.
-	expect := func(when string, added map[string]int) {
+	expect = func(when string, want map[string]int) {
 		t.Helper()
 		now := counts()
 		for _, check := range operatorChecks {
-			if got := now[check.name] - before[check.name]; got != added[check.name] {
-				t.Errorf("%s: %s = %d more, want %d", when, check.name, got, added[check.name])
+			if now[check.name] != want[check.name] {
+				t.Errorf("%s: %s = %d, want %d", when, check.name, now[check.name], want[check.name])
 			}
 		}
 	}
+	return exec, expect
+}
+
+func TestOperatorStatusNamesWhatIsStuck(t *testing.T) {
+	r := newRefundFixture(t)
+	exec, expect := statusFixture(t, r.app)
 
 	// All of this is normal for a few minutes.
 	mail := r.email("stuck")
@@ -74,7 +83,7 @@ func TestOperatorStatusNamesWhatIsStuck(t *testing.T) {
 	expect("after it was given up", stuck)
 
 	// The report may go to a chat or a log, so it says how many and never who.
-	status, err := RunOperatorStatus(t.Context(), r.app.db)
+	status, err := RunOperatorStatus(t.Context(), r.app.config, r.app.db)
 	if err != nil {
 		t.Fatal(err)
 	}
@@ -87,4 +96,71 @@ func TestOperatorStatusNamesWhatIsStuck(t *testing.T) {
 			t.Errorf("report names %q: %s", private, report)
 		}
 	}
+}
+
+func TestOperatorStatusNamesAnnouncementsThatOthersDeliver(t *testing.T) {
+	stages := func(t *testing.T, app *App, table string) {
+		exec, expect := statusFixture(t, app)
+		set := func(change string) {
+			t.Helper()
+			exec(`update ` + table + ` set ` + change)
+		}
+		set(`next_attempt_at = now() - interval '5 minutes'`)
+		expect("due", nil)
+		set(`next_attempt_at = now() - interval '1 hour'`)
+		expect("overdue", map[string]int{"announcement_waiting": 1})
+		set(`status = 'sending', lease_expires_at = now() + interval '1 minute'`)
+		expect("being sent", nil)
+		for _, status := range []string{"rejected", "uncertain", "failed"} {
+			set(`status = '` + status + `', lease_expires_at = null`)
+			expect(status, map[string]int{"announcement_undelivered": 1})
+		}
+		set(`updated_at = now() - interval '3 days'`)
+		expect("long ago", nil)
+	}
+	t.Run("listmonk", func(t *testing.T) {
+		fx := newListmonkFixture(t)
+		fx.grant(t, fx.email("reader"), syntheticDisclosure)
+		fx.dispatch(t)
+		stages(t, fx.app, "announcement_listmonk_deliveries")
+	})
+	t.Run("backline", func(t *testing.T) {
+		fx := newBacklineHandoffFixture(t)
+		id := fx.scheduledAnnouncement(t)
+		postJSON(t, fx.app, fx.ownerCookie, fx.path("/announcements/"+id+"/backline-handoff"), map[string]any{"bindingId": fx.bindingID}, http.StatusCreated)
+		stages(t, fx.app, "announcement_channel_handoffs")
+
+		// Backline took the announcement and could not post it.
+		exec, expect := statusFixture(t, fx.app)
+		exec(`update announcement_channel_handoffs set status = 'accepted', delivery_outcome = 'failed', updated_at = now()`)
+		expect("not posted", map[string]int{"announcement_undelivered": 1})
+	})
+}
+
+func TestOperatorStatusNamesManyFailedSignIns(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	exec, expect := statusFixture(t, fx.app)
+	fail := `insert into auth_audit_events (event_type) select 'login_failed' from generate_series(1, $1)`
+	exec(fail, 49)
+	expect("with 49", nil)
+	exec(fail, 1)
+	expect("with 50", map[string]int{"sign_in_failures": 50})
+	exec(`update auth_audit_events set created_at = now() - interval '61 minutes'`)
+	expect("an hour later", nil)
+}
+
+func TestOperatorStatusNamesAProjectionThatIsBehind(t *testing.T) {
+	fx := newLifecycleFixture(t)
+	exec, expect := statusFixture(t, fx.app)
+	heard := func(ago time.Duration) {
+		t.Helper()
+		exec(`insert into at_projection_cursor (source_name, cursor) values ($1, $2) on conflict (source_name) do update set cursor = excluded.cursor`,
+			ProjectionSourceName, strconv.FormatInt(time.Now().Add(-ago).UnixMicro(), 10))
+	}
+	heard(50 * time.Minute)
+	expect("with a recent event", nil)
+	heard(70 * time.Minute)
+	expect("with an old event", map[string]int{"projection_behind": 1})
+	fx.app.config.ATProjectionEnabled = false
+	expect("while it is off", nil)
 }

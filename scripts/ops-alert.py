@@ -23,10 +23,13 @@ WAITING = {
     "refund_unanswered": "refunds that Stripe has not answered",
     "refund_held": "refunds that Stripe has held for more than 3 days",
     "unlink_waiting": "unlinked AT Protocol accounts that still have access",
+    "sign_in_failures": "failed sign-ins in the last hour, more than usual",
+    "projection_behind": "the copy of public AT Protocol records is more than an hour behind",
 }
 # These happened, so a new one is news and an old one is not.
 HAPPENED = {
     "mail_given_up": "emails given up in the last 2 days",
+    "announcement_undelivered": "announcement messages in the last 2 days that Backline or listmonk did not confirm",
     "payment_problem": "payment problems in the last 7 days",
 }
 UNREADABLE_RUNS = 3  # A release stops the API for a minute.

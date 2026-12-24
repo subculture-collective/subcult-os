@@ -35,7 +35,23 @@ var operatorChecks = []struct{ name, query string }{
 		  and not exists (select 1 from identity_challenges c where c.id = e.related_id and c.consumed_at is not null)`},
 	{"announcement_waiting", `
 		select scheduled_for from announcements
-		where status in ('scheduled', 'dispatching') and scheduled_for < now() - interval '15 minutes'`},
+		where status in ('scheduled', 'dispatching') and scheduled_for < now() - interval '15 minutes'
+		union all
+		select next_attempt_at from announcement_channel_handoffs
+		where status in ('pending', 'sending')
+		  and greatest(next_attempt_at, lease_expires_at) < now() - interval '15 minutes'
+		union all
+		select next_attempt_at from announcement_listmonk_deliveries
+		where status in ('pending', 'sending')
+		  and greatest(next_attempt_at, lease_expires_at) < now() - interval '15 minutes'`},
+	// Nothing sends these again until an organizer asks for it.
+	{"announcement_undelivered", `
+		select updated_at from announcement_channel_handoffs
+		where (status in ('rejected', 'uncertain', 'failed') or delivery_outcome in ('uncertain', 'failed'))
+		  and updated_at > now() - interval '2 days'
+		union all
+		select updated_at from announcement_listmonk_deliveries
+		where status in ('rejected', 'uncertain', 'failed') and updated_at > now() - interval '2 days'`},
 	// Checkouts with a payment problem are counted there.
 	{"checkout_unsettled", `
 		select a.hold_expires_at from payment_checkout_attempts a join tickets t on t.id = a.ticket_id
@@ -55,11 +71,27 @@ var operatorChecks = []struct{ name, query string }{
 		select created_at from atproto_oauth_revocations
 		where status = 'quarantined' and updated_at > now() - interval '7 days'
 		   or status in ('pending', 'leased') and created_at < now() - interval '1 hour'`},
+	// One account takes at most 30 in an hour from addresses it does not know, so
+	// this many means that someone tries several accounts.
+	{"sign_in_failures", `
+		select created_at from (
+			select created_at, count(*) over () as failures from auth_audit_events
+			where event_type = 'login_failed' and created_at > now() - interval '1 hour') recent
+		where failures >= 50`},
+	// The cursor is the time of the last event that was stored, in microseconds.
+	{projectionCheck, `
+		select heard from (
+			select case when cursor ~ '^[0-9]{1,18}$' then to_timestamp(cursor::bigint / 1000000.0) else updated_at end
+			from at_projection_cursor where source_name = '` + ProjectionSourceName + `') stream(heard)
+		where heard < now() - interval '1 hour'`},
 }
+
+// projectionCheck is left out while the projection is switched off.
+const projectionCheck = "projection_behind"
 
 // RunOperatorStatus only reads. It fails when it cannot tell, for example because
 // the database has another schema than this binary.
-func RunOperatorStatus(ctx context.Context, db *pgxpool.Pool) (OperatorStatus, error) {
+func RunOperatorStatus(ctx context.Context, config Config, db *pgxpool.Pool) (OperatorStatus, error) {
 	status := OperatorStatus{Problems: []OperatorProblem{}}
 	if db == nil {
 		return status, errors.New("operator status requires a database")
@@ -68,6 +100,9 @@ func RunOperatorStatus(ctx context.Context, db *pgxpool.Pool) (OperatorStatus, e
 		return status, errors.New("operator status requires current migrations")
 	}
 	for _, check := range operatorChecks {
+		if check.name == projectionCheck && !config.ATProjectionEnabled {
+			continue
+		}
 		problem := OperatorProblem{Check: check.name}
 		var oldest *time.Time
 		if err := db.QueryRow(ctx, `select count(*), min(since) from (`+check.query+`) stuck(since)`).Scan(&problem.Count, &oldest); err != nil {
